@@ -118,6 +118,9 @@
     /* ---- 矢量页（七上）：按当前缩放倍率实时渲染 PDF ---- */
     function isVec() { return !!(book && book.id === VEC.id); }
 
+    /* 扫描本（八上/八下）源图 2173×3070 已是原始像素，放到 2.2× 以上只会发虚，干脆限住 */
+    function maxZoom() { return isVec() ? 5 : 2.2; }
+
     function vecW() {
       var cssW = (met.bw > 0 ? met.bw : 620) / 2;
       var dpr = window.devicePixelRatio || 1;
@@ -212,11 +215,14 @@
 
     function label() {
       var l = spread * 2 + 1;
-      counter.textContent = l + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
+      var tag = '';
+      if (zoom > 1) tag = ' · ' + Math.round(zoom * 100) + '%';
+      if (!isVec() && zoom >= 2.15) tag += ' · 已达原始清晰度';
+      counter.textContent = l + ' / ' + book.pages + tag;
     }
 
     function zoomBy(d) {
-      var z = Math.max(1, Math.min(5, Math.round((zoom + d) * 100) / 100));
+      var z = Math.max(1, Math.min(maxZoom(), Math.round((zoom + d) * 100) / 100));
       if (z === zoom) return;
       zoom = z;
       if (zoom === 1) { panx = 0; pany = 0; }
@@ -420,7 +426,7 @@
       wrap.addEventListener('dblclick', function () {
         if (!book) return;
         if (zoom > 1.05) { zoom = 1; panx = 0; pany = 0; }
-        else { zoom = 2.4; }
+        else { zoom = Math.min(maxZoom(), 2.4); }
         applyZoom(true);
       });
 
@@ -436,7 +442,7 @@
       wrap.addEventListener('touchmove', function (e) {
         if (e.touches.length === 2 && pinch0) {
           if (e.cancelable) e.preventDefault();
-          zoom = Math.max(1, Math.min(5, zoom0 * dist2(e.touches) / pinch0));
+          zoom = Math.max(1, Math.min(maxZoom(), zoom0 * dist2(e.touches) / pinch0));
           if (zoom === 1) { panx = 0; pany = 0; }
           bookEl.classList.remove('zooming');
           bookEl.classList.toggle('zoomed', zoom > 1);
