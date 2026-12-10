@@ -525,3 +525,208 @@ h1,h2,h3,h4,p{margin:0}
 .sp-flask{left:max(-40px,0%);top:26%;width:128px;height:181px;opacity:.92}
 .sp-globe{right:max(-34px,0%);top:52%;width:148px;height:168px;opacity:.93}
 @media (max-width:900px){.sp-flask,.sp-globe{display:none}}
+
+/* ============================================================
+   ROOM · 横向分屏 + 真 3D 场景（v3）
+   ============================================================ */
+body.room{
+  overflow:hidden;height:100svh;height:100dvh;
+  background:#efe6d6;
+}
+body.room .top{height:64px;z-index:80}
+body.room .foot{display:none}
+
+/* 顶部板块按钮 */
+.nav-btn{
+  font-family:inherit;font-size:14px;color:var(--ink-2);background:none;border:0;
+  padding:8px 13px;border-radius:9px;cursor:pointer;transition:background .18s,color .18s;
+}
+.nav-btn:hover{background:rgba(63,107,79,.09);color:var(--green)}
+.nav-btn.on{background:var(--green);color:#fff;box-shadow:0 6px 16px rgba(63,107,79,.28)}
+
+/* 横向轨道 */
+.track{
+  position:fixed;left:0;top:64px;bottom:0;display:flex;width:500vw;
+  transform:translate3d(0,0,0);
+  transition:transform .78s cubic-bezier(.22,.72,.15,1);
+  will-change:transform;
+}
+.panel{
+  position:relative;width:100vw;height:100%;flex:none;overflow:hidden;
+  display:flex;flex-direction:column;
+  background:#f3ecdd;
+}
+
+/* ---------- 面板通用标题 ---------- */
+.panel-head{
+  flex:none;width:100%;max-width:840px;margin:0 auto;
+  padding:clamp(16px,3.2vh,34px) 24px clamp(8px,1.4vh,16px);text-align:center;
+}
+.panel-head .kicker{
+  display:inline-block;padding:5px 12px;border-radius:999px;
+  background:rgba(63,107,79,.10);color:var(--green);
+  font-size:11px;letter-spacing:.18em;
+}
+.panel-head h2{
+  font-family:var(--serif);font-size:clamp(21px,3.1vw,32px);letter-spacing:.03em;
+  color:#2c241a;margin-top:12px;line-height:1.28;
+}
+.panel-head p{margin-top:10px;color:#6b6053;font-size:13.5px;line-height:1.7}
+
+/* ---------- 0 · 3D 书桌 ---------- */
+.panel-desk{padding:0;justify-content:center;align-items:center;background:#cfa474}
+.scene{
+  position:absolute;inset:0;overflow:hidden;
+  perspective:1500px;perspective-origin:50% 44%;
+  background:
+    radial-gradient(70% 45% at 50% 0%, #fbf2e0 0%, #efdcbe 40%, #d9b98d 72%, #c69a68 100%);
+}
+/* 桌面：一块被透视压扁的巨大平面 */
+.scene-floor{
+  position:absolute;left:-70%;width:240%;top:41%;height:190%;
+  transform-origin:50% 0%;transform:rotateX(66deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(110,68,32,.16) 0 2px, rgba(255,255,255,0) 2px 88px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 44px, rgba(70,40,15,.05) 44px 88px),
+    linear-gradient(180deg,#e3b783 0%,#cd9d63 26%,#b47f49 58%,#8d5f36 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.35);
+}
+/* 远处辉光 + 四周暗角 */
+.scene-glow{
+  position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:
+    radial-gradient(52% 38% at 50% 30%, rgba(255,247,226,.85), rgba(255,240,210,0) 68%),
+    radial-gradient(130% 90% at 50% 118%, rgba(58,32,12,.5), transparent 58%),
+    linear-gradient(180deg, rgba(60,34,14,.16), transparent 22%);
+}
+.edge{position:absolute;z-index:3;pointer-events:none;
+  filter:drop-shadow(0 20px 18px rgba(70,40,14,.35))}
+.edge-l{left:clamp(6px,3vw,64px);bottom:16vh;transform:rotate(-4deg) scale(1.05)}
+.edge-r{right:clamp(4px,2.6vw,54px);bottom:13vh;transform:rotate(4deg) scale(1.02)}
+
+/* 书架 */
+.shelf{
+  position:absolute;left:50%;bottom:17vh;transform:translateX(-50%);
+  display:flex;align-items:flex-end;justify-content:center;
+  gap:clamp(16px,4.6vw,74px);
+  transform-style:preserve-3d;perspective:1200px;z-index:4;
+}
+.shelf .bcell{transform:translateZ(var(--z,0px))}
+.shelf .bcell .bshadow{display:none}
+.shelf .bcell .blabel{display:none}
+
+.panel-desk .desk-head{
+  position:absolute;left:0;right:0;top:clamp(10px,3.4vh,44px);z-index:6;
+  text-align:center;pointer-events:none;
+}
+.panel-desk .desk-head h1{
+  font-family:var(--serif);font-size:clamp(26px,4.2vw,44px);letter-spacing:.08em;color:#3a2a17;
+  text-shadow:0 1px 0 rgba(255,255,255,.5),0 10px 30px rgba(90,55,20,.22);
+  display:flex;align-items:baseline;justify-content:center;gap:14px;flex-wrap:wrap;
+}
+.panel-desk .desk-head h1 small{
+  font-family:var(--font);font-size:clamp(11px,1.4vw,13px);font-weight:400;
+  letter-spacing:.2em;color:#7c5c39;
+}
+.panel-desk .desk-sub{margin-top:10px;font-size:clamp(12px,1.4vw,13.5px);color:#7b5a36}
+
+.note-card{
+  position:absolute;right:clamp(12px,3vw,54px);top:clamp(88px,17vh,190px);z-index:7;
+  width:min(238px,44vw);padding:15px 17px;border-radius:13px;
+  background:#fffdf6;border:1px solid rgba(150,120,80,.28);
+  box-shadow:0 16px 34px rgba(80,50,20,.20);
+  display:flex;flex-direction:column;gap:5px;
+  transform:rotate(-.8deg);
+}
+.note-card::before{
+  content:"";position:absolute;left:22px;top:-8px;width:56px;height:16px;
+  background:rgba(214,190,140,.55);transform:rotate(-3deg);border-radius:2px;
+}
+.note-card .nc-k{font-size:10.5px;letter-spacing:.18em;color:#9a7a4e}
+.note-card .nc-t{font-family:var(--serif);font-size:15px;color:#2c2418;line-height:1.4}
+.note-card .nc-s{font-size:11.5px;color:#7a6b58}
+
+.desk-foot{
+  position:absolute;left:0;right:0;bottom:clamp(46px,7vh,74px);z-index:6;
+  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+  font-size:11.5px;color:#87683f;letter-spacing:.06em;pointer-events:none;
+}
+.desk-foot i{width:3px;height:3px;border-radius:50%;background:#b08a5b;display:block}
+
+/* ---------- 1 · 虚拟实验 ---------- */
+.panel-lab .lab-layout{
+  flex:1;min-height:0;width:100%;max-width:1240px;margin:0 auto;
+  display:grid;grid-template-columns:clamp(230px,26vw,320px) 1fr;gap:18px;
+  padding:0 clamp(16px,3vw,40px) clamp(18px,3vh,30px);
+  align-items:stretch;
+}
+.panel-lab .lab-list{
+  max-height:none;overflow:auto;background:#fff;border-color:rgba(150,120,80,.22);
+  box-shadow:0 12px 30px rgba(80,50,20,.10);
+}
+.panel-lab .lab-detail{
+  min-height:0;overflow:auto;background:#fff;border-color:rgba(150,120,80,.22);
+  box-shadow:0 12px 30px rgba(80,50,20,.10);
+}
+.panel-lab .lab-item{color:var(--ink)}
+.panel-lab .lab-item .li-c{color:#7b6d5c}
+.panel-lab .lab-item.active{background:var(--green-soft);border-color:#bcd6b8}
+
+/* ---------- 2/3/4 · 网格面板 ---------- */
+.panel-models .model-grid,
+.panel-exam .sc-grid,
+.panel-paper .sc-grid{
+  flex:1;min-height:0;overflow:auto;width:100%;max-width:1180px;margin:0 auto;
+  padding:0 clamp(16px,3vw,40px) clamp(20px,4vh,38px);
+  align-content:start;
+}
+.panel .model-card,.panel .sc-card{
+  background:#fff;border-color:rgba(150,120,80,.22);
+  box-shadow:0 10px 26px rgba(80,50,20,.10);
+}
+.panel .model-card h3,.panel .sc-card h3{color:#241d14}
+.panel .model-card p,.panel .sc-card p{color:#5f5446;font-size:13px}
+.sc-card .tag{color:#4a6b52;background:#eaf2e6}
+
+/* ---------- 底部圆点 ---------- */
+.dots{
+  position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:90;
+  display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;
+  background:rgba(255,253,246,.82);backdrop-filter:blur(12px);
+  box-shadow:0 10px 26px rgba(70,45,20,.18);border:1px solid rgba(150,120,80,.16);
+}
+.dot{
+  width:8px;height:8px;border-radius:50%;border:0;padding:0;cursor:pointer;
+  background:#cbb79a;transition:.25s;
+}
+.dot.on{width:24px;border-radius:999px;background:var(--green)}
+.dots span{font-size:11px;color:#7a6a55;margin-left:6px;letter-spacing:.08em}
+
+@media (max-width:760px){
+  .panel-lab .lab-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:12px}
+  .panel-lab .lab-list{max-height:34vh}
+  .note-card{top:auto;bottom:16vh;right:10px;width:42vw;padding:11px 13px}
+  .note-card .nc-t{font-size:13px}
+  .edge-l,.edge-r{display:none}
+  .shelf{bottom:22vh;gap:8px}
+}
+
+/* --- 3D 场景打磨 v3.1 --- */
+.scene{
+  background:linear-gradient(180deg,#fbf2e0 0%,#f4e3c8 38%,#ecd2ae 66%,#e3b783 100%);
+}
+.shelf .bcell .bshadow{
+  display:block;position:absolute;left:0;right:0;bottom:-14px;height:30px;z-index:0;
+  background:radial-gradient(ellipse at 50% 50%, rgba(66,36,10,.48), rgba(66,36,10,0) 72%);
+  filter:blur(7px);
+}
+.shelf .bcell .blabel{
+  display:block;position:relative;z-index:2;margin-top:12px;
+  background:rgba(255,252,244,.94);border:1px solid rgba(150,115,70,.22);
+  border-radius:9px;padding:5px 13px;text-align:center;
+  box-shadow:0 8px 18px rgba(64,38,12,.18);
+}
+.shelf .bcell .blabel b{font-size:12.5px;letter-spacing:.06em;color:#3b2c1a}
+.shelf .bcell .blabel i{font-size:10.5px;color:#8a6f4d;margin-top:1px}
+.panel-desk .desk-foot{color:#fdf1dc;text-shadow:0 1px 2px rgba(70,40,12,.55)}
+.panel-desk .desk-foot i{background:#f3ddbd}
