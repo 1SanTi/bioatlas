@@ -89,23 +89,43 @@
       });
     }
 
-    function applyZoom() {
+    function applyZoom(anim) {
       var base = parseFloat(bookEl.getAttribute('data-base') || '0');
       if (!base) return;
-      var maxX = Math.max(0, (base * zoom - wrap.clientWidth) / 2);
+      var bw = base * 1.416;
+      var maxX = Math.max(0, (bw * zoom - wrap.clientWidth) / 2);
       var maxY = Math.max(0, (base * zoom - wrap.clientHeight) / 2);
       panx = Math.max(-maxX, Math.min(maxX, panx));
       pany = Math.max(-maxY, Math.min(maxY, pany));
-      bookEl.style.transform = 'rotateX(4deg) rotateZ(-.4deg) scale(' + zoom + ') translate(' +
+      if (anim) {
+        bookEl.classList.add('zooming');
+        clearTimeout(applyZoom._t);
+        applyZoom._t = setTimeout(function () { bookEl.classList.remove('zooming'); }, 280);
+      }
+      bookEl.style.transform = 'rotateX(2deg) rotateZ(-.3deg) scale(' + zoom + ') translate(' +
         (panx / zoom) + 'px,' + (pany / zoom) + 'px)';
       bookEl.style.cursor = zoom > 1 ? 'grab' : 'default';
+      if (book) label();
+    }
+
+    function label() {
+      var l = spread * 2 + 1;
+      counter.textContent = l + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
+    }
+
+    function zoomBy(d) {
+      var z = Math.max(1, Math.min(5, Math.round((zoom + d) * 100) / 100));
+      if (z === zoom) return;
+      zoom = z;
+      if (zoom === 1) { panx = 0; pany = 0; }
+      applyZoom(true);
     }
 
     function render() {
       var l = spread * 2 + 1, r = spread * 2 + 2;
       setImg(imgL, pageSrc(book, l));
       setImg(imgR, pageSrc(book, r));
-      counter.textContent = (l) + ' / ' + book.pages;
+      counter.textContent = (l) + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
       range.value = l;
       var ch = -1;
       for (var i = 0; i < book.chapters.length; i++) {
@@ -153,15 +173,16 @@
         sfF.querySelector('img').src = srcF || BLANK;
         sfB.querySelector('img').src = srcB || BLANK;
 
-        var dur = reduced ? 1 : 640;
+        var dur = reduced ? 1 : 620;
+        bookEl.classList.add(dir > 0 ? 'turn-next' : 'turn-prev');
         sheet.classList.add('live');
         sheet.style.transition = 'none';
-        sheet.style.transform = dir > 0 ? 'rotateY(0deg)' : 'rotateY(-180deg)';
+        sheet.style.transform = 'translateZ(2.5px) rotateY(' + (dir > 0 ? 0 : -180) + 'deg)';
         /* 强制回流，保证起始帧生效 */
         void sheet.offsetWidth;
-        sheet.style.transition = 'transform ' + dur + 'ms cubic-bezier(.42,.02,.24,1)';
+        sheet.style.transition = 'transform ' + dur + 'ms cubic-bezier(.33,.72,.18,1)';
         requestAnimationFrame(function () {
-          sheet.style.transform = dir > 0 ? 'rotateY(-180deg)' : 'rotateY(0deg)';
+          sheet.style.transform = 'translateZ(2.5px) rotateY(' + (dir > 0 ? -180 : 0) + 'deg)';
         });
 
         var done = false;
@@ -171,6 +192,7 @@
           else setImg(imgR, pageSrc(book, endP));
           spread = k + dir;
           sheet.classList.remove('live');
+          bookEl.classList.remove('turn-next', 'turn-prev');
           sheet.style.transition = 'none';
           busy = false;
           render();
@@ -237,12 +259,8 @@
       $('#rdClose').addEventListener('click', close);
       $('#rdNext').addEventListener('click', function () { flip(1); });
       $('#rdPrev').addEventListener('click', function () { flip(-1); });
-      $('#rdZoomIn').addEventListener('click', function () { zoom = Math.min(3, zoom + 0.3); applyZoom(); });
-      $('#rdZoomOut').addEventListener('click', function () {
-        zoom = Math.max(1, zoom - 0.3);
-        if (zoom === 1) { panx = 0; pany = 0; }
-        applyZoom();
-      });
+      $('#rdZoomIn').addEventListener('click', function () { zoomBy(0.4); });
+      $('#rdZoomOut').addEventListener('click', function () { zoomBy(-0.4); });
       range.addEventListener('input', function () { jump(parseInt(range.value, 10)); });
       chapterSel.addEventListener('change', function () {
         var c = book.chapters[parseInt(chapterSel.value, 10)];
@@ -261,10 +279,38 @@
       wrap.addEventListener('wheel', function (e) {
         if (!book) return;
         e.preventDefault();
-        zoom = Math.max(1, Math.min(3, zoom + (e.deltaY < 0 ? 0.16 : -0.16)));
-        if (zoom === 1) { panx = 0; pany = 0; }
-        applyZoom();
+        zoomBy(e.deltaY < 0 ? 0.16 : -0.16);
       }, { passive: false });
+
+      // 双击：1× ↔ 2.4×
+      wrap.addEventListener('dblclick', function () {
+        if (!book) return;
+        if (zoom > 1.05) { zoom = 1; panx = 0; pany = 0; }
+        else { zoom = 2.4; }
+        applyZoom(true);
+      });
+
+      // 双指捏合缩放
+      var pinch0 = 0, zoom0 = 1;
+      var dist2 = function (t) {
+        var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+        return Math.sqrt(dx * dx + dy * dy) || 1;
+      };
+      wrap.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 2) { pinch0 = dist2(e.touches); zoom0 = zoom; }
+      }, { passive: true });
+      wrap.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2 && pinch0) {
+          if (e.cancelable) e.preventDefault();
+          zoom = Math.max(1, Math.min(5, zoom0 * dist2(e.touches) / pinch0));
+          if (zoom === 1) { panx = 0; pany = 0; }
+          bookEl.classList.remove('zooming');
+          applyZoom(false);
+        }
+      }, { passive: false });
+      wrap.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) pinch0 = 0;
+      }, { passive: true });
 
       // 拖动平移（放大后）
       var dragging = false, sx = 0, sy = 0, px = 0, py = 0;
