@@ -89,22 +89,48 @@
       });
     }
 
-    function applyZoom(anim) {
+    /* 尺寸只在换书/换倍率时量一次：clientWidth/Height 每帧读会强制重排，是拖动卡顿的主因 */
+    var met = { bw: 0, bh: 0, vw: 0, vh: 0 };
+    var raf = 0;
+
+    function measure() {
       var base = parseFloat(bookEl.getAttribute('data-base') || '0');
-      if (!base) return;
-      var bw = base * 1.416;
-      var maxX = Math.max(0, (bw * zoom - wrap.clientWidth) / 2);
-      var maxY = Math.max(0, (base * zoom - wrap.clientHeight) / 2);
+      if (!base) return false;
+      met.bh = base; met.bw = base * 1.416;
+      met.vw = wrap.clientWidth; met.vh = wrap.clientHeight;
+      return true;
+    }
+
+    function clampPan() {
+      var maxX = Math.max(0, (met.bw * zoom - met.vw) / 2);
+      var maxY = Math.max(0, (met.bh * zoom - met.vh) / 2);
       panx = Math.max(-maxX, Math.min(maxX, panx));
       pany = Math.max(-maxY, Math.min(maxY, pany));
+    }
+
+    function paint() {
+      /* 放大后不再带 rotateX/rotateZ：3D 变换会让每帧重新栅格化，位移就卡 */
+      bookEl.style.transform = zoom > 1
+        ? 'translate(' + Math.round(panx) + 'px,' + Math.round(pany) + 'px) scale(' + zoom + ')'
+        : 'rotateX(2deg) rotateZ(-.3deg)';
+    }
+
+    function requestPaint() {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; paint(); });
+    }
+
+    function applyZoom(anim) {
+      if (!met.bw && !measure()) return;
+      clampPan();
       if (anim) {
         bookEl.classList.add('zooming');
         clearTimeout(applyZoom._t);
         applyZoom._t = setTimeout(function () { bookEl.classList.remove('zooming'); }, 280);
       }
-      bookEl.style.transform = 'rotateX(2deg) rotateZ(-.3deg) scale(' + zoom + ') translate(' +
-        (panx / zoom) + 'px,' + (pany / zoom) + 'px)';
+      bookEl.classList.toggle('zoomed', zoom > 1);
       bookEl.style.cursor = zoom > 1 ? 'grab' : 'default';
+      paint();
       if (book) label();
     }
 
@@ -232,8 +258,10 @@
       document.body.style.overflow = 'hidden';
       render();
       requestAnimationFrame(function () {
-        var base = bookEl.getBoundingClientRect().height || 0;
+        var base = bookEl.offsetHeight || 0;   /* offsetHeight 不受 transform 影响 */
         bookEl.setAttribute('data-base', String(base));
+        met.bw = 0;               /* 重新量基准 */
+        bookEl.classList.remove('zoomed');
         applyZoom();
       });
     }
@@ -305,7 +333,9 @@
           zoom = Math.max(1, Math.min(5, zoom0 * dist2(e.touches) / pinch0));
           if (zoom === 1) { panx = 0; pany = 0; }
           bookEl.classList.remove('zooming');
-          applyZoom(false);
+          bookEl.classList.toggle('zoomed', zoom > 1);
+          clampPan();
+          requestPaint();
         }
       }, { passive: false });
       wrap.addEventListener('touchend', function (e) {
@@ -324,15 +354,25 @@
         if (!dragging) return;
         panx = px + (e.clientX - sx);
         pany = py + (e.clientY - sy);
-        applyZoom();
+        clampPan();
+        requestPaint();
       });
       var stopDrag = function () {
         if (!dragging) return;
         dragging = false;
         bookEl.style.cursor = zoom > 1 ? 'grab' : 'default';
+        if (book) label();
       };
       bookEl.addEventListener('pointerup', stopDrag);
       bookEl.addEventListener('pointercancel', stopDrag);
+
+      // 窗口尺寸变化后重新量基准
+      window.addEventListener('resize', function () {
+        if (!book) return;
+        measure();
+        clampPan();
+        paint();
+      });
 
       // 键盘
       document.addEventListener('keydown', function (e) {
@@ -556,11 +596,20 @@
         if (!drag || x0 === null) return;
         var p = e.touches ? e.touches[0] : e;
         dx = p.clientX - x0; dy = p.clientY - y0;
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          /* 跟手：拖动过程中轨道实时位移，松手才吸附 */
+          var edge = (i === 0 && dx > 0) || (i === n - 1 && dx < 0);
+          var off = edge ? dx * 0.28 : dx;
+          track.classList.add('drag');
+          track.style.transform = 'translate3d(calc(' + (-i * 100) + 'vw + ' + off + 'px),0,0)';
+        }
       }
       function up() {
         if (!drag) return;
         drag = false;
+        track.classList.remove('drag');
         if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.3) go(i + (dx < 0 ? 1 : -1));
+        else go(i);
         x0 = null;
       }
       var stage = track;
