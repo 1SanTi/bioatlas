@@ -16,6 +16,8 @@
     return 'assets/pages/' + book.id + '/page-' + pad3(n) + EXT;
   }
 
+  var VEC = { id: 'g7shang-2025', pdf: null, boot: null, cache: {}, order: [], busy: {} };
+
   /* ---------------- 3D 书桌 ---------------- */
   function bookSize() {
     var w = Math.max(92, Math.min(170, Math.round(window.innerWidth * 0.128)));
@@ -108,6 +110,60 @@
       pany = Math.max(-maxY, Math.min(maxY, pany));
     }
 
+    /* ---- 矢量页（七上）：按当前缩放倍率实时渲染 PDF ---- */
+    function isVec() { return !!(book && book.id === VEC.id); }
+
+    function vecW() {
+      var cssW = (met.bw > 0 ? met.bw : 620) / 2;
+      var dpr = window.devicePixelRatio || 1;
+      var w = cssW * dpr * Math.max(1, zoom);
+      return Math.min(3200, Math.max(1000, Math.round(w / 200) * 200));
+    }
+
+    function vecBoot() {
+      if (VEC.boot) return VEC.boot;
+      var base = 'vendor/pdfjs/';
+      VEC.boot = import(base + 'pdf.min.mjs').then(function (m) {
+        m.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+        return m.getDocument('assets/books/' + VEC.id + '.pdf');
+      }).then(function (doc) { VEC.pdf = doc; return doc; })
+        .catch(function (e) { console.warn('[vec] boot fail', e); VEC.boot = null; throw e; });
+      return VEC.boot;
+    }
+
+    function vecPage(n) {
+      if (!book || n < 1 || n > book.pages) return Promise.resolve('');
+      var W = vecW(), key = n + '@' + W;
+      if (VEC.cache[key]) return Promise.resolve(VEC.cache[key]);
+      if (VEC.busy[key]) return VEC.busy[key];
+      var p = vecBoot().then(function (doc) { return doc.getPage(n); }).then(function (page) {
+        var v1 = page.getViewport({ scale: 1 });
+        var vp = page.getViewport({ scale: W / v1.width });
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        return page.render({ canvasContext: ctx, viewport: vp, background: 'white' }).promise.then(function () {
+          var url = cv.toDataURL('image/webp', 0.92);
+          VEC.cache[key] = url; VEC.order.push(key);
+          if (VEC.order.length > 16) delete VEC.cache[VEC.order.shift()];
+          delete VEC.busy[key];
+          return url;
+        });
+      }).catch(function (e) {
+        delete VEC.busy[key];
+        console.warn('[vec] page fail', n, e);
+        return pageSrc(book, n);   /* 回退到 300dpi webp */
+      });
+      VEC.busy[key] = p;
+      return p;
+    }
+
+    /* 统一取图：矢量本返回 Promise<dataURL>，其余直接给 webp 路径 */
+    function srcFor(n) {
+      return isVec() ? vecPage(n) : Promise.resolve(pageSrc(book, n));
+    }
+
     function paint() {
       /* 放大后不再带 rotateX/rotateZ：3D 变换会让每帧重新栅格化，位移就卡 */
       bookEl.style.transform = zoom > 1
@@ -132,6 +188,11 @@
       bookEl.style.cursor = zoom > 1 ? 'grab' : 'default';
       paint();
       if (book) label();
+      /* 矢量本：倍率变了就按新分辨率重渲可见页，放大后仍锐 */
+      if (isVec()) {
+        clearTimeout(applyZoom._rz);
+        applyZoom._rz = setTimeout(function () { if (book && isVec()) render(); }, 300);
+      }
     }
 
     function label() {
@@ -149,8 +210,16 @@
 
     function render() {
       var l = spread * 2 + 1, r = spread * 2 + 2;
-      setImg(imgL, pageSrc(book, l));
-      setImg(imgR, pageSrc(book, r));
+      if (isVec()) {
+        var tok = (render._tok = (render._tok || 0) + 1);
+        Promise.all([srcFor(l), srcFor(r)]).then(function (a) {
+          if (tok !== render._tok || !book) return;
+          setImg(imgL, a[0]); setImg(imgR, a[1]);
+        });
+      } else {
+        setImg(imgL, pageSrc(book, l));
+        setImg(imgR, pageSrc(book, r));
+      }
       counter.textContent = (l) + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
       range.value = l;
       var ch = -1;
@@ -175,7 +244,9 @@
         if (!book) return;
         var n = [spread * 2 + 3, spread * 2 + 4, spread * 2 - 1, spread * 2 - 2];
         for (var i = 0; i < n.length; i++) {
-          if (n[i] >= 1 && n[i] <= book.pages) { var im = new Image(); im.src = pageSrc(book, n[i]); }
+          if (n[i] < 1 || n[i] > book.pages) continue;
+          if (isVec()) { vecPage(n[i]); }
+          else { var im = new Image(); im.src = pageSrc(book, n[i]); }
         }
       }, 260);
     }
@@ -204,9 +275,9 @@
         endHalf = 'right'; endP = 2 * k;
       }
 
-      var srcF = pageSrc(book, frontP), srcB = pageSrc(book, backP), srcPre = pageSrc(book, preP);
-
-      Promise.all([load(srcF), load(srcB), load(srcPre)]).then(function () {
+      Promise.all([srcFor(frontP), srcFor(backP), srcFor(preP)]).then(function (ss) {
+      var srcF = ss[0], srcB = ss[1], srcPre = ss[2];
+      return Promise.all([load(srcF), load(srcB), load(srcPre)]).then(function () {
         // 预置被揭示的那一页（此刻被薄片完全遮住，不会闪）
         if (preHalf === 'right') setImg(imgR, srcPre); else setImg(imgL, srcPre);
 
@@ -228,8 +299,9 @@
         var done = false;
         var finish = function () {
           if (done) return; done = true;
-          if (endHalf === 'left') setImg(imgL, pageSrc(book, endP));
-          else setImg(imgR, pageSrc(book, endP));
+          var endImg = endHalf === 'left' ? imgL : imgR;
+          if (isVec()) { srcFor(endP).then(function (u) { if (u) setImg(endImg, u); }); }
+          else setImg(endImg, pageSrc(book, endP));
           spread = k + dir;
           sheet.classList.remove('live');
           bookEl.classList.remove('turn-next', 'turn-prev');
@@ -239,6 +311,7 @@
         };
         sheet.addEventListener('transitionend', finish, { once: true });
         setTimeout(finish, dur + 220);
+      });
       });
     }
 
