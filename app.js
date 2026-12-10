@@ -96,10 +96,11 @@
 
   /* ---------- 3D 翻页阅读器 ---------- */
   var Reader=(function(){
-    var book=null, spread=0, zoom=1, busy=false;
+    var book=null, spread=0, zoom=1, busy=false, ready=false;
     var el, bookEl, imgL, imgR, flipFront, flipBack, counter, range, chapterSel, titleEl;
     function init(){
       el=$('#reader'); if(!el)return;
+      if(ready)return; ready=true;
       bookEl=$('.book3d-reader',el); imgL=$('#rdLeft',el); imgR=$('#rdRight',el);
       flipFront=$('#flipFront',el); flipBack=$('#flipBack',el);
       counter=$('#rdCounter',el); range=$('#rdRange',el); chapterSel=$('#rdChapter',el);

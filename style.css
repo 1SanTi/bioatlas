@@ -56,7 +56,7 @@ header.nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);bac
 .stage{perspective:1500px;display:flex;align-items:center;justify-content:center;min-height:440px;position:relative}
 .glow{position:absolute;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(74,192,111,.3),transparent 70%);filter:blur(12px)}
 .book{position:relative;width:300px;height:400px;transform-style:preserve-3d;transform:rotateY(-22deg) rotateX(5deg);transition:transform 1s cubic-bezier(.2,.8,.2,1)}
-.book.flipped{transform:rotateY(20deg) rotateX(5deg)}
+.book.flipped{transform:rotateY(200deg) rotateX(5deg)}
 .book .face{position:absolute;inset:0;border-radius:6px 12px 12px 6px;backface-visibility:hidden;box-shadow:22px 26px 50px rgba(17,24,39,.22)}
 .cover{background:linear-gradient(150deg,#0f7a37,#16a34a 55%,#3fbf6a);color:#fff;padding:34px 30px;display:flex;flex-direction:column;overflow:hidden}
 .cover:after{content:"";position:absolute;right:-60px;bottom:-70px;width:230px;height:230px;border:1.5px solid rgba(255,255,255,.28);border-radius:50%}
