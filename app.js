@@ -164,6 +164,16 @@
       return isVec() ? vecPage(n) : Promise.resolve(pageSrc(book, n));
     }
 
+    /* 翻页用：矢量首渲超过 900ms 就先用 300dpi 顶上，不让动画卡住 */
+    function srcFast(n) {
+      if (!isVec()) return Promise.resolve(pageSrc(book, n));
+      var fallback = pageSrc(book, n);
+      return Promise.race([
+        vecPage(n),
+        new Promise(function (res) { setTimeout(function () { res(fallback); }, 900); })
+      ]).then(function (u) { return u || fallback; });
+    }
+
     function paint() {
       /* 放大后不再带 rotateX/rotateZ：3D 变换会让每帧重新栅格化，位移就卡 */
       bookEl.style.transform = zoom > 1
@@ -211,10 +221,14 @@
     function render() {
       var l = spread * 2 + 1, r = spread * 2 + 2;
       if (isVec()) {
+        /* 先立刻显示 300dpi 图，避免等待；矢量渲染完再无缝替换成真高清 */
+        setImg(imgL, pageSrc(book, l));
+        setImg(imgR, pageSrc(book, r));
         var tok = (render._tok = (render._tok || 0) + 1);
-        Promise.all([srcFor(l), srcFor(r)]).then(function (a) {
+        Promise.all([vecPage(l), vecPage(r)]).then(function (a) {
           if (tok !== render._tok || !book) return;
-          setImg(imgL, a[0]); setImg(imgR, a[1]);
+          if (a[0]) setImg(imgL, a[0]);
+          if (a[1]) setImg(imgR, a[1]);
         });
       } else {
         setImg(imgL, pageSrc(book, l));
@@ -275,7 +289,7 @@
         endHalf = 'right'; endP = 2 * k;
       }
 
-      Promise.all([srcFor(frontP), srcFor(backP), srcFor(preP)]).then(function (ss) {
+      Promise.all([srcFast(frontP), srcFast(backP), srcFast(preP)]).then(function (ss) {
       var srcF = ss[0], srcB = ss[1], srcPre = ss[2];
       return Promise.all([load(srcF), load(srcB), load(srcPre)]).then(function () {
         // 预置被揭示的那一页（此刻被薄片完全遮住，不会闪）
@@ -300,7 +314,7 @@
         var finish = function () {
           if (done) return; done = true;
           var endImg = endHalf === 'left' ? imgL : imgR;
-          if (isVec()) { srcFor(endP).then(function (u) { if (u) setImg(endImg, u); }); }
+          if (isVec()) { vecPage(endP).then(function (u) { if (u) setImg(endImg, u); }); }
           else setImg(endImg, pageSrc(book, endP));
           spread = k + dir;
           sheet.classList.remove('live');
