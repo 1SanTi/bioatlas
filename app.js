@@ -531,9 +531,7 @@
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(i - 1);
       });
 
-      var saved = 0;
-      try { saved = parseInt(localStorage.getItem('bioatlas.panel') || '0', 10) || 0; } catch (e) {}
-      go(Math.min(saved, n - 1), true);
+      go(0, true);
     }
 
     return { init: init, go: go };
