@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D 书桌 · 活页课本 | 生命经纬</title>
+<meta name="description" content="人教版初中生物教材 3D 活页课本：523 页高清可翻页，配套 8 个经典实验、20 件实验器具与 8 个生物模型。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top" id="top">
+  <a class="brand" href="index.html">
+    <span class="brand-mark">生</span>
+    <span class="brand-txt">活页课本<small>生命经纬 · 生物学科</small></span>
+  </a>
+  <nav class="nav" id="navLinks">
+    <a href="#desk">教材</a>
+    <a href="#lab">虚拟实验</a>
+    <a href="#models">生物模型</a>
+    <a href="#exam">考试中心</a>
+    <a href="#paper">论文库</a>
+  </nav>
+  <div class="top-r">
+    <a class="back-link" href="index.html">← 首页</a>
+    <div class="search">
+      <input id="searchInput" type="search" placeholder="搜章节、实验、模型" autocomplete="off" aria-label="搜索">
+      <div class="search-pop" id="searchPop"></div>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="打开菜单">☰</button>
+  </div>
+</header>
+
+<main>
+
+<!-- ============ 3D 书桌 ============ -->
+<section class="desk" id="desk">
+  <div class="desk-glow" aria-hidden="true"></div>
+  <div class="desk-wrap">
+    <div class="desk-head">
+      <h1>活页课本<small>纸上得来，不再浅</small></h1>
+      <p class="desk-sub">4 本人教版初中生物教材 · 523 页高清活页 · 点一本，摊在桌上读</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="books" id="shelfGrid"></div>
+
+      <aside class="desk-cards">
+        <div class="dcard" id="dcLast">
+          <span class="dc-k">继续上次</span>
+          <b class="dc-t">还没有翻开的书</b>
+          <span class="dc-s">点下面的任意一本开始</span>
+        </div>
+        <div class="dcard dc-alt" id="dcNext">
+          <span class="dc-k">接着学</span>
+          <b class="dc-t">实验：显微镜的使用</b>
+          <span class="dc-s">七上 · 第一单元</span>
+        </div>
+      </aside>
+    </div>
+
+    <div class="desk-foot">
+      <span>523 页 · 150dpi 高清活页</span>
+      <span>点击书本摊开阅读</span>
+      <span>滚轮 / 双指可放大</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 虚拟实验 ============ -->
+<section class="sec lab" id="lab">
+  <div class="sec-head reveal">
+    <span class="kicker">虚拟实验</span>
+    <h2>在桌上做一遍，比背十遍强</h2>
+    <p>8 个教材经典实验，配 20 件可点选的实验器具 —— 先看器材，再做步骤。</p>
+  </div>
+  <div class="lab-layout reveal">
+    <div class="lab-list">
+      <h4>实验库</h4>
+      <div id="labList"></div>
+    </div>
+    <div class="lab-detail" id="labDetail"></div>
+  </div>
+</section>
+
+<!-- ============ 生物模型 ============ -->
+<section class="sec models" id="models">
+  <div class="sec-head reveal">
+    <span class="kicker">生物模型</span>
+    <h2>看得见的生命结构</h2>
+    <p>细胞、组织、器官到个体 —— 8 个常用模型速览。</p>
+  </div>
+  <div class="model-grid reveal" id="modelGrid"></div>
+</section>
+
+<!-- ============ 考试中心 / 论文库 ============ -->
+<section class="sec exam" id="exam">
+  <div class="sec-head reveal">
+    <span class="kicker">考试核心环节</span>
+    <h2>命题与批改</h2>
+    <p>从一道题到一套卷：命题设计、作业批改、试卷分析的常用入口。</p>
+  </div>
+  <div class="sc-grid reveal" id="secExam"></div>
+</section>
+
+<section class="sec paper" id="paper">
+  <div class="sec-head reveal">
+    <span class="kicker">论文支撑素材库</span>
+    <h2>课堂背后的那点道理</h2>
+    <p>学科论文与教研文章，为每一节课提供可引用的支撑。</p>
+  </div>
+  <div class="sc-grid three reveal" id="secPaper"></div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <b>活页课本 · 生命经纬</b>
+    <p>教材页面为教学演示用途，版权归人民教育出版社所有，商用需取得授权。</p>
+    <p class="foot-meta">523 页高清活页 · 8 个经典实验 · 20 件实验器具 · 8 个生物模型</p>
+  </div>
+</footer>
+
+<!-- ============ 阅读器 ============ -->
+<div class="reader" id="reader" aria-hidden="true">
+  <div class="rd-desk" aria-hidden="true"></div>
+  <div class="rd-top">
+    <div class="rd-title">
+      <b id="rdTitle">教材</b>
+      <small id="rdSub">人教版</small>
+    </div>
+    <div class="rd-actions">
+      <button class="rd-btn" id="rdToc">目录</button>
+      <button class="rd-btn rd-x" id="rdClose" aria-label="关闭">✕</button>
+    </div>
+  </div>
+
+  <div class="rd-body">
+    <button class="rd-nav" id="rdPrev" aria-label="上一页">‹</button>
+    <div class="rd-wrap" id="rdWrap">
+      <div class="rd-book" id="rdBook">
+        <div class="rd-half rd-left"><img id="rdLeft" alt="左页"></div>
+        <div class="rd-half rd-right"><img id="rdRight" alt="右页"></div>
+        <div class="rd-spine" aria-hidden="true"></div>
+        <div class="rd-sheet" id="rdSheet" aria-hidden="true">
+          <div class="sf sf-front"><img id="sfFront" alt=""></div>
+          <div class="sf sf-back"><img id="sfBack" alt=""></div>
+        </div>
+      </div>
+    </div>
+    <button class="rd-nav" id="rdNext" aria-label="下一页">›</button>
+  </div>
+
+  <div class="rd-ctl">
+    <button class="rd-zoom" id="rdZoomOut" aria-label="缩小">−</button>
+    <span class="rd-counter" id="rdCounter">1 / 1</span>
+    <button class="rd-zoom" id="rdZoomIn" aria-label="放大">+</button>
+    <input type="range" id="rdRange" min="1" max="1" value="1" aria-label="页码">
+    <select class="chapter-sel" id="rdChapter" aria-label="章节"></select>
+  </div>
+
+  <aside class="rd-toc" id="rdTocPanel" aria-hidden="true">
+    <div class="toc-head"><b>目录</b><button id="rdTocClose" aria-label="关闭目录">✕</button></div>
+    <div class="toc-list" id="rdTocList"></div>
+  </aside>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
