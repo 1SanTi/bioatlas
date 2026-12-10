@@ -164,6 +164,20 @@
         localStorage.setItem('bioatlas.last', JSON.stringify({ id: book.id, spread: spread, t: Date.now() }));
       } catch (e) {}
       paintLast();
+      prefetch();
+    }
+
+    /* 空闲时把前后两页预热进缓存：下一次翻页就是「已解码」状态，不会顿一下 */
+    var pfT = 0;
+    function prefetch() {
+      clearTimeout(pfT);
+      pfT = setTimeout(function () {
+        if (!book) return;
+        var n = [spread * 2 + 3, spread * 2 + 4, spread * 2 - 1, spread * 2 - 2];
+        for (var i = 0; i < n.length; i++) {
+          if (n[i] >= 1 && n[i] <= book.pages) { var im = new Image(); im.src = pageSrc(book, n[i]); }
+        }
+      }, 260);
     }
 
     function setNav() {
