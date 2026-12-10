@@ -753,3 +753,12 @@ body.room .foot{display:none}
 .shelf .bcell .blabel i{font-size:10.5px;color:#8a6f4d;margin-top:1px}
 .panel-desk .desk-foot{color:#fdf1dc;text-shadow:0 1px 2px rgba(70,40,12,.55)}
 .panel-desk .desk-foot i{background:#f3ddbd}
+
+/* 载入提示：页面图还没到之前给个明确的「正在加载」，避免误以为打不开 */
+.reader.loading .rd-book::before{
+  content:'正在加载这一页…';position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);z-index:9;pointer-events:none;
+  font:600 14px/1 system-ui,-apple-system,"PingFang SC",sans-serif;
+  color:#f3ecdd;background:rgba(24,18,12,.55);padding:10px 18px;border-radius:999px;
+  letter-spacing:.04em;backdrop-filter:blur(4px);
+}

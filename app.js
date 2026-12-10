@@ -72,7 +72,12 @@
     function setImg(img, src) {
       if (src) {
         img.style.visibility = 'visible';
-        if (img.getAttribute('src') !== src) img.src = src;
+        if (img.getAttribute('src') !== src) {
+          el.classList.add('loading');
+          img.onload = function () { el.classList.remove('loading'); };
+          img.onerror = function () { el.classList.remove('loading'); };
+          img.src = src;
+        }
       } else {
         img.style.visibility = 'hidden';
         img.src = BLANK;
