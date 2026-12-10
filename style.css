@@ -518,3 +518,10 @@ h1,h2,h3,h4,p{margin:0}
     radial-gradient(90% 60% at 50% 120%, rgba(56,30,8,.5), transparent 62%);
   mix-blend-mode:multiply}
 .desk-glow{filter:blur(18px)}
+
+/* 桌面边缘摆件 */
+.stage-props{position:absolute;inset:0;pointer-events:none;z-index:0}
+.sp{position:absolute;filter:drop-shadow(0 26px 30px rgba(60,32,8,.38))}
+.sp-flask{left:max(-40px,0%);top:26%;width:128px;height:181px;opacity:.92}
+.sp-globe{right:max(-34px,0%);top:52%;width:148px;height:168px;opacity:.93}
+@media (max-width:900px){.sp-flask,.sp-globe{display:none}}
