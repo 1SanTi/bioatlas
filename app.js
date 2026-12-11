@@ -20,7 +20,7 @@
 
   /* ---------------- 3D 书桌 ---------------- */
   function bookSize() {
-    var w = Math.max(104, Math.min(206, Math.round(window.innerWidth * 0.152)));
+    var w = Math.max(96, Math.min(196, Math.round(window.innerWidth * 0.124)));
     return w;
   }
 
@@ -29,16 +29,17 @@
     if (!host || !D.books) return;
     var w = bookSize();
     var dims = [
-      { r: -3.5, ry: -19, rx: 6, ty: 10, z: 70, lift: 8 },
-      { r: 2.5, ry: -13, rx: 8, ty: -14, z: 0, lift: 0 },
-      { r: -1.5, ry: -17, rx: 7, ty: 6, z: -60, lift: 4 },
-      { r: 3.5, ry: -11, rx: 9, ty: -4, z: 26, lift: 2 }
+      { r: -4, ry: -23, rx: 11, ty: 14, z: 26, lift: 10, k: 1.05 },
+      { r: 2.5, ry: -13, rx: 12, ty: -10, z: -6, lift: 2, k: 0.97 },
+      { r: -2, ry: -19, rx: 11, ty: 4, z: -22, lift: 5, k: 0.94 },
+      { r: 3.5, ry: -9, rx: 13, ty: -2, z: 12, lift: 1, k: 1.0 }
     ];
     host.innerHTML = D.books.map(function (b, i) {
       var d = dims[i % dims.length];
-      var h = Math.round(w * 1.4);
-      var t = Math.max(22, Math.round(w * 0.2));
-      return '<div class="bcell" style="--w:' + w + 'px;--h:' + h + 'px;--t:' + t + 'px;--ty:' + d.ty + 'px;--z:' + d.z + 'px">' +
+      var bw = Math.round(w * (d.k || 1));
+      var h = Math.round(bw * 1.4);
+      var t = Math.max(26, Math.round(bw * 0.26));
+      return '<div class="bcell" style="--w:' + bw + 'px;--h:' + h + 'px;--t:' + t + 'px;--ty:' + d.ty + 'px;--z:' + d.z + 'px">' +
         '<span class="bshadow"></span>' +
         '<div class="book3d" role="button" tabindex="0" data-book="' + b.id + '" ' +
           'aria-label="打开 ' + b.short + '" ' +
@@ -49,6 +50,7 @@
           '<span class="bpages"></span>' +
           '<span class="bedge"></span>' +
         '</div>' +
+        '<span class="breflect" aria-hidden="true"><img src="' + pageSrc(b, 1) + '" alt=""></span>' +
         '<div class="blabel"><b>' + b.short + '</b><i>' + b.pages + ' 页 · 点开摊平</i></div>' +
         '</div>';
     }).join('');

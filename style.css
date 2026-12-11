@@ -642,10 +642,12 @@ body.room .foot{display:none}
 
 /* 书架 */
 .shelf{
-  position:absolute;left:50%;bottom:17vh;transform:translateX(-50%);
-  display:flex;align-items:flex-end;justify-content:center;
-  gap:clamp(16px,4.6vw,74px);
-  transform-style:preserve-3d;perspective:1200px;z-index:4;
+  position:absolute;left:50%;bottom:16vh;
+  display:grid;grid-template-columns:repeat(4,1fr);
+  align-items:end;justify-items:center;
+  width:min(94vw,1240px);
+  gap:clamp(6px,1.6vw,34px);
+  transform-style:preserve-3d;perspective:1400px;z-index:4;
 }
 .shelf .bcell{transform:translateZ(var(--z,0px))}
 .shelf .bcell .bshadow{display:none}
@@ -818,3 +820,30 @@ body.room .foot{display:none}
 }
 .shelf .book3d{filter:drop-shadow(0 26px 26px rgba(58,30,8,.30))}
 .shelf .book3d:hover{filter:drop-shadow(0 34px 30px rgba(58,30,8,.34))}
+
+/* 桌面倒影：让书真正“放在桌上” */
+.breflect{
+  position:absolute;left:50%;bottom:-6px;width:var(--w,160px);height:42%;
+  transform:translateX(-50%) scaleY(-1);transform-origin:top center;
+  opacity:.20;filter:blur(5px) saturate(.9);pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom, #000 0%, rgba(0,0,0,.55) 42%, transparent 92%);
+  mask-image:linear-gradient(to bottom, #000 0%, rgba(0,0,0,.55) 42%, transparent 92%);
+  border-radius:4px;overflow:hidden;z-index:0;
+}
+.breflect img{width:100%;height:100%;object-fit:cover}
+
+/* v4.1：便签上移出书区 + 书架略收窄 + 光向统一的投影 */
+.panel-desk .note-card{top:clamp(74px,9vh,116px);right:clamp(10px,2.4vw,44px);bottom:auto}
+.shelf{width:min(90vw,1160px)}
+.shelf .bcell .bshadow{
+  transform:translate(12px,0) rotate(-2deg);
+  background:radial-gradient(ellipse at 46% 50%, rgba(52,26,6,.58), rgba(52,26,6,0) 74%);
+}
+.shelf .book3d{filter:drop-shadow(14px 26px 24px rgba(52,26,6,.34))}
+
+/* v4.2：更厚的书脊 + 顶部来光 */
+.book3d .bcover::before{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:linear-gradient(168deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.06) 26%, rgba(0,0,0,.05) 72%, rgba(0,0,0,.18) 100%);
+}
+.shelf .book3d{transform-box:fill-box}
