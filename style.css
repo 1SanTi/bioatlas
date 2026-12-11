@@ -847,3 +847,12 @@ body.room .foot{display:none}
   background:linear-gradient(168deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.06) 26%, rgba(0,0,0,.05) 72%, rgba(0,0,0,.18) 100%);
 }
 .shelf .book3d{transform-box:fill-box}
+
+/* 倒影修正：贴书底向下镜像，不再向上盖住书 */
+.breflect{
+  top:100%;bottom:auto;height:38%;
+  transform:translateX(-50%);
+  transform-origin:top center;
+  opacity:.16;filter:blur(6px) saturate(.92);
+}
+.breflect img{transform:scaleY(-1)}

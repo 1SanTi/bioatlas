@@ -772,7 +772,6 @@
       dragging = true; start = e.clientX; base = pan; v = 0; last = e.clientX;
       sc.classList.add('dragging');
       if (raf) { cancelAnimationFrame(raf); raf = null; }
-      if (e.pointerId !== undefined && sc.setPointerCapture) { try { sc.setPointerCapture(e.pointerId); } catch (err) {} }
     }
     function move(e) {
       if (!dragging) return;
@@ -786,9 +785,10 @@
       if (!raf) raf = requestAnimationFrame(glide);
     }
     sc.addEventListener('pointerdown', down);
-    sc.addEventListener('pointermove', move);
-    sc.addEventListener('pointerup', up);
-    sc.addEventListener('pointercancel', up);
+    /* move/up 挂在 window：不用 setPointerCapture（捕获丢失会让后续点击全部失效） */
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     window.addEventListener('resize', function () { pan = 0; v = 0; paint(); });
     paint();
   }
