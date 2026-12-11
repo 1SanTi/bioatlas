@@ -20,7 +20,7 @@
 
   /* ---------------- 3D 书桌 ---------------- */
   function bookSize() {
-    var w = Math.max(92, Math.min(170, Math.round(window.innerWidth * 0.128)));
+    var w = Math.max(104, Math.min(206, Math.round(window.innerWidth * 0.152)));
     return w;
   }
 
@@ -29,10 +29,10 @@
     if (!host || !D.books) return;
     var w = bookSize();
     var dims = [
-      { r: -5, ty: 4, z: 40 },
-      { r: 2, ty: -6, z: -34 },
-      { r: -2.5, ty: 6, z: -90 },
-      { r: 4, ty: 0, z: 12 }
+      { r: -3.5, ry: -19, rx: 6, ty: 10, z: 70, lift: 8 },
+      { r: 2.5, ry: -13, rx: 8, ty: -14, z: 0, lift: 0 },
+      { r: -1.5, ry: -17, rx: 7, ty: 6, z: -60, lift: 4 },
+      { r: 3.5, ry: -11, rx: 9, ty: -4, z: 26, lift: 2 }
     ];
     host.innerHTML = D.books.map(function (b, i) {
       var d = dims[i % dims.length];
@@ -42,7 +42,7 @@
         '<span class="bshadow"></span>' +
         '<div class="book3d" role="button" tabindex="0" data-book="' + b.id + '" ' +
           'aria-label="打开 ' + b.short + '" ' +
-          'style="--rz:' + d.r + 'deg;--bc:' + b.color + '">' +
+          'style="--rz:' + d.r + 'deg;--ry:' + d.ry + 'deg;--rx:' + d.rx + 'deg;--lift:' + (d.lift||0) + 'px;--bc:' + b.color + '">' +
           '<span class="face bcover"><img src="' + pageSrc(b, 1) + '" alt="' + b.short + ' 封面" loading="lazy"></span>' +
           '<span class="face bback"></span>' +
           '<span class="bspine">' + b.short + '</span>' +
@@ -700,6 +700,8 @@
       // 触摸 / 鼠标拖拽
       var x0 = null, y0 = null, dx = 0, dy = 0, drag = false;
       function down(e) {
+        /* 书桌面板里横向拖动是「挪桌子」，不切板块 */
+        if (e.target.closest('.scene')) return;
         if (e.target.closest('.rd-book,.lab-detail,.lab-list,.model-card,.sc-card,input,select,button,.book3d')) return;
         var p = e.touches ? e.touches[0] : e;
         x0 = p.clientX; y0 = p.clientY; dx = dy = 0; drag = true;
@@ -743,6 +745,51 @@
 
     return { init: init, go: go };
   })();
+
+  /* ---------------- 书桌自由拖动（带惯性） ---------------- */
+  function initDeskPan() {
+    var sc = $('#scene'), shelf = $('#shelfGrid');
+    if (!sc || !shelf) return;
+    var pan = 0, start = 0, base = 0, v = 0, last = 0, dragging = false, raf = null;
+
+    function limit() { return Math.min(window.innerWidth * 0.34, 420); }
+    function paint() {
+      var lim = limit();
+      pan = Math.max(-lim, Math.min(lim, pan));
+      sc.style.setProperty('--panx', pan.toFixed(1) + 'px');
+      sc.style.setProperty('--floorx', (pan * 0.55).toFixed(1) + 'px');
+    }
+    function glide() {
+      if (Math.abs(v) < 0.12) { v = 0; raf = null; return; }
+      pan += v; v *= 0.94;
+      paint();
+      raf = requestAnimationFrame(glide);
+    }
+    function down(e) {
+      if (e.target.closest('.note-card,.desk-head a,.book3d')) return;
+      dragging = true; start = e.clientX; base = pan; v = 0; last = e.clientX;
+      sc.classList.add('dragging');
+      if (raf) { cancelAnimationFrame(raf); raf = null; }
+      if (e.pointerId !== undefined && sc.setPointerCapture) { try { sc.setPointerCapture(e.pointerId); } catch (err) {} }
+    }
+    function move(e) {
+      if (!dragging) return;
+      pan = base + (e.clientX - start);
+      v = (e.clientX - last) * 0.6; last = e.clientX;
+      paint();
+    }
+    function up() {
+      if (!dragging) return;
+      dragging = false; sc.classList.remove('dragging');
+      if (!raf) raf = requestAnimationFrame(glide);
+    }
+    sc.addEventListener('pointerdown', down);
+    sc.addEventListener('pointermove', move);
+    sc.addEventListener('pointerup', up);
+    sc.addEventListener('pointercancel', up);
+    window.addEventListener('resize', function () { pan = 0; v = 0; paint(); });
+    paint();
+  }
 
   /* ---------------- 3D 场景视差 ---------------- */
   function initScene() {
@@ -788,6 +835,7 @@
     initSearch();
     Panel.init();
     initScene();
+    initDeskPan();
     initNav();
     initDeskCards();
     paintLast();
