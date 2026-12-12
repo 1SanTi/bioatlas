@@ -120,14 +120,16 @@
     /* ---- 矢量页（七上）：按当前缩放倍率实时渲染 PDF ---- */
     function isVec() { return !!(book && book.id === VEC.id); }
 
-    /* 扫描本（八上/八下）源图 2173×3070 已是原始像素，放到 2.2× 以上只会发虚，干脆限住 */
-    function maxZoom() { return isVec() ? 5 : 2.2; }
+    /* 扫描本源图 2173×3070 已是原始像素，2.8× 时单页约 2600px 仍接近原生，允许放大细看；
+       矢量本（七上）按需重渲，放到 6× 依然锐利 */
+    function maxZoom() { return isVec() ? 6 : 2.8; }
 
     function vecW() {
       var cssW = (met.bw > 0 ? met.bw : 620) / 2;
       var dpr = window.devicePixelRatio || 1;
-      var w = cssW * dpr * Math.max(1, zoom);
-      return Math.min(3200, Math.max(1000, Math.round(w / 200) * 200));
+      /* ×1.35 超采样：文字边缘更锐利，代价仅是单页 canvas 稍大，缓存仍限 16 张 */
+      var w = cssW * dpr * Math.max(1, zoom) * 1.35;
+      return Math.min(4096, Math.max(1400, Math.round(w / 200) * 200));
     }
 
     function vecBoot() {
@@ -154,7 +156,7 @@
         var ctx = cv.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
         return page.render({ canvasContext: ctx, viewport: vp, background: 'white' }).promise.then(function () {
-          var url = cv.toDataURL('image/webp', 0.92);
+          var url = cv.toDataURL('image/webp', 0.97);
           VEC.cache[key] = url; VEC.order.push(key);
           if (VEC.order.length > 16) delete VEC.cache[VEC.order.shift()];
           delete VEC.busy[key];
@@ -185,10 +187,10 @@
     }
 
     function paint() {
-      /* 放大后不再带 rotateX/rotateZ：3D 变换会让每帧重新栅格化，位移就卡 */
+      /* 正视，杜绝 3D 重采样导致的文字发虚；放大时仅位移+缩放 */
       bookEl.style.transform = zoom > 1
         ? 'translate(' + Math.round(panx) + 'px,' + Math.round(pany) + 'px) scale(' + zoom + ')'
-        : 'rotateX(2deg) rotateZ(-.3deg)';
+        : 'none';
     }
 
     function requestPaint() {
@@ -219,7 +221,7 @@
       var l = spread * 2 + 1;
       var tag = '';
       if (zoom > 1) tag = ' · ' + Math.round(zoom * 100) + '%';
-      if (!isVec() && zoom >= 2.15) tag += ' · 已达原始清晰度';
+      if (!isVec() && zoom >= 2.75) tag += ' · 已达原始清晰度';
       counter.textContent = l + ' / ' + book.pages + tag;
     }
 
