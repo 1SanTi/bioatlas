@@ -94,6 +94,27 @@
       });
     }
 
+    /* 等一张已挂到 DOM 上的 img 的位图真正解码完成。
+       仅设 img.src 后浏览器可能还要异步解码，这一帧若撤掉遮蔽就会露旧图/空白 → 闪屏。
+       decode() resolve 表示位图已可无闪烁上屏；失败/不支持时退回 load 事件与兜底计时。 */
+    function decoded(img) {
+      if (!img) return Promise.resolve();
+      if (img.complete && img.naturalWidth > 0 && !img.decode) return Promise.resolve();
+      return new Promise(function (res) {
+        var done = false;
+        var ok = function () { if (!done) { done = true; res(); } };
+        var timer = setTimeout(ok, 1200);           // 极端情况兜底，不让翻页卡住
+        if (img.decode) {
+          img.decode().then(function () { clearTimeout(timer); ok(); },
+                            function () { clearTimeout(timer); ok(); });
+        } else {
+          img.addEventListener('load', function () { clearTimeout(timer); ok(); }, { once: true });
+          img.addEventListener('error', function () { clearTimeout(timer); ok(); }, { once: true });
+          if (img.complete && img.naturalWidth > 0) { clearTimeout(timer); ok(); }
+        }
+      });
+    }
+
     /* 尺寸只在换书/换倍率时量一次：clientWidth/Height 每帧读会强制重排，是拖动卡顿的主因 */
     var met = { bw: 0, bh: 0, vw: 0, vh: 0 };
     var raf = 0;
@@ -309,9 +330,16 @@
         // 预置被揭示的那一页（此刻被薄片完全遮住，不会闪）
         if (preHalf === 'right') setImg(imgR, srcPre); else setImg(imgL, srcPre);
 
-        sfF.querySelector('img').src = srcF || BLANK;
-        sfB.querySelector('img').src = srcB || BLANK;
+        var sfFimg = sfF.querySelector('img'), sfBimg = sfB.querySelector('img');
+        sfFimg.src = srcF || BLANK;
+        sfBimg.src = srcB || BLANK;
 
+        /* 关键：先等薄片正反两面的图解码完成再开始动画。
+           否则薄片刚显示时位图还没上来，会先露出旧图/空白一帧。 */
+        return Promise.all([decoded(sfFimg), decoded(sfBimg)]).then(start);
+      });
+
+      function start() {
         var dur = reduced ? 1 : 620;
         bookEl.classList.add(dir > 0 ? 'turn-next' : 'turn-prev');
         sheet.classList.add('live');
@@ -328,20 +356,29 @@
         var finish = function () {
           if (done) return; done = true;
           var endImg = endHalf === 'left' ? imgL : imgR;
-          /* 用本轮已解码好的那张图（或矢量缓存），不再现取现解，杜绝翻页落定时的白闪/文字闪 */
+          /* 用本轮已解码好的那张图（或矢量缓存），不再现取现解 */
           var cached = isVec() ? VEC.cache[endP + '@' + vecW()] : null;
           var endSrc = cached || (dir > 0 ? srcB : srcF);
+
+          /* 反闪关键：此刻薄片仍完整盖着落定页这一半。
+             先把底层 img 换成新页并等它真正解码上屏，再撤掉薄片——
+             这样永远不会出现「薄片已消失、底层还是旧页/空白」的那一帧。 */
           setImg(endImg, endSrc || pageSrc(book, endP));
-          spread = k + dir;
-          sheet.classList.remove('live');
-          bookEl.classList.remove('turn-next', 'turn-prev');
-          sheet.style.transition = 'none';
-          busy = false;
-          render();
+          decoded(endImg).then(function () {
+            requestAnimationFrame(function () {
+              spread = k + dir;
+              sheet.classList.remove('live');
+              bookEl.classList.remove('turn-next', 'turn-prev');
+              sheet.style.transition = 'none';
+              busy = false;
+              render();
+              setNav();
+            });
+          });
         };
         sheet.addEventListener('transitionend', finish, { once: true });
         setTimeout(finish, dur + 220);
-      });
+      }
       });
     }
 
