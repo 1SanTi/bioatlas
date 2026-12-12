@@ -72,14 +72,10 @@
     function spans() { return Math.max(1, Math.ceil(book.pages / 2)); }
 
     function setImg(img, src) {
+      /* 不在换图时弹「正在加载…」：预取+预解码后翻页，正文区不该闪出文字 */
       if (src) {
         img.style.visibility = 'visible';
-        if (img.getAttribute('src') !== src) {
-          el.classList.add('loading');
-          img.onload = function () { el.classList.remove('loading'); };
-          img.onerror = function () { el.classList.remove('loading'); };
-          img.src = src;
-        }
+        if (img.getAttribute('src') !== src) img.src = src;
       } else {
         img.style.visibility = 'hidden';
         img.src = BLANK;
@@ -207,7 +203,7 @@
         applyZoom._t = setTimeout(function () { bookEl.classList.remove('zooming'); }, 280);
       }
       bookEl.classList.toggle('zoomed', zoom > 1);
-      bookEl.style.cursor = zoom > 1 ? 'grab' : 'default';
+      wrap.classList.toggle('zoomable', zoom > 1);
       paint();
       if (book) label();
       /* 矢量本：倍率变了就按新分辨率重渲可见页，放大后仍锐 */
@@ -236,14 +232,17 @@
     function render() {
       var l = spread * 2 + 1, r = spread * 2 + 2;
       if (isVec()) {
-        /* 先立刻显示 300dpi 图，避免等待；矢量渲染完再无缝替换成真高清 */
-        setImg(imgL, pageSrc(book, l));
-        setImg(imgR, pageSrc(book, r));
+        /* 缓存里已有该倍率的矢量页就直接上高清图，不再「先 webp 后 dataURL」二次换图闪一下 */
         var tok = (render._tok = (render._tok || 0) + 1);
-        Promise.all([vecPage(l), vecPage(r)]).then(function (a) {
-          if (tok !== render._tok || !book) return;
-          if (a[0]) setImg(imgL, a[0]);
-          if (a[1]) setImg(imgR, a[1]);
+        var w = vecW();
+        [[imgL, l], [imgR, r]].forEach(function (pair) {
+          var img = pair[0], n = pair[1];
+          var cached = VEC.cache[n + '@' + w];
+          if (cached) { setImg(img, cached); return; }
+          setImg(img, pageSrc(book, n));
+          vecPage(n).then(function (u) {
+            if (tok === render._tok && u && book) setImg(img, u);
+          });
         });
       } else {
         setImg(imgL, pageSrc(book, l));
@@ -329,8 +328,10 @@
         var finish = function () {
           if (done) return; done = true;
           var endImg = endHalf === 'left' ? imgL : imgR;
-          if (isVec()) { vecPage(endP).then(function (u) { if (u) setImg(endImg, u); }); }
-          else setImg(endImg, pageSrc(book, endP));
+          /* 用本轮已解码好的那张图（或矢量缓存），不再现取现解，杜绝翻页落定时的白闪/文字闪 */
+          var cached = isVec() ? VEC.cache[endP + '@' + vecW()] : null;
+          var endSrc = cached || (dir > 0 ? srcB : srcF);
+          setImg(endImg, endSrc || pageSrc(book, endP));
           spread = k + dir;
           sheet.classList.remove('live');
           bookEl.classList.remove('turn-next', 'turn-prev');
@@ -419,11 +420,21 @@
         tocPanel.classList.remove('on');
       });
 
-      // 滚轮缩放
+      // 滚轮缩放：以鼠标所在点为锚，放大后内容仍在指针下，接着拖就顺手
       wrap.addEventListener('wheel', function (e) {
         if (!book) return;
         e.preventDefault();
-        zoomBy(e.deltaY < 0 ? 0.16 : -0.16);
+        var rect = wrap.getBoundingClientRect();
+        var cx = e.clientX - rect.left - rect.width / 2;
+        var cy = e.clientY - rect.top - rect.height / 2;
+        var old = zoom;
+        var z = Math.max(1, Math.min(maxZoom(), Math.round((zoom + (e.deltaY < 0 ? 0.16 : -0.16)) * 100) / 100));
+        if (z === old) return;
+        panx = cx - (cx - panx) * (z / old);
+        pany = cy - (cy - pany) * (z / old);
+        zoom = z;
+        if (zoom === 1) { panx = 0; pany = 0; }
+        applyZoom(true);
       }, { passive: false });
 
       // 双击：1× ↔ 2.4×
@@ -458,29 +469,38 @@
         if (e.touches.length < 2) pinch0 = 0;
       }, { passive: true });
 
-      // 拖动平移（放大后）
-      var dragging = false, sx = 0, sy = 0, px = 0, py = 0;
-      bookEl.addEventListener('pointerdown', function (e) {
-        if (zoom <= 1) return;
-        dragging = true; sx = e.clientX; sy = e.clientY; px = panx; py = pany;
-        bookEl.setPointerCapture(e.pointerId);
-        bookEl.style.cursor = 'grabbing';
+      // 拖动平移（放大后）：绑到整个可视区而非书页，鼠标按住任意空白处都能拖
+      var dragging = false, dragId = null, sx = 0, sy = 0, px = 0, py = 0;
+      wrap.addEventListener('pointerdown', function (e) {
+        if (zoom <= 1 || busy) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;  // 仅左键
+        e.preventDefault();                       // 阻止浏览器原生图片拖影/选中文字
+        dragging = true; dragId = e.pointerId;
+        sx = e.clientX; sy = e.clientY; px = panx; py = pany;
+        bookEl.classList.remove('zooming');       // 取消缩放过渡，拖动立刻跟手
+        clearTimeout(applyZoom._t);
+        bookEl.classList.add('dragging');
+        wrap.classList.add('dragging');
+        try { wrap.setPointerCapture(e.pointerId); } catch (err) {}  // 某些环境无活动指针时忽略
       });
-      bookEl.addEventListener('pointermove', function (e) {
-        if (!dragging) return;
+      wrap.addEventListener('pointermove', function (e) {
+        if (!dragging || e.pointerId !== dragId) return;
         panx = px + (e.clientX - sx);
         pany = py + (e.clientY - sy);
         clampPan();
         requestPaint();
       });
-      var stopDrag = function () {
+      var stopDrag = function (e) {
         if (!dragging) return;
-        dragging = false;
-        bookEl.style.cursor = zoom > 1 ? 'grab' : 'default';
+        dragging = false; dragId = null;
+        bookEl.classList.remove('dragging');
+        wrap.classList.remove('dragging');
+        if (wrap.hasPointerCapture && wrap.hasPointerCapture(e.pointerId)) wrap.releasePointerCapture(e.pointerId);
         if (book) label();
       };
-      bookEl.addEventListener('pointerup', stopDrag);
-      bookEl.addEventListener('pointercancel', stopDrag);
+      wrap.addEventListener('pointerup', stopDrag);
+      wrap.addEventListener('pointercancel', stopDrag);
+      wrap.addEventListener('lostpointercapture', stopDrag);
 
       // 窗口尺寸变化后重新量基准
       window.addEventListener('resize', function () {
