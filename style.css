@@ -612,6 +612,88 @@ body.room .foot{display:none}
 .panel-head p{margin-top:10px;color:#6b6053;font-size:13.5px;line-height:1.7}
 
 /* ---------- 0 · 3D 书桌 ---------- */
+.panel-desk{padding:0;justify-content:center;align-items:center;background:#cfa474}
+.scene{
+  position:absolute;inset:0;overflow:hidden;
+  perspective:1500px;perspective-origin:50% 44%;
+  background:
+    radial-gradient(70% 45% at 50% 0%, #fbf2e0 0%, #efdcbe 40%, #d9b98d 72%, #c69a68 100%);
+}
+/* 桌面：一块被透视压扁的巨大平面 */
+.scene-floor{
+  position:absolute;left:-70%;width:240%;top:41%;height:190%;
+  transform-origin:50% 0%;transform:rotateX(66deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(110,68,32,.16) 0 2px, rgba(255,255,255,0) 2px 88px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 44px, rgba(70,40,15,.05) 44px 88px),
+    linear-gradient(180deg,#e3b783 0%,#cd9d63 26%,#b47f49 58%,#8d5f36 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.35);
+}
+/* 远处辉光 + 四周暗角 */
+.scene-glow{
+  position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:
+    radial-gradient(52% 38% at 50% 30%, rgba(255,247,226,.85), rgba(255,240,210,0) 68%),
+    radial-gradient(130% 90% at 50% 118%, rgba(58,32,12,.5), transparent 58%),
+    linear-gradient(180deg, rgba(60,34,14,.16), transparent 22%);
+}
+.edge{position:absolute;z-index:3;pointer-events:none;
+  filter:drop-shadow(0 20px 18px rgba(70,40,14,.35))}
+.edge-l{left:clamp(6px,3vw,64px);bottom:16vh;transform:rotate(-4deg) scale(1.05)}
+.edge-r{right:clamp(4px,2.6vw,54px);bottom:13vh;transform:rotate(4deg) scale(1.02)}
+
+/* 书架 */
+.shelf{
+  position:absolute;left:50%;bottom:16vh;
+  display:grid;grid-template-columns:repeat(4,1fr);
+  align-items:end;justify-items:center;
+  width:min(94vw,1240px);
+  gap:clamp(6px,1.6vw,34px);
+  transform-style:preserve-3d;perspective:1400px;z-index:4;
+}
+.shelf .bcell{transform:translateZ(var(--z,0px))}
+.shelf .bcell .bshadow{display:none}
+.shelf .bcell .blabel{display:none}
+
+.panel-desk .desk-head{
+  position:absolute;left:0;right:0;top:clamp(10px,3.4vh,44px);z-index:6;
+  text-align:center;pointer-events:none;
+}
+.panel-desk .desk-head h1{
+  font-family:var(--serif);font-size:clamp(26px,4.2vw,44px);letter-spacing:.08em;color:#3a2a17;
+  text-shadow:0 1px 0 rgba(255,255,255,.5),0 10px 30px rgba(90,55,20,.22);
+  display:flex;align-items:baseline;justify-content:center;gap:14px;flex-wrap:wrap;
+}
+.panel-desk .desk-head h1 small{
+  font-family:var(--font);font-size:clamp(11px,1.4vw,13px);font-weight:400;
+  letter-spacing:.2em;color:#7c5c39;
+}
+.panel-desk .desk-sub{margin-top:10px;font-size:clamp(12px,1.4vw,13.5px);color:#7b5a36}
+
+.note-card{
+  position:absolute;right:clamp(12px,3vw,54px);top:clamp(88px,17vh,190px);z-index:7;
+  width:min(238px,44vw);padding:15px 17px;border-radius:13px;
+  background:#fffdf6;border:1px solid rgba(150,120,80,.28);
+  box-shadow:0 16px 34px rgba(80,50,20,.20);
+  display:flex;flex-direction:column;gap:5px;
+  transform:rotate(-.8deg);
+}
+.note-card::before{
+  content:"";position:absolute;left:22px;top:-8px;width:56px;height:16px;
+  background:rgba(214,190,140,.55);transform:rotate(-3deg);border-radius:2px;
+}
+.note-card .nc-k{font-size:10.5px;letter-spacing:.18em;color:#9a7a4e}
+.note-card .nc-t{font-family:var(--serif);font-size:15px;color:#2c2418;line-height:1.4}
+.note-card .nc-s{font-size:11.5px;color:#7a6b58}
+
+.desk-foot{
+  position:absolute;left:0;right:0;bottom:clamp(46px,7vh,74px);z-index:6;
+  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+  font-size:11.5px;color:#87683f;letter-spacing:.06em;pointer-events:none;
+}
+.desk-foot i{width:3px;height:3px;border-radius:50%;background:#b08a5b;display:block}
+
+/* ---------- 1 · 虚拟实验 ---------- */
 .panel-lab .lab-layout{
   flex:1;min-height:0;width:100%;max-width:1240px;margin:0 auto;
   display:grid;grid-template-columns:clamp(230px,26vw,320px) 1fr;gap:18px;
