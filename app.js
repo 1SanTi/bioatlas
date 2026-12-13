@@ -158,6 +158,7 @@
       modeName = (m === 'flat') ? 'flat' : 'spread';
       if (window.Bio3D && !window.Bio3D.ok) modeName = 'flat';
       el.classList.toggle('is-gl', modeName !== 'flat');
+      if (wrap) wrap.style.display = (modeName === 'flat') ? '' : 'none';
       syncModes();
       try { localStorage.setItem('bioatlas.mode', modeName); } catch (e) {}
       if (!book) return;
@@ -482,6 +483,7 @@
       }).join('');
       busy = false;
       el.classList.toggle('is-gl', modeName !== 'flat');
+      if (wrap) wrap.style.display = (modeName === 'flat') ? '' : 'none';
       syncModes();
       el.classList.add('open');
       document.body.classList.add('reading');
@@ -502,6 +504,7 @@
 
     function close() {
       if (window.Bio3D && window.Bio3D.ok) window.Bio3D.leave();
+      var busyTip = $('#glBusy'); if (busyTip) busyTip.classList.remove('on');
       busy = false;
       el.classList.remove('open');
       document.body.classList.remove('reading');
@@ -668,6 +671,10 @@
       if (!G || !G.ok) return;
       G.onOpened = function (id) { open(id, true); };
       G.onFlip = function (k) { spread = k; busy = false; paintUI(); saveLast(); };
+      G.onWait = function (on) {
+        var w = $('#glBusy');
+        if (w) w.classList.toggle('on', !!on);
+      };
       if (book && modeName !== 'flat') setMode(modeName);
     }
     return {

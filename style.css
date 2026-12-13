@@ -859,6 +859,16 @@ body.reading .gl-title{opacity:0}
 #glTip b{display:block;font-family:var(--serif);font-size:19px;letter-spacing:.08em;color:#f3ecdd}
 #glTip i{display:block;font-style:normal;font-size:11.5px;color:#a9977c;margin-top:3px;letter-spacing:.04em}
 #glFade{position:absolute;inset:0;z-index:5;background:#0a0806;opacity:0;pointer-events:none;transition:opacity .3s ease}
+/* 书页图片较慢时给一个明确提示（正常预取后不会出现） */
+#glBusy{
+  position:absolute;left:50%;top:96px;transform:translate(-50%,-8px);z-index:6;
+  padding:8px 18px;border-radius:999px;white-space:nowrap;
+  background:rgba(24,17,10,.85);border:1px solid rgba(255,235,200,.18);
+  color:#e8d9bd;font-size:12.5px;letter-spacing:.08em;
+  opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+#glBusy.on{opacity:1;transform:translate(-50%,0)}
 
 /* 阅读器的 3D 模式：底色透明，露出下面的 3D 书桌；空白处可拖动旋转 */
 .reader.is-gl{background:transparent;pointer-events:none}

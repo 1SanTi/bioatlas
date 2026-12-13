@@ -173,7 +173,10 @@ function pageTex(book, n) {
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      texCache.set(key, t); texBusy.delete(key); evict(); res(t);
+      t.userData.key = key;
+      texCache.set(key, t); texBusy.delete(key); evict();
+      /* texDelay 仅用于自动化测试：模拟慢速图片加载 */
+      setTimeout(function () { res(t); }, api.texDelay || 0);
     };
     im.onerror = () => { texBusy.delete(key); res(paperTex); };
     im.src = pageSrc(book, n);
@@ -254,7 +257,7 @@ function preset(name) {
   if (name === 'single') return { az: 0, el: 1.0, dist: 2.75, tx: W / 2, ty: .1, tz: 0 };
   return narrow
     ? { az: 0, el: 1.12, dist: 6.6, tx: 0, ty: .1, tz: 0 }
-    : { az: 0, el: .9, dist: 4.55, tx: 0, ty: .1, tz: 0 };
+    : { az: 0, el: .74, dist: 4.5, tx: 0, ty: .08, tz: 0 };
 }
 function layout() {
   const narrow = wrap.clientWidth / Math.max(1, wrap.clientHeight) < .9;
@@ -310,13 +313,19 @@ function setOpen(book) {
   openB = makeOpen(book);
 }
 function touchSpread(book, k) {
-  [2 * k + 1, 2 * k + 2, 2 * k + 3, 2 * k + 4, 2 * k - 1].forEach((n) => { if (n >= 1 && n <= book.pages) pageTex(book, n); });
+  /* 预取前后各两跨，连翻两页也能立刻显示 */
+  [2 * k + 1, 2 * k + 2, 2 * k + 3, 2 * k + 4,
+   2 * k + 5, 2 * k + 6, 2 * k - 1, 2 * k - 2, 2 * k - 3, 2 * k - 4
+  ].forEach((n) => { if (n >= 1 && n <= book.pages) pageTex(book, n); });
 }
 function paintSpread(k) {
   const b = openB.userData.book;
   openSpread = k;
-  pageTex(b, 2 * k + 1).then((t) => { if (openSpread === k) setMap(openB.userData.lm, t); });
-  pageTex(b, 2 * k + 2).then((t) => { if (openSpread === k) setMap(openB.userData.rm, t); });
+  Promise.all([pageTex(b, 2 * k + 1), pageTex(b, 2 * k + 2)]).then((ts) => {
+    if (openSpread !== k || !openB) return;
+    setMap(openB.userData.lm, ts[0]);
+    setMap(openB.userData.rm, ts[1]);
+  });
   touchSpread(b, k);
 }
 /* turn: 0=平摊在右页，PI=完全翻到左页；中间状态纸会自然弯曲 */
@@ -363,12 +372,22 @@ function flip(dir, cb) {
   if ((dir > 0 && k >= spans - 1) || (dir < 0 && k <= 0)) return false;
   busy = true;
   hideSheet();
+  if (api.onWait) api.onWait(true);
   const front = dir > 0 ? 2 * k + 2 : 2 * k;
   const back = dir > 0 ? 2 * k + 3 : 2 * k + 1;
-  Promise.all([pageTex(b, front), pageTex(b, back), pageTex(b, 2 * k + 1), pageTex(b, 2 * k + 2)]).then((ts) => {
+  const destK = k + dir;
+  /* 关键：动画开始前就把翻页后左右两页的贴图也加载好。
+     这样动画落定时同步显示新页，不会出现「翻完了页面过很久才变」。 */
+  Promise.all([
+    pageTex(b, front), pageTex(b, back),
+    pageTex(b, 2 * destK + 1), pageTex(b, 2 * destK + 2)
+  ]).then((ts) => {
+    if (!openB) { busy = false; return; }
+    if (api.onWait) api.onWait(false);
     const u = openB.userData;
     u.curl = null;
-    setMap(u.sfm, ts[0]); setMap(u.sbm, ts[1]);
+    setMap(u.sfm, ts[0]);
+    setMap(u.sbm, ts[1]);
     u.turn = dir > 0 ? 0 : Math.PI;
     bendSheet(u);
     u.sheet.visible = true;
@@ -377,13 +396,17 @@ function flip(dir, cb) {
       u.turn = dir > 0 ? e * Math.PI : (1 - e) * Math.PI;
       bendSheet(u);
       u.sheet.position.y = .128 + Math.sin(e * Math.PI) * .07;
+    }).then(() => {
+      /* 同步换页：贴图已就绪，不再走异步 then */
+      setMap(u.lm, ts[2]);
+      setMap(u.rm, ts[3]);
+      openSpread = destK;
+      hideSheet();
+      busy = false;
+      touchSpread(b, destK);
+      if (cb) cb(destK);
     });
-  }).then(() => {
-    paintSpread(k + dir);
-    hideSheet();
-    busy = false;
-    if (cb) cb(k + dir);
-  });
+  }).catch(() => { busy = false; if (api.onWait) api.onWait(false); });
 }
 
 /* ---------- 交互：拖动旋转视角 / 滚轮缩放 / 悬停预览 / 点击翻开 ---------- */
@@ -591,6 +614,14 @@ api.leave = function () {
   Object.assign(goal, preset('start'));
 };
 /* 翻页纸当前角度与可见性（自动化测试用） */
+/* 仅测试：清空贴图缓存 */
+api.clearCache = function () { texCache.forEach(function (t) { t.dispose(); }); texCache.clear(); };
+api.state = function () {
+  if (!openB) return null;
+  const u = openB.userData;
+  return { k: openSpread, left: u.lm.map && u.lm.map.userData.key,
+           right: u.rm.map && u.rm.map.userData.key, busy: busy };
+};
 api.angle = function () {
   if (!openB) return null;
   const u = openB.userData;
