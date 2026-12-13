@@ -299,7 +299,6 @@
       try {
         localStorage.setItem('bioatlas.last', JSON.stringify({ id: book.id, spread: spread, t: Date.now() }));
       } catch (e) {}
-      paintLast();
       prefetch();
     }
 
@@ -473,7 +472,7 @@
         var ny = (e.clientY - r.top) / r.height - 0.5;
         paraRaf = requestAnimationFrame(function () {
           paraRaf = 0;
-          stageEl.style.setProperty('--ry', (nx * 6).toFixed(2) + 'deg');
+          stageEl.style.setProperty('--ry', (nx * 9).toFixed(2) + 'deg');
         });
       });
       wrap.addEventListener('pointerleave', function () {
@@ -618,20 +617,6 @@
     return { open: open, close: close, init: init, jump: jump, current: function () { return book ? book.id : null; } };
   })();
 
-  /* ---------------- 继续上次 ---------------- */
-  function paintLast() {
-    var card = $('#dcLast'); if (!card) return;
-    var raw = null;
-    try { raw = JSON.parse(localStorage.getItem('bioatlas.last') || 'null'); } catch (e) {}
-    if (!raw) return;
-    var b = (D.books || []).filter(function (x) { return x.id === raw.id; })[0];
-    if (!b) return;
-    var p = Math.min(b.pages, (raw.spread || 0) * 2 + 1);
-    var title = '继续上次';
-    card.innerHTML = '<span class="dc-k">' + title + '</span><b class="dc-t">' + b.short +
-      ' · 第 ' + p + ' 页</b><span class="dc-s">' + b.title + '</span>';
-  }
-
   /* ---------------- 其他版块 ---------------- */
   function renderLab() {
     var list = $('#labList'), detail = $('#labDetail');
@@ -770,14 +755,13 @@
 
   /* ---------------- 横向分屏 ---------------- */
   var Panel = (function () {
-    var i = 0, n = 0, track, dots, tabs, busy = false;
+    var i = 0, n = 0, track, tabs, busy = false;
 
     function go(k, silent) {
       if (!track) return;
       k = Math.max(0, Math.min(n - 1, k));
       i = k;
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
-      if (dots) $$('.dot', dots).forEach(function (d, j) { d.classList.toggle('on', j === k); });
       if (tabs) $$('.nav-btn', tabs).forEach(function (b, j) { b.classList.toggle('on', j === k); });
       if (!silent) { try { localStorage.setItem('bioatlas.panel', String(k)); } catch (e) {} }
     }
@@ -787,17 +771,7 @@
       if (!track) return;
       var panels = $$('.panel', track);
       n = panels.length;
-      dots = $('#dots');
       tabs = $('#navTabs');
-      if (dots) {
-        dots.innerHTML = panels.map(function (p, k) {
-          return '<button class="dot' + (k === 0 ? ' on' : '') + '" data-k="' + k + '" aria-label="第 ' + (k + 1) + ' 块"></button>';
-        }).join('') + '<span>左右滑动</span>';
-        dots.addEventListener('click', function (e) {
-          var b = e.target.closest('.dot');
-          if (b) go(+b.getAttribute('data-k'));
-        });
-      }
       if (tabs) tabs.addEventListener('click', function (e) {
         var b = e.target.closest('.nav-btn');
         if (b) go(+b.getAttribute('data-panel'));
@@ -852,35 +826,35 @@
     return { init: init, go: go };
   })();
 
-  /* ---------------- 书桌自由拖动（带惯性） ---------------- */
+  /* ---------------- 3D 空间拖动旋转（带惯性） ---------------- */
   function initDeskPan() {
     var sc = $('#scene'), shelf = $('#shelfGrid');
     if (!sc || !shelf) return;
-    var pan = 0, start = 0, base = 0, v = 0, last = 0, dragging = false, raf = null;
+    var rot = 0, start = 0, base = 0, v = 0, last = 0, dragging = false, raf = null;
 
-    function limit() { return Math.min(window.innerWidth * 0.34, 420); }
+    function limit() { return 24; }   // 最大旋转角（度）
     function paint() {
-      var lim = limit();
-      pan = Math.max(-lim, Math.min(lim, pan));
-      sc.style.setProperty('--panx', pan.toFixed(1) + 'px');
-      sc.style.setProperty('--floorx', (pan * 0.55).toFixed(1) + 'px');
+      rot = Math.max(-limit(), Math.min(limit(), rot));
+      sc.style.setProperty('--roty', rot.toFixed(2) + 'deg');
+      /* 地板轻微反向移动，增强空间纵深 */
+      sc.style.setProperty('--floorx', (rot * -7).toFixed(1) + 'px');
     }
     function glide() {
-      if (Math.abs(v) < 0.12) { v = 0; raf = null; return; }
-      pan += v; v *= 0.94;
+      if (Math.abs(v) < 0.06) { v = 0; raf = null; paint(); return; }
+      rot += v; v *= 0.94;
       paint();
       raf = requestAnimationFrame(glide);
     }
     function down(e) {
-      if (e.target.closest('.note-card,.desk-head a,.book3d')) return;
-      dragging = true; start = e.clientX; base = pan; v = 0; last = e.clientX;
+      if (e.target.closest('.book3d')) return;
+      dragging = true; start = e.clientX; base = rot; v = 0; last = e.clientX;
       sc.classList.add('dragging');
       if (raf) { cancelAnimationFrame(raf); raf = null; }
     }
     function move(e) {
       if (!dragging) return;
-      pan = base + (e.clientX - start);
-      v = (e.clientX - last) * 0.6; last = e.clientX;
+      rot = base + (e.clientX - start) * 0.06;   // 位移→角度，手感更稳
+      v = (e.clientX - last) * 0.05; last = e.clientX;
       paint();
     }
     function up() {
@@ -893,7 +867,7 @@
     window.addEventListener('pointermove', move, { passive: true });
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-    window.addEventListener('resize', function () { pan = 0; v = 0; paint(); });
+    window.addEventListener('resize', function () { rot = 0; v = 0; paint(); });
     paint();
   }
 
@@ -919,19 +893,6 @@
     if (top) top.style.boxShadow = 'none';
   }
 
-  function initDeskCards() {
-    var last = $('#dcLast'), next = $('#dcNext');
-    if (last) last.addEventListener('click', function () {
-      var raw = null;
-      try { raw = JSON.parse(localStorage.getItem('bioatlas.last') || 'null'); } catch (e) {}
-      if (raw) Reader.open(raw.id); else if (D.books && D.books.length) Reader.open(D.books[0].id);
-    });
-    if (next) next.addEventListener('click', function () {
-      var s = document.querySelector('#lab');
-      if (s) s.scrollIntoView({ behavior: 'smooth' });
-    });
-  }
-
   function init() {
     Reader.init();
     renderShelf();
@@ -943,8 +904,6 @@
     initScene();
     initDeskPan();
     initNav();
-    initDeskCards();
-    paintLast();
     var t = null;
     window.addEventListener('resize', function () {
       clearTimeout(t);

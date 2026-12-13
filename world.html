@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3D 书桌 · 活页课本 | 生命经纬</title>
 <meta name="description" content="人教版初中生物教材 3D 活页课本：523 页高清可翻页，配套 8 个经典实验、20 件实验器具与 8 个生物模型。">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body class="room">
 
@@ -40,68 +40,12 @@
       <div class="scene-haze" aria-hidden="true"></div>
       <div class="scene-glow" aria-hidden="true"></div>
 
-      <div class="edge edge-l" aria-hidden="true">
-        <svg viewBox="0 0 120 170" width="120" height="170">
-          <defs>
-            <linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
-              <stop offset=".42" stop-color="#dff2f9" stop-opacity=".42"/>
-              <stop offset=".62" stop-color="#ffffff" stop-opacity=".55"/>
-              <stop offset="1" stop-color="#ffffff" stop-opacity=".92"/>
-            </linearGradient>
-            <linearGradient id="gLiquid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#9fdcf1"/><stop offset="1" stop-color="#2a8ab8"/>
-            </linearGradient>
-          </defs>
-          <path d="M46 12h28v36l30 84a13 13 0 0 1-12 18H28a13 13 0 0 1-12-18l30-84z" fill="url(#gGlass)" stroke="#c7e4ee" stroke-width="2"/>
-          <path d="M33 96h54l13 38a13 13 0 0 1-12 18H28a13 13 0 0 1-12-18z" fill="url(#gLiquid)" opacity=".92"/>
-          <ellipse cx="60" cy="96" rx="27" ry="5.5" fill="#c5edfa"/>
-          <rect x="42" y="6" width="36" height="9" rx="4.5" fill="#eaf7fc" stroke="#d2e8f0"/>
-        </svg>
-      </div>
-
-      <div class="edge edge-r" aria-hidden="true">
-        <svg viewBox="0 0 150 170" width="150" height="170">
-          <defs>
-            <radialGradient id="gBall" cx="32%" cy="26%" r="80%">
-              <stop offset="0" stop-color="#b4e2c5"/><stop offset=".36" stop-color="#67b58d"/>
-              <stop offset=".72" stop-color="#2e7455"/><stop offset="1" stop-color="#173f2d"/>
-            </radialGradient>
-          </defs>
-          <circle cx="75" cy="70" r="56" fill="url(#gBall)"/>
-          <g fill="none" stroke="#0b291d" stroke-opacity=".28" stroke-width="1.4">
-            <ellipse cx="75" cy="70" rx="56" ry="25"/>
-            <ellipse cx="75" cy="70" rx="29" ry="56"/>
-            <circle cx="75" cy="70" r="56"/>
-            <path d="M19 70h112"/>
-          </g>
-          <g fill="#2f7050" opacity=".72">
-            <path d="M47 50c13-9 27-5 32 4 6 11-6 21-17 21-11 0-23-15-15-25z"/>
-            <path d="M87 72c11-4 23 4 21 13-2 9-15 15-25 11-8-4-6-20 4-24z"/>
-          </g>
-          <path d="M62 126h26l6 16H56z" fill="#8a5a33"/>
-          <rect x="46" y="141" width="58" height="9" rx="4.5" fill="#7b4d2b"/>
-        </svg>
-      </div>
-
       <div class="shelf" id="shelfGrid"></div>
     </div>
 
     <div class="desk-head">
       <h1>活页课本<small>纸上得来，不再浅</small></h1>
-      <p class="desk-sub">4 本人教版初中生物教材 · 523 页高清活页 · 点一本，摊在桌上读</p>
-    </div>
-
-    <aside class="note-card" id="dcLast">
-      <span class="nc-k">继续上次</span>
-      <b class="nc-t">还没有翻开的书</b>
-      <span class="nc-s">点桌上的任意一本开始</span>
-    </aside>
-
-    <div class="desk-foot">
-      <span>523 页 · 300dpi 高清活页</span><i></i>
-      <span>拖动可挪动桌面 · 点书摊开</span><i></i>
-      <span>滚轮 / 双指放大</span>
+      <p class="desk-sub">4 本人教版初中生物教材 · 523 页高清活页</p>
     </div>
   </section>
 
@@ -153,8 +97,6 @@
 
 </main>
 
-<nav class="dots" id="dots" aria-label="板块切换"></nav>
-
 <!-- ============ 阅读器 ============ -->
 <div class="reader" id="reader" aria-hidden="true">
   <div class="rd-desk" aria-hidden="true"></div>
@@ -203,6 +145,6 @@
 </div>
 
 <script src="data.js?v=7"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

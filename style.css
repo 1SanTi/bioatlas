@@ -677,10 +677,6 @@ body.room .foot{display:none}
     radial-gradient(130% 90% at 50% 118%, rgba(58,32,12,.5), transparent 58%),
     linear-gradient(180deg, rgba(60,34,14,.16), transparent 22%);
 }
-.edge{position:absolute;z-index:3;pointer-events:none;
-  filter:drop-shadow(0 20px 18px rgba(70,40,14,.35))}
-.edge-l{left:clamp(6px,3vw,64px);bottom:16vh;transform:rotate(-4deg) scale(1.05)}
-.edge-r{right:clamp(4px,2.6vw,54px);bottom:13vh;transform:rotate(4deg) scale(1.02)}
 
 /* 书架 */
 .shelf{
@@ -709,29 +705,6 @@ body.room .foot{display:none}
   letter-spacing:.2em;color:#7c5c39;
 }
 .panel-desk .desk-sub{margin-top:10px;font-size:clamp(12px,1.4vw,13.5px);color:#7b5a36}
-
-.note-card{
-  position:absolute;right:clamp(12px,3vw,54px);top:clamp(88px,17vh,190px);z-index:7;
-  width:min(238px,44vw);padding:15px 17px;border-radius:13px;
-  background:#fffdf6;border:1px solid rgba(150,120,80,.28);
-  box-shadow:0 16px 34px rgba(80,50,20,.20);
-  display:flex;flex-direction:column;gap:5px;
-  transform:rotate(-.8deg);
-}
-.note-card::before{
-  content:"";position:absolute;left:22px;top:-8px;width:56px;height:16px;
-  background:rgba(214,190,140,.55);transform:rotate(-3deg);border-radius:2px;
-}
-.note-card .nc-k{font-size:10.5px;letter-spacing:.18em;color:#9a7a4e}
-.note-card .nc-t{font-family:var(--serif);font-size:15px;color:#2c2418;line-height:1.4}
-.note-card .nc-s{font-size:11.5px;color:#7a6b58}
-
-.desk-foot{
-  position:absolute;left:0;right:0;bottom:clamp(46px,7vh,74px);z-index:6;
-  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
-  font-size:11.5px;color:#87683f;letter-spacing:.06em;pointer-events:none;
-}
-.desk-foot i{width:3px;height:3px;border-radius:50%;background:#b08a5b;display:block}
 
 /* ---------- 1 · 虚拟实验 ---------- */
 .panel-lab .lab-layout{
@@ -769,25 +742,9 @@ body.room .foot{display:none}
 .sc-card .tag{color:#4a6b52;background:#eaf2e6}
 
 /* ---------- 底部圆点 ---------- */
-.dots{
-  position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:90;
-  display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;
-  background:rgba(255,253,246,.82);backdrop-filter:blur(12px);
-  box-shadow:0 10px 26px rgba(70,45,20,.18);border:1px solid rgba(150,120,80,.16);
-}
-.dot{
-  width:8px;height:8px;border-radius:50%;border:0;padding:0;cursor:pointer;
-  background:#cbb79a;transition:.25s;
-}
-.dot.on{width:24px;border-radius:999px;background:var(--green)}
-.dots span{font-size:11px;color:#7a6a55;margin-left:6px;letter-spacing:.08em}
-
 @media (max-width:760px){
   .panel-lab .lab-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:12px}
   .panel-lab .lab-list{max-height:34vh}
-  .note-card{top:auto;bottom:16vh;right:10px;width:42vw;padding:11px 13px}
-  .note-card .nc-t{font-size:13px}
-  .edge-l,.edge-r{display:none}
   .shelf{bottom:22vh;gap:8px}
 }
 
@@ -808,8 +765,6 @@ body.room .foot{display:none}
 }
 .shelf .bcell .blabel b{font-size:12.5px;letter-spacing:.06em;color:#3b2c1a}
 .shelf .bcell .blabel i{font-size:10.5px;color:#8a6f4d;margin-top:1px}
-.panel-desk .desk-foot{color:#fdf1dc;text-shadow:0 1px 2px rgba(70,40,12,.55)}
-.panel-desk .desk-foot i{background:#f3ddbd}
 
 /* 拖动体验：禁用原生图片拖影与文字选中，整块区域都能拖 */
 .rd-wrap,.rd-book,.rd-half,.sf{user-select:none;-webkit-user-select:none}
@@ -874,8 +829,7 @@ body.room .foot{display:none}
 }
 .breflect img{width:100%;height:100%;object-fit:cover}
 
-/* v4.1：便签上移出书区 + 书架略收窄 + 光向统一的投影 */
-.panel-desk .note-card{top:clamp(74px,9vh,116px);right:clamp(10px,2.4vw,44px);bottom:auto}
+/* v4.1：书架略收窄 + 光向统一的投影 */
 .shelf{width:min(90vw,1160px)}
 .shelf .bcell .bshadow{
   transform:translate(12px,0) rotate(-2deg);
@@ -898,3 +852,88 @@ body.room .foot{display:none}
   opacity:.16;filter:blur(6px) saturate(.92);
 }
 .breflect img{transform:scaleY(-1)}
+
+/* ============================================================
+   v5 · 深黑 3D 教材空间：可拖旋转 + 聚光灯 + 极简界面
+   ============================================================ */
+.panel-desk{background:#0a0806}
+.scene{
+  background:
+    radial-gradient(64% 46% at 50% 30%, #1c150e 0%, #100c08 46%, #070503 100%);
+}
+/* 黑镜地板：微妙反射与暗格纹 */
+.scene-floor{
+  background:
+    repeating-linear-gradient(90deg, rgba(255,226,180,.045) 0 2px, rgba(0,0,0,0) 2px 92px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.028) 0 46px, rgba(0,0,0,.05) 46px 92px),
+    linear-gradient(180deg,#241a10 0%,#171009 30%,#0d0906 62%,#050403 100%);
+  box-shadow:inset 0 2px 0 rgba(255,220,170,.10);
+  transform:rotateX(66deg) translate3d(var(--floorx,0px),0,0);
+}
+/* 主聚光：一束冷白光打在书上 */
+.scene-spot{
+  background:
+    radial-gradient(56% 62% at 50% 32%, rgba(255,244,224,.34) 0%, rgba(255,238,205,.12) 40%, rgba(255,236,192,0) 72%);
+}
+.scene-haze{
+  background:linear-gradient(180deg, rgba(0,0,0,.42), rgba(0,0,0,0) 62%);
+}
+.scene-glow{
+  background:
+    radial-gradient(46% 34% at 50% 30%, rgba(255,238,204,.20), rgba(255,240,210,0) 66%),
+    radial-gradient(120% 84% at 50% 116%, rgba(0,0,0,.72), transparent 58%),
+    linear-gradient(180deg, rgba(0,0,0,.42), transparent 20%);
+}
+.scene::after{
+  background:
+    radial-gradient(120% 86% at 50% 118%, rgba(0,0,0,.6), transparent 58%),
+    linear-gradient(180deg, rgba(0,0,0,.5), transparent 18%);
+}
+/* 标题：奶油色压在黑底上 */
+.panel-desk .desk-head h1{
+  color:#f3ecdd;
+  text-shadow:0 1px 0 rgba(0,0,0,.6),0 14px 44px rgba(0,0,0,.6);
+}
+.panel-desk .desk-head h1 small{color:#a9977c}
+.panel-desk .desk-sub{color:#b7a68c}
+/* 书架：整排随拖动旋转 */
+.shelf{
+  transform:translate3d(-50%,0,0) rotateY(var(--roty,0deg));
+  transition:transform .12s linear;
+}
+.scene.dragging .shelf{transition:none}
+/* 黑底上书的影子更沉、光更聚 */
+.shelf .book3d{filter:drop-shadow(0 30px 30px rgba(0,0,0,.66))}
+.shelf .book3d:hover{filter:drop-shadow(0 38px 34px rgba(0,0,0,.72)) brightness(1.07)}
+.shelf .bcell .bshadow{
+  background:radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.72), rgba(0,0,0,0) 74%);
+}
+/* 黑镜地板上的倒影更明显 */
+.breflect{
+  opacity:.22;
+  -webkit-mask-image:linear-gradient(to bottom, rgba(0,0,0,.85) 0%, rgba(0,0,0,.4) 42%, transparent 90%);
+  mask-image:linear-gradient(to bottom, rgba(0,0,0,.85) 0%, rgba(0,0,0,.4) 42%, transparent 90%);
+}
+/* 书本标签：黑底玻璃感 */
+.shelf .bcell .blabel{
+  background:rgba(20,15,10,.66);border-color:rgba(255,235,200,.14);
+  box-shadow:0 8px 22px rgba(0,0,0,.5);backdrop-filter:blur(6px);
+}
+.shelf .bcell .blabel b{color:#f3ecdd}
+.shelf .bcell .blabel i{color:#a9977c}
+
+/* 拖动旋转时不允许选中文字/图片（否则出现蓝色选区盖在书上） */
+.scene,.scene *{user-select:none;-webkit-user-select:none}
+.scene img,.scene svg{-webkit-user-drag:none;user-drag:none}
+.scene img{pointer-events:none}
+
+/* ---------- 阅读器 3D 空间模式 v2：更明显的透视 ---------- */
+.mode-3d .rd-wrap{perspective:1300px}
+.mode-3d .rd-stage{
+  transform:rotateX(18deg) rotateY(var(--ry,0deg)) translateZ(0);
+}
+.mode-3d .rd-book::after{
+  box-shadow:
+    0 2px 0 #efe6d2,0 4px 0 #e0d5ba,0 6px 0 #cdbf9e,0 8px 10px rgba(0,0,0,.3),
+    0 52px 68px rgba(0,0,0,.72),0 20px 30px rgba(0,0,0,.55);
+}
