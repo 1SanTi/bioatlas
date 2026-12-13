@@ -118,6 +118,24 @@
     /* 尺寸只在换书/换倍率时量一次：clientWidth/Height 每帧读会强制重排，是拖动卡顿的主因 */
     var met = { bw: 0, bh: 0, vw: 0, vh: 0 };
     var raf = 0;
+    /* 预览模式：false=电子书（平面正视，文字最锐利） true=3D 教材空间（透视+视差+书页厚度） */
+    var stageEl = null, modeBtn = null, mode3d = false, paraRaf = 0;
+
+    function setMode(m3) {
+      mode3d = !!m3;
+      if (el) el.classList.toggle('mode-3d', mode3d);
+      if (modeBtn) {
+        modeBtn.textContent = mode3d ? '▣ 平面阅读' : '✦ 3D 空间';
+        modeBtn.classList.toggle('on', mode3d);
+        modeBtn.title = mode3d ? '切换到平面电子书模式（文字最清晰）' : '切换到 3D 教材空间模式';
+      }
+      try { localStorage.setItem('bioatlas.mode', mode3d ? '3d' : 'flat'); } catch (e) {}
+      if (stageEl) {
+        stageEl.style.setProperty('--ry', '0deg');
+      }
+      if (mode3d && zoom > 1) { zoom = 1; panx = 0; pany = 0; applyZoom(true); }
+    }
+
 
     function measure() {
       var base = parseFloat(bookEl.getAttribute('data-base') || '0');
@@ -437,6 +455,33 @@
       counter = $('#rdCounter'); range = $('#rdRange'); chapterSel = $('#rdChapter');
       titleEl = $('#rdTitle'); subEl = $('#rdSub');
       tocList = $('#rdTocList'); tocPanel = $('#rdTocPanel');
+      stageEl = $('#rdStage'); modeBtn = $('#rdMode');
+
+      // 恢复上次使用的预览模式
+      var savedMode = 'flat';
+      try { savedMode = localStorage.getItem('bioatlas.mode') || 'flat'; } catch (e) {}
+      setMode(savedMode === '3d');
+      if (modeBtn) modeBtn.addEventListener('click', function () { setMode(!mode3d); });
+
+      // 3D 空间模式：鼠标视差——书随指针轻微转动，营造空间感（放大时不参与）
+      wrap.addEventListener('pointermove', function (e) {
+        if (!mode3d || zoom > 1 || busy || reduced || !stageEl) return;
+        if (e.pointerType !== 'mouse') return;
+        if (paraRaf) return;
+        var r = wrap.getBoundingClientRect();
+        var nx = (e.clientX - r.left) / r.width - 0.5;
+        var ny = (e.clientY - r.top) / r.height - 0.5;
+        paraRaf = requestAnimationFrame(function () {
+          paraRaf = 0;
+          stageEl.style.setProperty('--ry', (nx * 6).toFixed(2) + 'deg');
+        });
+      });
+      wrap.addEventListener('pointerleave', function () {
+        if (!stageEl) return;
+        if (paraRaf) { cancelAnimationFrame(paraRaf); paraRaf = 0; }
+        stageEl.style.setProperty('--ry', '0deg');
+      });
+
 
       $('#rdClose').addEventListener('click', close);
       $('#rdNext').addEventListener('click', function () { flip(1); });

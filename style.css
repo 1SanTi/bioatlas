@@ -460,6 +460,46 @@ h1,h2,h3,h4,p{margin:0}
 .rd-zoom:hover{background:rgba(255,255,255,.18)}
 .rd-counter{font-size:12.5px;color:#c9b89d;min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
 #rdRange{width:min(320px,42vw);accent-color:var(--green-2)}
+
+/* ============ 3D 教材空间模式 ============
+   倾斜与视差都在 .rd-stage 这一层，缩放/平移的 inline transform 仍在 .rd-book 上，
+   两层互不覆盖；平面模式零倾斜保持文字锐利，3D 模式负责空间展示。 */
+.rd-stage{
+  position:relative;height:100%;width:100%;display:flex;align-items:center;justify-content:center;
+  min-width:0;transform-style:preserve-3d;
+  transition:transform .55s cubic-bezier(.3,.7,.25,1);
+}
+.mode-3d .rd-stage{
+  transform:rotateX(12deg) rotateY(var(--ry,0deg)) translateZ(0);
+}
+/* 桌面氛围：聚光更暖、更聚，地面反光 */
+.mode-3d .rd-desk{
+  background:
+    radial-gradient(52% 42% at 50% 40%, rgba(255,232,190,.30), transparent 70%),
+    radial-gradient(34% 20% at 50% 88%, rgba(255,214,160,.10), transparent 75%),
+    radial-gradient(120% 90% at 50% 110%, rgba(0,0,0,.58), transparent 60%),
+    linear-gradient(180deg,#2b2015,#191310 62%,#0f0b08);
+}
+/* 书口页叠厚度（右侧） */
+.mode-3d .rd-book::before{
+  content:"";position:absolute;top:2px;bottom:2px;right:-6px;width:6px;z-index:-1;
+  border-radius:0 3px 3px 0;
+  background:repeating-linear-gradient(180deg,#f6efe0 0 2px,#e0d5bc 2px 3px);
+  box-shadow:inset -3px 0 4px rgba(0,0,0,.22);
+}
+/* 底部书页堆叠 + 更深的悬浮投影 */
+.mode-3d .rd-book::after{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:5px;
+  box-shadow:
+    0 2px 0 #efe6d2,0 4px 0 #e0d5ba,0 6px 0 #cdbf9e,0 8px 10px rgba(0,0,0,.28),
+    0 44px 60px rgba(0,0,0,.68),0 16px 26px rgba(0,0,0,.5);
+}
+/* 书脊在透视下稍微加重，强化立体感 */
+.mode-3d .rd-spine{
+  background:linear-gradient(90deg,rgba(0,0,0,0),rgba(60,42,20,.12) 42%,rgba(60,42,20,.17) 50%,rgba(60,42,20,.12) 58%,rgba(0,0,0,0));
+}
+/* 模式按钮激活态 */
+#rdMode.on{background:rgba(122,168,96,.32);border-color:rgba(150,200,110,.5);color:#eef7e4}
 .chapter-sel{
   background:rgba(255,255,255,.1);color:#f2e9da;border:1px solid rgba(255,255,255,.16);
   border-radius:9px;padding:8px 11px;font-size:12.5px;max-width:240px;cursor:pointer;
