@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3D 书桌 · 活页课本 | 生命经纬</title>
 <meta name="description" content="人教版初中生物教材 3D 活页课本：523 页高清可翻页，配套 8 个经典实验、20 件实验器具与 8 个生物模型。">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%233f6b4f%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27%23fff%27 font-family=%27serif%27%3E%E7%94%9F%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%233f6b4f%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27%23fff%27 font-family=%27serif%27%3E%E7%94%9F%3C/text%3E%3C/svg%3E">
 </head>
 <body class="room">
 
@@ -34,25 +36,10 @@
 
   <!-- ================= 0 · 3D 书桌 ================= -->
   <section class="panel panel-desk" data-i="0">
+    <!-- WebGL 不可用时的降级书架 -->
     <div class="scene" id="scene">
-      <div class="scene-floor" aria-hidden="true"></div>
-      <div class="scene-spot" aria-hidden="true"></div>
-      <div class="scene-haze" aria-hidden="true"></div>
-      <div class="scene-glow" aria-hidden="true"></div>
-
-      <div class="stage3d" id="stage3d">
-        <div class="hero" id="heroBook" role="button" tabindex="0" aria-label="翻开七年级上册">
-          <div class="hb">
-            <div class="hb-half hb-l"><img id="hbL" alt="左页"></div>
-            <div class="hb-half hb-r"><img id="hbR" alt="右页"></div>
-            <span class="hb-spine" aria-hidden="true"></span>
-            <span class="hb-edge" aria-hidden="true"></span>
-          </div>
-        </div>
-        <div class="shelf" id="shelfGrid"></div>
-      </div>
+      <div class="shelf" id="shelfGrid"></div>
     </div>
-
     <div class="desk-head">
       <h1>活页课本<small>纸上得来，不再浅</small></h1>
       <p class="desk-sub">4 本人教版初中生物教材 · 523 页高清活页</p>
@@ -107,6 +94,19 @@
 
 </main>
 
+<!-- ============ WebGL 3D 书桌 ============ -->
+<div id="glWrap">
+  <canvas id="gl"></canvas>
+  <div class="gl-vignette" aria-hidden="true"></div>
+  <div class="gl-title">
+    <h1>活页课本<small>纸上得来，不再浅</small></h1>
+    <p>4 本人教版初中生物教材 · 523 页高清活页</p>
+    <span class="gl-hint">拖动旋转视角 · 滚轮缩放 · 点一本书翻开</span>
+  </div>
+  <div id="glTip" aria-hidden="true"></div>
+  <div id="glFade" aria-hidden="true"></div>
+</div>
+
 <!-- ============ 阅读器 ============ -->
 <div class="reader" id="reader" aria-hidden="true">
   <div class="rd-desk" aria-hidden="true"></div>
@@ -116,9 +116,11 @@
       <small id="rdSub">人教版</small>
     </div>
     <div class="rd-actions">
-      <button class="rd-btn" id="rdMode" title="切换预览模式">✦ 3D 空间</button>
+      <div class="rd-modes" id="rdModes" role="group" aria-label="预览模式">
+        <button data-m="spread" data-s="摊开">3D 摊开</button><button data-m="single" data-s="单页">3D 单页</button><button data-m="flat" data-s="平面">平面</button>
+      </div>
       <button class="rd-btn" id="rdToc">目录</button>
-      <button class="rd-btn rd-x" id="rdClose" aria-label="关闭">✕</button>
+    <button class="rd-btn rd-x" id="rdClose" aria-label="关闭">✕</button>
     </div>
   </div>
 
@@ -155,6 +157,7 @@
 </div>
 
 <script src="data.js?v=7"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
+<script type="module" src="scene3d.js?v=1"></script>
 </body>
 </html>

@@ -24,25 +24,6 @@
     return w;
   }
 
-  /* 摊开的立体书：开始界面的 3D 主角 */
-  function renderHero() {
-    var hero = $('#heroBook'), l = $('#hbL'), r = $('#hbR');
-    if (!hero || !l || !r || !D.books || !D.books.length) return;
-    var b = D.books[0];
-    hero.setAttribute('data-book', b.id);
-    hero.setAttribute('aria-label', '翻开' + b.short);
-    /* 用一页真实正文跨页做展示，比封面更有「翻开的书」感 */
-    var p = Math.min(b.pages, 8);
-    l.src = pageSrc(b, p);
-    r.src = pageSrc(b, Math.min(b.pages, p + 1));
-    l.onload = r.onload = null;
-    var open = function () { Reader.open(b.id); };
-    hero.addEventListener('click', open);
-    hero.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
-    });
-  }
-
   function renderShelf() {
     var host = $('#shelfGrid');
     if (!host || !D.books) return;
@@ -162,23 +143,36 @@
     var met = { bw: 0, bh: 0, vw: 0, vh: 0 };
     var raf = 0;
     /* 预览模式：false=电子书（平面正视，文字最锐利） true=3D 教材空间（透视+视差+书页厚度） */
-    var stageEl = null, modeBtn = null, mode3d = false, paraRaf = 0;
-
-    function setMode(m3) {
-      mode3d = !!m3;
-      if (el) el.classList.toggle('mode-3d', mode3d);
-      if (modeBtn) {
-        modeBtn.textContent = mode3d ? '▣ 平面阅读' : '✦ 3D 空间';
-        modeBtn.classList.toggle('on', mode3d);
-        modeBtn.title = mode3d ? '切换到平面电子书模式（文字最清晰）' : '切换到 3D 教材空间模式';
-      }
-      try { localStorage.setItem('bioatlas.mode', mode3d ? '3d' : 'flat'); } catch (e) {}
-      if (stageEl) {
-        stageEl.style.setProperty('--ry', '0deg');
-      }
-      if (mode3d && zoom > 1) { zoom = 1; panx = 0; pany = 0; applyZoom(true); }
+    /* 预览模式：spread=3D 摊开（默认） single=3D 单页 flat=平面阅读（文字最锐利） */
+    var modeName = 'spread';
+    function gl() { var G = window.Bio3D; return (G && G.ok && modeName !== 'flat' && book) ? G : null; }
+    function syncModes() {
+      var host = $('#rdModes'); if (!host) return;
+      var ok = !!(window.Bio3D && window.Bio3D.ok);
+      $$('button', host).forEach(function (b) {
+        b.classList.toggle('on', b.getAttribute('data-m') === modeName);
+        b.style.display = (!ok && b.getAttribute('data-m') !== 'flat') ? 'none' : '';
+      });
     }
-
+    function setMode(m) {
+      modeName = (m === 'flat' || m === 'single') ? m : 'spread';
+      if (window.Bio3D && !window.Bio3D.ok) modeName = 'flat';
+      el.classList.toggle('is-gl', modeName !== 'flat');
+      syncModes();
+      try { localStorage.setItem('bioatlas.mode', modeName); } catch (e) {}
+      if (!book) return;
+      if (modeName === 'flat') {
+        if (window.Bio3D) window.Bio3D.leave();
+        requestAnimationFrame(function () {   /* 书页重新可见后再量基准尺寸 */
+          bookEl.setAttribute('data-base', String(bookEl.offsetHeight || 0));
+          met.bw = 0; zoom = 1; panx = 0; pany = 0;
+          bookEl.classList.remove('zoomed');
+          applyZoom(); render();
+        });
+      } else {
+        window.Bio3D.enter(book, spread, modeName);
+      }
+    }
 
     function measure() {
       var base = parseFloat(bookEl.getAttribute('data-base') || '0');
@@ -304,6 +298,8 @@
     }
 
     function zoomBy(d) {
+      var G = gl();
+      if (G) { G.zoomBy(d); return; }
       var z = Math.max(1, Math.min(maxZoom(), Math.round((zoom + d) * 100) / 100));
       if (z === zoom) return;
       zoom = z;
@@ -330,19 +326,28 @@
         setImg(imgL, pageSrc(book, l));
         setImg(imgR, pageSrc(book, r));
       }
-      counter.textContent = (l) + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
+      paintUI();
+      saveLast();
+      prefetch();
+    }
+
+    /* 只刷新界面（页码、章节、按钮），不加载图片——3D 模式下用 */
+    function paintUI() {
+      var l = spread * 2 + 1;
+      counter.textContent = l + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
       range.value = l;
       var ch = -1;
       for (var i = 0; i < book.chapters.length; i++) {
         if (book.chapters[i].page <= l) ch = i; else break;
       }
       if (ch >= 0) chapterSel.value = String(ch);
-      $('#rdPrev').disabled = spread <= 0;
-      $('#rdNext').disabled = spread >= spans() - 1;
+      $('#rdPrev').disabled = busy || spread <= 0;
+      $('#rdNext').disabled = busy || spread >= spans() - 1;
+    }
+    function saveLast() {
       try {
         localStorage.setItem('bioatlas.last', JSON.stringify({ id: book.id, spread: spread, t: Date.now() }));
       } catch (e) {}
-      prefetch();
     }
 
     /* 空闲时把前后两页预热进缓存：下一次翻页就是「已解码」状态，不会顿一下 */
@@ -367,6 +372,12 @@
 
     function flip(dir) {
       if (busy || !book) return;
+      var G3 = gl();
+      if (G3) {
+        busy = true; setNav();
+        if (!G3.flip(dir, function (k) { spread = k; busy = false; paintUI(); saveLast(); })) { busy = false; setNav(); }
+        return;
+      }
       var S = spans();
       if (dir > 0 && spread >= S - 1) return;
       if (dir < 0 && spread <= 0) return;
@@ -449,10 +460,12 @@
       if (s === spread) return;
       spread = s;
       zoom = 1; panx = 0; pany = 0; applyZoom();
+      var G4 = gl();
+      if (G4) { G4.show(s); paintUI(); saveLast(); return; }
       render();
     }
 
-    function open(id) {
+    function open(id, viaGl) {
       var b = (D.books || []).filter(function (x) { return x.id === id; })[0];
       if (!b) return;
       init();
@@ -467,9 +480,16 @@
       tocList.innerHTML = b.chapters.map(function (c, i) {
         return '<div class="toc-item" data-p="' + c.page + '">' + c.title + '<small>p' + c.page + '</small></div>';
       }).join('');
+      busy = false;
+      el.classList.toggle('is-gl', modeName !== 'flat');
+      syncModes();
       el.classList.add('open');
+      document.body.classList.add('reading');
       el.setAttribute('aria-hidden', 'false');
       document.body.style.overflow = 'hidden';
+      if (viaGl) { paintUI(); saveLast(); return; }
+      var G5 = gl();
+      if (G5) { G5.enter(book, spread, modeName); paintUI(); saveLast(); return; }
       render();
       requestAnimationFrame(function () {
         var base = bookEl.offsetHeight || 0;   /* offsetHeight 不受 transform 影响 */
@@ -481,7 +501,10 @@
     }
 
     function close() {
+      if (window.Bio3D && window.Bio3D.ok) window.Bio3D.leave();
+      busy = false;
       el.classList.remove('open');
+      document.body.classList.remove('reading');
       el.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
       tocPanel.classList.remove('on');
@@ -497,33 +520,14 @@
       counter = $('#rdCounter'); range = $('#rdRange'); chapterSel = $('#rdChapter');
       titleEl = $('#rdTitle'); subEl = $('#rdSub');
       tocList = $('#rdTocList'); tocPanel = $('#rdTocPanel');
-      stageEl = $('#rdStage'); modeBtn = $('#rdMode');
-
-      // 恢复上次使用的预览模式
-      var savedMode = 'flat';
-      try { savedMode = localStorage.getItem('bioatlas.mode') || 'flat'; } catch (e) {}
-      setMode(savedMode === '3d');
-      if (modeBtn) modeBtn.addEventListener('click', function () { setMode(!mode3d); });
-
-      // 3D 空间模式：鼠标视差——书随指针轻微转动，营造空间感（放大时不参与）
-      wrap.addEventListener('pointermove', function (e) {
-        if (!mode3d || zoom > 1 || busy || reduced || !stageEl) return;
-        if (e.pointerType !== 'mouse') return;
-        if (paraRaf) return;
-        var r = wrap.getBoundingClientRect();
-        var nx = (e.clientX - r.left) / r.width - 0.5;
-        var ny = (e.clientY - r.top) / r.height - 0.5;
-        paraRaf = requestAnimationFrame(function () {
-          paraRaf = 0;
-          stageEl.style.setProperty('--ry', (nx * 9).toFixed(2) + 'deg');
-        });
+      var savedMode = 'spread';
+      try { savedMode = localStorage.getItem('bioatlas.mode') || 'spread'; } catch (e) {}
+      setMode(savedMode);
+      var modes = $('#rdModes');
+      if (modes) modes.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (b) setMode(b.getAttribute('data-m'));
       });
-      wrap.addEventListener('pointerleave', function () {
-        if (!stageEl) return;
-        if (paraRaf) { cancelAnimationFrame(paraRaf); paraRaf = 0; }
-        stageEl.style.setProperty('--ry', '0deg');
-      });
-
 
       $('#rdClose').addEventListener('click', close);
       $('#rdNext').addEventListener('click', function () { flip(1); });
@@ -657,8 +661,22 @@
       }, { passive: true });
     }
 
-    return { open: open, close: close, init: init, jump: jump, current: function () { return book ? book.id : null; } };
+    /* WebGL 场景加载完成后接上回调 */
+    function glReady() {
+      syncModes();
+      var G = window.Bio3D;
+      if (!G || !G.ok) return;
+      G.onOpened = function (id) { open(id, true); };
+      G.onFlip = function (k) { spread = k; busy = false; paintUI(); saveLast(); };
+      if (book && modeName !== 'flat') setMode(modeName);
+    }
+    return {
+      open: open, close: close, init: init, jump: jump, setMode: setMode, glReady: glReady,
+      current: function () { return book ? book.id : null; }
+    };
   })();
+
+  window.BioApp = { reader: Reader };
 
   /* ---------------- 其他版块 ---------------- */
   function renderLab() {
@@ -805,6 +823,7 @@
       k = Math.max(0, Math.min(n - 1, k));
       i = k;
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
+      if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);
       if (tabs) $$('.nav-btn', tabs).forEach(function (b, j) { b.classList.toggle('on', j === k); });
       if (!silent) { try { localStorage.setItem('bioatlas.panel', String(k)); } catch (e) {} }
     }
@@ -869,68 +888,6 @@
     return { init: init, go: go };
   })();
 
-  /* ---------------- 3D 空间拖动旋转（带惯性） ---------------- */
-  function initDeskPan() {
-    var sc = $('#scene'), shelf = $('#shelfGrid');
-    if (!sc || !shelf) return;
-    var rot = 0, start = 0, base = 0, v = 0, last = 0, dragging = false, raf = null;
-
-    function limit() { return 24; }   // 最大旋转角（度）
-    function paint() {
-      rot = Math.max(-limit(), Math.min(limit(), rot));
-      sc.style.setProperty('--roty', rot.toFixed(2) + 'deg');
-      /* 地板轻微反向移动，增强空间纵深 */
-      sc.style.setProperty('--floorx', (rot * -7).toFixed(1) + 'px');
-    }
-    function glide() {
-      if (Math.abs(v) < 0.06) { v = 0; raf = null; paint(); return; }
-      rot += v; v *= 0.94;
-      paint();
-      raf = requestAnimationFrame(glide);
-    }
-    function down(e) {
-      if (e.target.closest('.book3d')) return;
-      dragging = true; start = e.clientX; base = rot; v = 0; last = e.clientX;
-      sc.classList.add('dragging');
-      if (raf) { cancelAnimationFrame(raf); raf = null; }
-    }
-    function move(e) {
-      if (!dragging) return;
-      rot = base + (e.clientX - start) * 0.06;   // 位移→角度，手感更稳
-      v = (e.clientX - last) * 0.05; last = e.clientX;
-      paint();
-    }
-    function up() {
-      if (!dragging) return;
-      dragging = false; sc.classList.remove('dragging');
-      if (!raf) raf = requestAnimationFrame(glide);
-    }
-    sc.addEventListener('pointerdown', down);
-    /* move/up 挂在 window：不用 setPointerCapture（捕获丢失会让后续点击全部失效） */
-    window.addEventListener('pointermove', move, { passive: true });
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-    window.addEventListener('resize', function () { rot = 0; v = 0; paint(); });
-    paint();
-  }
-
-  /* ---------------- 3D 场景视差 ---------------- */
-  function initScene() {
-    var sc = $('#scene');
-    if (!sc || !window.matchMedia) return;
-    var raf = null, tx = 0, ty = 0;
-    window.addEventListener('mousemove', function (e) {
-      tx = (e.clientX / window.innerWidth - 0.5);
-      ty = (e.clientY / window.innerHeight - 0.5);
-      if (raf) return;
-      raf = requestAnimationFrame(function () {
-        raf = null;
-        sc.style.transform = 'rotateY(' + (tx * 5).toFixed(2) + 'deg) rotateX(' + (-ty * 3).toFixed(2) + 'deg)';
-      });
-    });
-    window.addEventListener('devicemotion', function () {});
-  }
-
   function initNav() {
     var top = $('#top');
     if (top) top.style.boxShadow = 'none';
@@ -938,15 +895,12 @@
 
   function init() {
     Reader.init();
-    renderHero();
     renderShelf();
     renderLab();
     renderModels();
     renderSections();
     initSearch();
     Panel.init();
-    initScene();
-    initDeskPan();
     initNav();
     var t = null;
     window.addEventListener('resize', function () {

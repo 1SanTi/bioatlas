@@ -461,45 +461,6 @@ h1,h2,h3,h4,p{margin:0}
 .rd-counter{font-size:12.5px;color:#c9b89d;min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
 #rdRange{width:min(320px,42vw);accent-color:var(--green-2)}
 
-/* ============ 3D 教材空间模式 ============
-   倾斜与视差都在 .rd-stage 这一层，缩放/平移的 inline transform 仍在 .rd-book 上，
-   两层互不覆盖；平面模式零倾斜保持文字锐利，3D 模式负责空间展示。 */
-.rd-stage{
-  position:relative;height:100%;width:100%;display:flex;align-items:center;justify-content:center;
-  min-width:0;transform-style:preserve-3d;
-  transition:transform .55s cubic-bezier(.3,.7,.25,1);
-}
-.mode-3d .rd-stage{
-  transform:rotateX(12deg) rotateY(var(--ry,0deg)) translateZ(0);
-}
-/* 桌面氛围：聚光更暖、更聚，地面反光 */
-.mode-3d .rd-desk{
-  background:
-    radial-gradient(52% 42% at 50% 40%, rgba(255,232,190,.30), transparent 70%),
-    radial-gradient(34% 20% at 50% 88%, rgba(255,214,160,.10), transparent 75%),
-    radial-gradient(120% 90% at 50% 110%, rgba(0,0,0,.58), transparent 60%),
-    linear-gradient(180deg,#2b2015,#191310 62%,#0f0b08);
-}
-/* 书口页叠厚度（右侧） */
-.mode-3d .rd-book::before{
-  content:"";position:absolute;top:2px;bottom:2px;right:-6px;width:6px;z-index:-1;
-  border-radius:0 3px 3px 0;
-  background:repeating-linear-gradient(180deg,#f6efe0 0 2px,#e0d5bc 2px 3px);
-  box-shadow:inset -3px 0 4px rgba(0,0,0,.22);
-}
-/* 底部书页堆叠 + 更深的悬浮投影 */
-.mode-3d .rd-book::after{
-  content:"";position:absolute;inset:0;z-index:-1;border-radius:5px;
-  box-shadow:
-    0 2px 0 #efe6d2,0 4px 0 #e0d5ba,0 6px 0 #cdbf9e,0 8px 10px rgba(0,0,0,.28),
-    0 44px 60px rgba(0,0,0,.68),0 16px 26px rgba(0,0,0,.5);
-}
-/* 书脊在透视下稍微加重，强化立体感 */
-.mode-3d .rd-spine{
-  background:linear-gradient(90deg,rgba(0,0,0,0),rgba(60,42,20,.12) 42%,rgba(60,42,20,.17) 50%,rgba(60,42,20,.12) 58%,rgba(0,0,0,0));
-}
-/* 模式按钮激活态 */
-#rdMode.on{background:rgba(122,168,96,.32);border-color:rgba(150,200,110,.5);color:#eef7e4}
 .chapter-sel{
   background:rgba(255,255,255,.1);color:#f2e9da;border:1px solid rgba(255,255,255,.16);
   border-radius:9px;padding:8px 11px;font-size:12.5px;max-width:240px;cursor:pointer;
@@ -854,189 +815,92 @@ body.room .foot{display:none}
 .breflect img{transform:scaleY(-1)}
 
 /* ============================================================
-   v5 · 深黑 3D 教材空间：可拖旋转 + 聚光灯 + 极简界面
+   v8 · WebGL 3D 书桌（scene3d.js）
+   俯视木质书桌，教材平躺在桌面上；拖动旋转视角、滚轮缩放
    ============================================================ */
 .panel-desk{background:#0a0806}
-.scene{
-  background:
-    radial-gradient(64% 46% at 50% 30%, #1c150e 0%, #100c08 46%, #070503 100%);
+.scene{background:radial-gradient(60% 50% at 50% 30%, #1c150e 0%, #100c08 50%, #070503 100%)}
+#glWrap{
+  position:fixed;inset:0;z-index:40;overflow:hidden;background:#0a0806;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
 }
-/* 黑镜地板：微妙反射与暗格纹 */
-.scene-floor{
-  background:
-    repeating-linear-gradient(90deg, rgba(255,226,180,.045) 0 2px, rgba(0,0,0,0) 2px 92px),
-    repeating-linear-gradient(90deg, rgba(255,255,255,.028) 0 46px, rgba(0,0,0,.05) 46px 92px),
-    linear-gradient(180deg,#241a10 0%,#171009 30%,#0d0906 62%,#050403 100%);
-  box-shadow:inset 0 2px 0 rgba(255,220,170,.10);
-  transform:rotateX(66deg) translate3d(var(--floorx,0px),0,0);
+#glWrap.dragging{cursor:grabbing}
+#gl{display:block;width:100%;height:100%;-webkit-user-drag:none}
+.gl-vignette{
+  position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(118% 92% at 50% 46%, rgba(0,0,0,0) 38%, rgba(0,0,0,.62) 100%);
 }
-/* 主聚光：一束冷白光打在书上 */
-.scene-spot{
-  background:
-    radial-gradient(56% 62% at 50% 32%, rgba(255,244,224,.34) 0%, rgba(255,238,205,.12) 40%, rgba(255,236,192,0) 72%);
+.gl-title{
+  position:absolute;left:0;right:0;top:clamp(22px,8.5vh,92px);z-index:2;
+  text-align:center;pointer-events:none;transition:opacity .35s ease;
 }
-.scene-haze{
-  background:linear-gradient(180deg, rgba(0,0,0,.42), rgba(0,0,0,0) 62%);
+body.reading .gl-title{opacity:0}
+.gl-title h1{
+  font-family:var(--serif);font-size:clamp(28px,4.4vw,48px);letter-spacing:.1em;color:#f3ecdd;
+  text-shadow:0 1px 0 rgba(0,0,0,.7),0 16px 48px rgba(0,0,0,.7);
+  display:flex;align-items:baseline;justify-content:center;gap:14px;flex-wrap:wrap;margin:0;
 }
-.scene-glow{
-  background:
-    radial-gradient(46% 34% at 50% 30%, rgba(255,238,204,.20), rgba(255,240,210,0) 66%),
-    radial-gradient(120% 84% at 50% 116%, rgba(0,0,0,.72), transparent 58%),
-    linear-gradient(180deg, rgba(0,0,0,.42), transparent 20%);
+.gl-title h1 small{font-family:var(--font);font-size:clamp(11px,1.4vw,13px);font-weight:400;letter-spacing:.22em;color:#a9977c}
+.gl-title p{margin:12px 0 0;font-size:clamp(12px,1.4vw,13.5px);color:#b7a68c;letter-spacing:.05em}
+.gl-hint{
+  display:inline-block;margin-top:20px;padding:7px 18px;border-radius:999px;
+  font-size:12px;letter-spacing:.14em;color:#c9b89d;
+  background:rgba(22,16,10,.6);border:1px solid rgba(255,235,200,.16);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
-.scene::after{
-  background:
-    radial-gradient(120% 86% at 50% 118%, rgba(0,0,0,.6), transparent 58%),
-    linear-gradient(180deg, rgba(0,0,0,.5), transparent 18%);
+#glTip{
+  position:absolute;left:0;top:0;z-index:3;pointer-events:none;opacity:0;
+  transition:opacity .18s ease;padding:9px 16px 10px;border-radius:12px;text-align:center;
+  background:rgba(20,15,10,.82);border:1px solid rgba(255,235,200,.18);
+  box-shadow:0 16px 34px rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  will-change:transform;
 }
-/* 标题：奶油色压在黑底上 */
-.panel-desk .desk-head h1{
-  color:#f3ecdd;
-  text-shadow:0 1px 0 rgba(0,0,0,.6),0 14px 44px rgba(0,0,0,.6);
-}
-.panel-desk .desk-head h1 small{color:#a9977c}
-.panel-desk .desk-sub{color:#b7a68c}
-/* 书架：整排随拖动旋转 */
-.shelf{
-  transform:translate3d(-50%,0,0) rotateY(var(--roty,0deg));
-  transition:transform .12s linear;
-}
-.scene.dragging .shelf{transition:none}
-/* 黑底上书的影子更沉、光更聚 */
-.shelf .book3d{filter:drop-shadow(0 30px 30px rgba(0,0,0,.66))}
-.shelf .book3d:hover{filter:drop-shadow(0 38px 34px rgba(0,0,0,.72)) brightness(1.07)}
-.shelf .bcell .bshadow{
-  background:radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.72), rgba(0,0,0,0) 74%);
-}
-/* 黑镜地板上的倒影更明显 */
-.breflect{
-  opacity:.22;
-  -webkit-mask-image:linear-gradient(to bottom, rgba(0,0,0,.85) 0%, rgba(0,0,0,.4) 42%, transparent 90%);
-  mask-image:linear-gradient(to bottom, rgba(0,0,0,.85) 0%, rgba(0,0,0,.4) 42%, transparent 90%);
-}
-/* 书本标签：黑底玻璃感 */
-.shelf .bcell .blabel{
-  background:rgba(20,15,10,.66);border-color:rgba(255,235,200,.14);
-  box-shadow:0 8px 22px rgba(0,0,0,.5);backdrop-filter:blur(6px);
-}
-.shelf .bcell .blabel b{color:#f3ecdd}
-.shelf .bcell .blabel i{color:#a9977c}
+#glTip.on{opacity:1}
+#glTip b{display:block;font-family:var(--serif);font-size:19px;letter-spacing:.08em;color:#f3ecdd}
+#glTip i{display:block;font-style:normal;font-size:11.5px;color:#a9977c;margin-top:3px;letter-spacing:.04em}
+#glFade{position:absolute;inset:0;z-index:5;background:#0a0806;opacity:0;pointer-events:none;transition:opacity .3s ease}
 
-/* 拖动旋转时不允许选中文字/图片（否则出现蓝色选区盖在书上） */
-.scene,.scene *{user-select:none;-webkit-user-select:none}
-.scene img,.scene svg{-webkit-user-drag:none;user-drag:none}
-.scene img{pointer-events:none}
-
-/* ---------- 阅读器 3D 空间模式 v2：更明显的透视 ---------- */
-.mode-3d .rd-wrap{perspective:1300px}
-.mode-3d .rd-stage{
-  transform:rotateX(18deg) rotateY(var(--ry,0deg)) translateZ(0);
+/* 阅读器的 3D 模式：底色透明，露出下面的 3D 书桌；空白处可拖动旋转 */
+.reader.is-gl{background:transparent;pointer-events:none}
+.reader.is-gl .rd-desk{display:none}
+.reader.is-gl .rd-wrap{visibility:hidden}
+.reader.is-gl .rd-top,.reader.is-gl .rd-ctl,.reader.is-gl .rd-nav,
+.reader.is-gl .rd-toc{pointer-events:auto}
+.reader.is-gl .rd-ctl{
+  background:rgba(14,11,8,.66);border-radius:16px;padding:8px 14px;
+  border:1px solid rgba(255,235,200,.12);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
 }
-.mode-3d .rd-book::after{
-  box-shadow:
-    0 2px 0 #efe6d2,0 4px 0 #e0d5ba,0 6px 0 #cdbf9e,0 8px 10px rgba(0,0,0,.3),
-    0 52px 68px rgba(0,0,0,.72),0 20px 30px rgba(0,0,0,.55);
+.reader.is-gl .rd-nav{background:rgba(14,11,8,.66);backdrop-filter:blur(8px)}
+/* 3D 模式下顶栏要盖住下面的站点导航 */
+.reader.is-gl .rd-top{
+  margin:-12px calc(-1 * clamp(10px,2.4vw,26px)) 0;
+  padding:15px clamp(10px,2.4vw,26px) 10px;
+  background:linear-gradient(180deg, rgba(10,8,6,.985) 0%, rgba(10,8,6,.96) 78%, rgba(10,8,6,0) 100%);
 }
 
-/* ============================================================
-   v7 · 立体书主角：摊开的课本躺在桌面上，透视即刻可见
-   ============================================================ */
-.scene{perspective:1150px;perspective-origin:50% 40%}
+/* 预览模式切换 */
+.rd-modes{display:flex;border:1px solid rgba(255,255,255,.16);border-radius:9px;overflow:hidden;background:rgba(255,255,255,.06)}
+.rd-modes button{
+  height:34px;padding:0 13px;border:0;background:transparent;color:#cbbca4;
+  font-family:var(--font);font-size:13px;cursor:pointer;transition:.18s;white-space:nowrap;
+}
+.rd-modes button+button{border-left:1px solid rgba(255,255,255,.12)}
+.rd-modes button:hover{background:rgba(255,255,255,.1)}
+.rd-modes button.on{background:rgba(122,168,96,.36);color:#eef7e4}
 
-/* 整个 3D 空间随拖动旋转 */
-.stage3d{
-  position:absolute;inset:0;z-index:4;
-  transform-style:preserve-3d;
-  transform:rotateY(var(--roty,0deg));
-  transition:transform .12s linear;
-}
-.scene.dragging .stage3d{transition:none}
-
-/* 摊开的大书：绕 X 轴放倒 + 斜角摆放，形成桌面透视 */
-.hero{
-  position:absolute;left:50%;top:41%;width:min(58vw,700px);aspect-ratio:1416/1000;
-  transform-style:preserve-3d;cursor:pointer;outline:none;
-  transform:translate(-50%,-50%) rotateX(56deg) rotateZ(-9deg) translateZ(10px);
-  transition:transform .6s cubic-bezier(.2,.8,.3,1);
-}
-.hero:focus-visible{outline:2px solid rgba(150,200,110,.6);outline-offset:14px;border-radius:6px}
-.hero:hover{transform:translate(-50%,-50%) rotateX(48deg) rotateZ(-7deg) translateZ(46px)}
-
-.hb{position:absolute;inset:0;display:flex;transform-style:preserve-3d;
-  animation:hbFloat 9s ease-in-out infinite alternate}
-@keyframes hbFloat{
-  from{transform:translateZ(0)}
-  to{transform:translateZ(24px)}
-}
-
-/* 左右页各自绕书脊微抬，形成摊开书页的 V 形 */
-.hb-half{
-  position:relative;width:50%;height:100%;overflow:hidden;background:#fbf8ef;
-  backface-visibility:hidden;
-}
-.hb-half img{width:100%;height:100%;object-fit:cover;display:block}
-.hb-l{transform-origin:right center;transform:rotateY(7deg);border-radius:5px 0 0 5px;
-  box-shadow:-26px 30px 46px rgba(0,0,0,.55)}
-.hb-r{transform-origin:left center;transform:rotateY(-7deg);border-radius:0 5px 5px 0;
-  box-shadow:26px 30px 46px rgba(0,0,0,.55)}
-/* 书脊凹槽：中间一道暗缝 + 两侧压暗，V 形立刻成立 */
-.hb-spine{
-  position:absolute;left:50%;top:0;bottom:0;width:34px;z-index:3;
-  transform:translateX(-50%);pointer-events:none;
-  background:linear-gradient(90deg,
-    rgba(40,26,10,0) 0%, rgba(40,26,10,.12) 24%, rgba(30,18,6,.26) 46%,
-    rgba(30,18,6,.26) 54%, rgba(40,26,10,.12) 76%, rgba(40,26,10,0) 100%);
-}
-/* 书页边缘压暗：贴书脊两侧的曲面阴影 */
-.hb-l::after,.hb-r::after{
-  content:"";position:absolute;top:0;bottom:0;width:34px;pointer-events:none;
-  background:linear-gradient(90deg, rgba(40,26,10,.16), rgba(40,26,10,0));
-}
-.hb-l::after{right:0;transform:scaleX(-1)}
-.hb-r::after{left:0}
-/* 远端页叠厚度：一排细密纸页线 */
-.hb-edge{
-  position:absolute;left:1.5%;right:1.5%;top:-11px;height:12px;z-index:2;
-  transform:translateZ(-14px);border-radius:3px 3px 0 0;
-  background:repeating-linear-gradient(90deg,#f6efdd 0 2px,#dcd1b6 2px 3.2px);
-  box-shadow:0 -3px 10px rgba(0,0,0,.45);
-}
-/* 桌面投影：一大片柔影垫在书下，把书「按」在桌面上 */
-.hero::after{
-  content:"";position:absolute;left:2%;right:2%;top:16%;bottom:-14%;z-index:-1;
-  transform:translateZ(-46px);pointer-events:none;
-  background:radial-gradient(52% 46% at 50% 56%, rgba(0,0,0,.72), rgba(0,0,0,.28) 52%, transparent 76%);
-  filter:blur(18px);
-}
-
-/* 底部选择器：小一号的书，仍在同一 3D 空间里 */
-.shelf{
-  perspective:none;
-  transform:translate3d(-50%,0,0);
-  bottom:5vh;
-}
-.shelf .bcell .blabel{padding:4px 9px}
-
-.shelf{
-  gap:clamp(10px,1.6vw,30px);
-}
-/* 每本书：竖直错落 + 前后深度（--z 由 JS 按离中心距离给出） */
-.shelf .bcell{transform:translate3d(0,var(--ty,0px),var(--z,0px))}
-/* 悬停：书本转正 + 向观众拉近，3D 存在感最强的一下 */
-.shelf .book3d{transition:transform .55s cubic-bezier(.2,.8,.3,1),filter .35s}
-.shelf .book3d:hover,.shelf .book3d:focus-visible{
-  transform:rotateX(var(--rx,2deg)) rotateY(calc(var(--ry,0deg) * .45)) translateZ(58px) scale(1.04);
-}
-.shelf .book3d:active{
-  transform:rotateX(var(--rx,2deg)) rotateY(calc(var(--ry,0deg) * .45)) translateZ(34px) scale(1.01);
-}
-/* 书后的柔光：把书从黑底里「托」出来，纵深更清楚 */
-.shelf::before{
-  content:"";position:absolute;left:50%;top:42%;width:min(88vw,1080px);height:56vh;
-  transform:translate(-50%,-50%);z-index:-1;pointer-events:none;
-  background:radial-gradient(50% 46% at 50% 46%, rgba(255,236,198,.20), rgba(255,232,190,.06) 46%, transparent 72%);
-  filter:blur(6px);
+@media (max-width:760px){
+  .gl-hint{display:none}
+  .gl-title{top:78px}
+  /* 窄屏：模式按钮只显示短标签，标题只留一行 */
+  .rd-modes button{padding:0 9px;font-size:0;height:32px}
+  .rd-modes button::before{content:attr(data-s);font-size:12.5px}
+  .reader .rd-title b{font-size:14px;white-space:nowrap}
+  .reader.is-gl .rd-title small{display:none}
+  .reader.is-gl .rd-top{padding-top:13px}
+  .rd-btn{height:32px;padding:0 10px}
+  .rd-x{width:32px;padding:0}
+  .rd-nav{width:34px;height:34px}
 }
 @media (prefers-reduced-motion:reduce){
-  .shelf .book3d{transition:none}
+  #glFade,.gl-title,#glTip{transition:none}
 }
