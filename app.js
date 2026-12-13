@@ -24,26 +24,45 @@
     return w;
   }
 
+  /* 摊开的立体书：开始界面的 3D 主角 */
+  function renderHero() {
+    var hero = $('#heroBook'), l = $('#hbL'), r = $('#hbR');
+    if (!hero || !l || !r || !D.books || !D.books.length) return;
+    var b = D.books[0];
+    hero.setAttribute('data-book', b.id);
+    hero.setAttribute('aria-label', '翻开' + b.short);
+    /* 用一页真实正文跨页做展示，比封面更有「翻开的书」感 */
+    var p = Math.min(b.pages, 8);
+    l.src = pageSrc(b, p);
+    r.src = pageSrc(b, Math.min(b.pages, p + 1));
+    l.onload = r.onload = null;
+    var open = function () { Reader.open(b.id); };
+    hero.addEventListener('click', open);
+    hero.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
+  }
+
   function renderShelf() {
     var host = $('#shelfGrid');
     if (!host || !D.books) return;
     var w = bookSize();
-    var dims = [
-      { r: -4, ry: -23, rx: 11, ty: 14, z: 26, lift: 10, k: 1.05 },
-      { r: 2.5, ry: -13, rx: 12, ty: -10, z: -6, lift: 2, k: 0.97 },
-      { r: -2, ry: -19, rx: 11, ty: 4, z: -22, lift: 5, k: 0.94 },
-      { r: 3.5, ry: -9, rx: 13, ty: -2, z: 12, lift: 1, k: 1.0 }
-    ];
+    var mid = (D.books.length - 1) / 2;
     host.innerHTML = D.books.map(function (b, i) {
-      var d = dims[i % dims.length];
-      var bw = Math.round(w * (d.k || 1));
+      var off = i - mid;                       // 相对中心的偏移
+      var bw = Math.round(w * 0.72);
       var h = Math.round(bw * 1.4);
-      var t = Math.max(26, Math.round(bw * 0.26));
-      return '<div class="bcell" style="--w:' + bw + 'px;--h:' + h + 'px;--t:' + t + 'px;--ty:' + d.ty + 'px;--z:' + d.z + 'px">' +
+      var t = Math.max(22, Math.round(bw * 0.26));
+      /* 书架式 3/4 侧视：统一侧转，书脊厚度 + 页块可见 */
+      var ry = (-30 + off * -5).toFixed(1);
+      var z = Math.round(-Math.abs(off) * 55);
+      var ty = [8, -6, 6, -8][i % 4];
+      var rz = (off * -0.8).toFixed(1);
+      return '<div class="bcell" style="--w:' + bw + 'px;--h:' + h + 'px;--t:' + t + 'px;--ty:' + ty + 'px;--z:' + z + 'px">' +
         '<span class="bshadow"></span>' +
         '<div class="book3d" role="button" tabindex="0" data-book="' + b.id + '" ' +
           'aria-label="打开 ' + b.short + '" ' +
-          'style="--rz:' + d.r + 'deg;--ry:' + d.ry + 'deg;--rx:' + d.rx + 'deg;--lift:' + (d.lift||0) + 'px;--bc:' + b.color + '">' +
+          'style="--rz:' + rz + 'deg;--ry:' + ry + 'deg;--rx:2deg;--lift:0px;--bc:' + b.color + '">' +
           '<span class="face bcover"><img src="' + pageSrc(b, 1) + '" alt="' + b.short + ' 封面" loading="lazy"></span>' +
           '<span class="face bback"></span>' +
           '<span class="bspine">' + b.short + '</span>' +
@@ -57,11 +76,35 @@
 
     $$('.book3d', host).forEach(function (el) {
       var open = function () { Reader.open(el.getAttribute('data-book')); };
-      el.addEventListener('click', open);
       el.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
       });
     });
+
+    /* 书做了 3D 旋转后，原生命中区会偏移（点视觉上的书却落在背景上）。
+       这里用投影后的包围盒做几何判定，点哪本开哪本。 */
+    if (!host._hitBound) {
+      host._hitBound = true;
+      host.addEventListener('click', function (e) {
+        var t = e.target.closest('.book3d');
+        if (t) { Reader.open(t.getAttribute('data-book')); return; }
+        var cell = e.target.closest('.bcell');
+        if (cell) {
+          var b = cell.querySelector('.book3d');
+          if (b) { Reader.open(b.getAttribute('data-book')); return; }
+        }
+        var best = null, bestD = 1e9;
+        $$('.book3d', host).forEach(function (el) {
+          var r = el.getBoundingClientRect();
+          var pad = 10;
+          if (e.clientX < r.left - pad || e.clientX > r.right + pad) return;
+          if (e.clientY < r.top - pad || e.clientY > r.bottom + pad) return;
+          var d = Math.abs(e.clientX - (r.left + r.right) / 2);
+          if (d < bestD) { bestD = d; best = el; }
+        });
+        if (best) Reader.open(best.getAttribute('data-book'));
+      });
+    }
   }
 
   /* ---------------- 阅读器 ---------------- */
@@ -895,6 +938,7 @@
 
   function init() {
     Reader.init();
+    renderHero();
     renderShelf();
     renderLab();
     renderModels();
