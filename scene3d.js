@@ -207,7 +207,7 @@ function stepTweens(now) {
 
 /* ---------- 开始界面：平躺在书桌上的教材 ---------- */
 let state = 'start';            /* start | opening | reader */
-let viewMode = 'spread';       /* spread | single */
+let viewMode = 'spread';       /* spread | flat */
 let openB = null, openSpread = 0, busy = false;
 const closed = [];
 
@@ -276,23 +276,32 @@ function makeOpen(b) {
   const rb = lb.clone(); rb.position.x = W / 2;
   const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .122, 0);
   const rp = pagePlane(pageMat()); rp.position.set(W / 2, .122, 0);
-  /* 翻动的纸：正面是当前右页，背面是下一张左页 */
+  /* 翻动的纸：细分网格，每帧逐顶点弯曲，像真纸一样卷着翻过去。
+     两面共用同一套形变；背面用 BackSide 渲染，转到左半边时才朝上。 */
   const sheet = new THREE.Group();
   sheet.position.y = .128;
-  const sf = pagePlane(pageMat()); sf.position.x = W / 2; sf.castShadow = true; sf.receiveShadow = false;
-  sf.material.transparent = true;
-  /* 背面：先平放，再放进一个绕竖轴翻转 180° 的分组里。
-     这样纸翻到左半边、背面朝上时，文字方向正好是正的。 */
-  const sbG = new THREE.Group();
-  sbG.position.x = W / 2; sbG.rotation.y = Math.PI;
-  const sb = pagePlane(pageMat());
-  sb.material.transparent = true;
-  sb.castShadow = true; sb.receiveShadow = false;
-  sbG.add(sb);
-  sheet.add(sf, sbG);
+  const segX = 26, segY = 16;
+  const fg = new THREE.PlaneGeometry(W, H, segX, segY);
+  fg.rotateX(-Math.PI / 2);
+  fg.translate(W / 2, 0, 0);
+  const bg = fg.clone();
+  const fuv = fg.attributes.uv, buv = bg.attributes.uv;
+  /* 翻过去以后 x 方向反转，背面贴图左右镜像补偿，文字才是正的 */
+  for (let i = 0; i < buv.count; i++) buv.setX(i, 1 - fuv.getX(i));
+  buv.needsUpdate = true;
+  const frontMat = new THREE.MeshStandardMaterial({ map: paperTex, roughness: .86, side: THREE.FrontSide });
+  const backMat = new THREE.MeshStandardMaterial({ map: paperTex, roughness: .86, side: THREE.BackSide });
+  const sf = new THREE.Mesh(fg, frontMat);
+  const sb = new THREE.Mesh(bg, backMat);
+  sf.castShadow = sb.castShadow = true;
+  sf.receiveShadow = sb.receiveShadow = false;
+  sheet.add(sf, sb);
   sheet.visible = false;
   g.add(base, lb, rb, lp, rp, sheet);
-  g.userData = { book: b, lm: lp.material, rm: rp.material, sfm: sf.material, sbm: sb.material, sheet: sheet, lp: lp, rp: rp, lb: lb };
+  g.userData = { book: b, lm: lp.material, rm: rp.material, sfm: frontMat, sbm: backMat,
+                 sheet: sheet, fg: fg, bg: bg, segX: segX, segY: segY,
+                 basePos: Float32Array.from(fg.attributes.position.array),
+                 turn: 0, lp: lp, rp: rp, lb: lb };
   scene.add(g);
   return g;
 }
@@ -310,11 +319,40 @@ function paintSpread(k) {
   pageTex(b, 2 * k + 2).then((t) => { if (openSpread === k) setMap(openB.userData.rm, t); });
   touchSpread(b, k);
 }
+/* turn: 0=平摊在右页，PI=完全翻到左页；中间状态纸会自然弯曲 */
+function bendSheet(u) {
+  const turn = u.turn;
+  const nx = u.segX, ny = u.segY;
+  const curl = Math.sin(turn) * .95;
+  const arch = Math.sin(turn) * .2;
+  const xs = new Float32Array(nx + 1), zs = new Float32Array(nx + 1);
+  let x = 0, z = 0;
+  for (let i = 0; i <= nx; i++) {
+    const f = i / nx;
+    xs[i] = x; zs[i] = z;
+    const ang = turn + curl * Math.sin(Math.PI * f);
+    x += Math.cos(ang) * W / nx;
+    z -= Math.sin(ang) * W / nx;
+  }
+  const pf = u.fg.attributes.position, pb = u.bg.attributes.position, base = u.basePos;
+  for (let row = 0; row <= ny; row++) {
+    for (let col = 0; col <= nx; col++) {
+      const idx = (row * (nx + 1) + col) * 3;
+      const f = col / nx;
+      const y = base[idx + 1] + arch * Math.sin(Math.PI * f);
+      const z = zs[col] + base[idx + 2];
+      pf.array[idx] = xs[col]; pf.array[idx + 1] = y; pf.array[idx + 2] = z;
+      pb.array[idx] = xs[col]; pb.array[idx + 1] = y; pb.array[idx + 2] = z;
+    }
+  }
+  pf.needsUpdate = true; pb.needsUpdate = true;
+  u.fg.computeVertexNormals(); u.bg.computeVertexNormals();
+}
 function hideSheet() {
   const u = openB.userData;
   u.sheet.visible = false;
-  u.sfm.opacity = 1; u.sbm.opacity = 1;
-  u.sheet.rotation.y = 0; u.sheet.position.y = .128;
+  u.turn = 0; bendSheet(u);
+  u.sheet.position.y = .128;
   u.curl = null;
 }
 /* 翻页动画：dir=1 向后翻，-1 向前翻；完成后回调新的跨页序号 */
@@ -331,14 +369,14 @@ function flip(dir, cb) {
     const u = openB.userData;
     u.curl = null;
     setMap(u.sfm, ts[0]); setMap(u.sbm, ts[1]);
-    u.sheet.rotation.y = dir > 0 ? 0 : -Math.PI;
+    u.turn = dir > 0 ? 0 : Math.PI;
+    bendSheet(u);
     u.sheet.visible = true;
-    return tween(api.flipDur || 760, (t) => {
+    return tween(api.flipDur || 900, (t) => {
       const e = easeIO(t);
-      u.sheet.rotation.y = (dir > 0 ? -e * Math.PI : -(1 - e) * Math.PI);
-      u.sheet.position.y = .128 + Math.sin(e * Math.PI) * .26;   /* 翻动时纸面抬起 */
-      const fade = (viewMode === 'single' && e > .5) ? 1 - (e - .5) * 2 : 1;
-      u.sfm.opacity = fade; u.sbm.opacity = fade;
+      u.turn = dir > 0 ? e * Math.PI : (1 - e) * Math.PI;
+      bendSheet(u);
+      u.sheet.position.y = .128 + Math.sin(e * Math.PI) * .07;
     });
   }).then(() => {
     paintSpread(k + dir);
@@ -387,8 +425,9 @@ function curl(side) {
   Promise.all([pageTex(b, f), pageTex(b, bk)]).then((ts) => {
     if (u.curl !== want || busy) return;
     setMap(u.sfm, ts[0]); setMap(u.sbm, ts[1]);
-    u.sheet.rotation.y = side === 'r' ? -.11 : -Math.PI + .11;
-    u.sheet.position.y = .161;
+    u.turn = side === 'r' ? .16 : Math.PI - .16;
+    bendSheet(u);
+    u.sheet.position.y = .142;
     u.sheet.visible = true;
   });
 }
@@ -540,12 +579,7 @@ api.setMode = function (mode) { applyMode(mode); };
 function applyMode(mode) {
   viewMode = mode;
   Object.assign(goal, preset(mode));
-  if (openB) {
-    const single = (mode === 'single');
-    openB.userData.lp.visible = !single;
-    openB.userData.lb.visible = !single;
-    if (!busy) curl(null);
-  }
+  if (openB && !busy) curl(null);
 }
 api.flip = flip;
 api.zoomBy = function (d) { goal.dist = clamp(goal.dist * (d > 0 ? .82 : 1.2), 2.2, 14); };
@@ -560,7 +594,7 @@ api.leave = function () {
 api.angle = function () {
   if (!openB) return null;
   const u = openB.userData;
-  return { deg: Math.round(u.sheet.rotation.y * 180 / Math.PI), visible: u.sheet.visible, k: openSpread, mode: viewMode };
+  return { deg: Math.round((u.turn || 0) * 180 / Math.PI), visible: u.sheet.visible, k: openSpread, mode: viewMode };
 };
 /* 书在屏幕上的位置（自动化测试用） */
 api.bookPoint = function (i) {

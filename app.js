@@ -155,7 +155,7 @@
       });
     }
     function setMode(m) {
-      modeName = (m === 'flat' || m === 'single') ? m : 'spread';
+      modeName = (m === 'flat') ? 'flat' : 'spread';
       if (window.Bio3D && !window.Bio3D.ok) modeName = 'flat';
       el.classList.toggle('is-gl', modeName !== 'flat');
       syncModes();
