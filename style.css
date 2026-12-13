@@ -880,7 +880,16 @@ body.reading .gl-title{opacity:0}
   background:rgba(14,11,8,.66);border-radius:16px;padding:8px 14px;
   border:1px solid rgba(255,235,200,.12);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
 }
-.reader.is-gl .rd-nav{background:rgba(14,11,8,.66);backdrop-filter:blur(8px)}
+/* 3D 模式下平面书容器被隐藏，翻页按钮改为固定在屏幕左右两侧 */
+.reader.is-gl .rd-nav{
+  position:fixed;top:50%;z-index:6;margin:0;
+  width:46px;height:46px;
+  transform:translateY(-50%);
+  background:rgba(14,11,8,.66);backdrop-filter:blur(8px);
+  box-shadow:0 10px 26px rgba(0,0,0,.4);
+}
+.reader.is-gl #rdPrev{left:clamp(8px,2vw,30px)}
+.reader.is-gl #rdNext{right:clamp(8px,2vw,30px)}
 /* 3D 模式下顶栏要盖住下面的站点导航 */
 .reader.is-gl .rd-top{
   margin:-12px calc(-1 * clamp(10px,2.4vw,26px)) 0;
