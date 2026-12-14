@@ -6,7 +6,9 @@ import * as THREE from './vendor/three.module.js';
 
 const $ = (s) => document.querySelector(s);
 const pad3 = (n) => ('00' + n).slice(-3);
-const pageSrc = (b, n) => 'assets/pages/' + b.id + '/page-' + pad3(n) + '.webp';
+const PAGE_V = { 'g8shang-2025': 2 };
+const pageSrc = (b, n) => 'assets/pages/' + b.id + '/page-' + pad3(n) + '.webp' +
+  (PAGE_V[b && b.id] ? '?v=' + PAGE_V[b.id] : '');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeIO = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);

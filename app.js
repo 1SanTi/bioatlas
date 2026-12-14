@@ -11,9 +11,12 @@
   var pad3 = function (n) { return ('00' + n).slice(-3); };
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* 八上已换成彩色版，加版本号让浏览器自动跳过旧图缓存 */
+  var PAGE_V = { 'g8shang-2025': 2 };
   function pageSrc(book, n) {
     if (!book || n < 1 || n > book.pages) return '';
-    return 'assets/pages/' + book.id + '/page-' + pad3(n) + EXT;
+    var v = PAGE_V[book.id] ? '?v=' + PAGE_V[book.id] : '';
+    return 'assets/pages/' + book.id + '/page-' + pad3(n) + EXT + v;
   }
 
   var VEC = { id: 'g7shang-2025', pdf: null, boot: null, cache: {}, order: [], busy: {} };
