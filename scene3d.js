@@ -238,7 +238,7 @@ const closed = [];
 function makeClosed(b) {
   const g = new THREE.Group();
   const col = std(new THREE.Color(b.color).getHex(), { roughness: .5 });
-  const ct = .026, pt = .15;
+  const ct = .02, pt = .07;   /* 真实课本比例：内页厚度约为宽度的 7% */
   const under = new THREE.Mesh(new THREE.BoxGeometry(1.07, ct, 1.06 * H), col);
   under.position.y = ct / 2;
   const block = new THREE.Mesh(new THREE.BoxGeometry(1.0, pt, H), edgeMat);
@@ -295,15 +295,15 @@ function makeOpen(b) {
   const col = std(new THREE.Color(b.color).getHex(), { roughness: .5 });
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.14, .05, 1.07 * H), col);
   base.position.y = .025; base.castShadow = true; base.receiveShadow = true;
-  const lb = new THREE.Mesh(new THREE.BoxGeometry(W, .07, H), edgeMat);
-  lb.position.set(-W / 2, .085, 0); lb.castShadow = true;
+  const lb = new THREE.Mesh(new THREE.BoxGeometry(W, .05, H), edgeMat);
+  lb.position.set(-W / 2, .075, 0); lb.castShadow = true;
   const rb = lb.clone(); rb.position.x = W / 2;
-  const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .122, 0);
-  const rp = pagePlane(pageMat()); rp.position.set(W / 2, .122, 0);
+  const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .102, 0);
+  const rp = pagePlane(pageMat()); rp.position.set(W / 2, .102, 0);
   /* 翻动的纸：细分网格，每帧逐顶点弯曲，像真纸一样卷着翻过去。
      两面共用同一套形变；背面用 BackSide 渲染，转到左半边时才朝上。 */
   const sheet = new THREE.Group();
-  sheet.position.y = .128;
+  sheet.position.y = .108;
   const segX = 26, segY = 16;
   const fg = new THREE.PlaneGeometry(W, H, segX, segY);
   fg.rotateX(-Math.PI / 2);
@@ -453,6 +453,8 @@ function setHover(g) {
     const b = g.userData.book;
     tip.innerHTML = '<b>' + b.short + '</b><i>' + b.pages + ' 页 · 点击翻开</i>';
     pageTex(b, 2).then((t) => setMap(g.userData.first.material, t));
+    /* 悬停即预载首页 4 页，点击后几乎无需等待 */
+    [1, 3, 4].forEach((n) => pageTex(b, n));
     tip.classList.add('on');
   } else tip.classList.remove('on');
 }
@@ -524,7 +526,7 @@ wrap.addEventListener('wheel', (e) => {
 
 /* ---------- 从书桌拿起一本书并翻开 ---------- */
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-function setFade(on) { fadeEl.style.opacity = on ? '1' : '0'; return wait(reduced ? 20 : 300); }
+function setFade(on) { fadeEl.style.opacity = on ? '1' : '0'; return wait(reduced ? 20 : 200); }
 async function openFrom(g) {
   if (state !== 'start') return;
   state = 'opening';
@@ -532,13 +534,15 @@ async function openFrom(g) {
   setHover(null);
   Object.assign(goal, { tx: from.x, ty: .25, tz: from.z, dist: 4.3, el: 1.08, az: 0 });
   await Promise.all([
-    tween(980, (t) => {
+    tween(720, (t) => {
       const e = easeIO(t), a = Math.sin(e * Math.PI);
       u.cover = e * Math.PI; u.lift = a * .95; u.tilt = a * -.38;
     }),
-    tween(620, (t) => { closed.forEach((o) => { if (o !== g) o.userData.sink = easeIO(t); }); }),
-    Promise.all([1, 2, 3, 4].map((n) => pageTex(b, n)))
+    tween(560, (t) => { closed.forEach((o) => { if (o !== g) o.userData.sink = easeIO(t); }); }),
+    /* 只等首跨两页；3、4 页后台继续加载，不阻塞进入 */
+    Promise.all([1, 2].map((n) => pageTex(b, n)))
   ]);
+  [3, 4].forEach((n) => pageTex(b, n));
   await setFade(true);
   closed.forEach((o) => { o.visible = false; const x = o.userData; x.cover = 0; x.lift = 0; x.tilt = 0; });
   setOpen(b);
@@ -546,7 +550,7 @@ async function openFrom(g) {
   openB.position.copy(from); openB.rotation.y = yaw;
   state = 'reader';
   Object.assign(goal, preset(viewMode));
-  await tween(560, (t) => {
+  await tween(420, (t) => {
     const e = easeIO(t);
     openB.position.lerpVectors(from, tmpV.set(0, 0, 0), e);
     openB.rotation.y = yaw * (1 - e);
