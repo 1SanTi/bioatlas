@@ -159,6 +159,20 @@ function evict() {
     texCache.get(k).dispose(); texCache.delete(k);
   }
 }
+/* 画布被跨域污染时 WebGL 上传会得到黑页：探测到污染即回退白纸并提示 */
+let taintWarned = false;
+function warnTaint() {
+  if (taintWarned) return;
+  taintWarned = true;
+  const w = document.createElement('div');
+  w.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:99;' +
+    'max-width:82%;background:rgba(30,20,10,.92);color:#f3e9d8;padding:12px 18px;border-radius:12px;' +
+    'font:13px/1.7 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4);';
+  w.innerHTML = '教材图片被浏览器跨域安全策略拦截，书页暂以空白显示。' +
+    '请访问线上网址查看完整 3D 效果，或点右上角「平面」模式继续阅读。';
+  document.body.appendChild(w);
+  setTimeout(() => w.remove(), 12000);
+}
 function pageTex(book, n) {
   const key = book.id + ':' + n;
   if (texCache.has(key)) { touch(key); return Promise.resolve(texCache.get(key)); }
@@ -166,12 +180,17 @@ function pageTex(book, n) {
   const p = new Promise((res) => {
     if (n < 1 || n > book.pages) return res(paperTex);
     const im = new Image();
+    im.crossOrigin = 'anonymous';
     im.onload = () => {
       const s = Math.min(1, 1400 / im.naturalHeight);
       const c = document.createElement('canvas');
       c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
       const g = c.getContext('2d');
       g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      try { g.getImageData(0, 0, 1, 1); } catch (e) {
+        /* 画布被污染：WebGL 上传后会得到纯黑页面，改用米白纸面 */
+        texBusy.delete(key); warnTaint(); res(paperTex); return;
+      }
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = renderer.capabilities.getMaxAnisotropy();
