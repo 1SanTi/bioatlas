@@ -478,18 +478,94 @@ function curl(side) {
   });
 }
 
+/* ---- 缩放范围与反馈：书桌可拉近、阅读模式可贴近书页 ---- */
+function baseDist() { return preset(state === 'reader' ? viewMode : 'start').dist; }
+function distLimits() {
+  if (state === 'reader') return viewMode === 'single' ? [1.4, 8] : [1.9, 11];
+  return [3.4, 18];
+}
+function zoomedIn() {
+  return state === 'reader' && !!openB && goal.dist < baseDist() * .92;
+}
+function applyDist(d) {
+  const lim = distLimits();
+  const nd = clamp(d, lim[0], lim[1]);
+  goal.dist = nd;
+  lastInteract = performance.now();
+  /* 缩回默认视野附近时把平移归位 */
+  if (state === 'reader' && openB && nd >= baseDist() * .92) {
+    const p = preset(viewMode); goal.tx = p.tx; goal.tz = p.tz;
+  }
+}
+function panLimits() {
+  const p = preset(viewMode), k = clamp(1 - goal.dist / p.dist, 0, 1);
+  return { x: 1.15 * k, z: .85 * k };
+}
+function panBy(dx, dy) {
+  if (!openB) return;
+  const h = wrap.clientHeight || 1;
+  const k = 2 * goal.dist * Math.tan(cam.fov * Math.PI / 360) / h;
+  const az = view.az;
+  const rx = Math.cos(az), rz = -Math.sin(az);
+  const fx = -Math.sin(az), fz = -Math.cos(az);
+  goal.tx += (-dx * rx + dy * fx) * k;
+  goal.tz += (-dx * rz + dy * fz) * k;
+  const p = preset(viewMode), lim = panLimits();
+  goal.tx = clamp(goal.tx, p.tx - lim.x, p.tx + lim.x);
+  goal.tz = clamp(goal.tz, p.tz - lim.z, p.tz + lim.z);
+  lastInteract = performance.now();
+}
+
+/* ---- 多点触控：单指旋转（放大后改为平移书页）、双指捏合缩放 ---- */
+const pointers = new Map();
+let pinch = null, multi = false;
+function pinchSpan() {
+  const a = Array.from(pointers.values());
+  return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1;
+}
+function startPinch() {
+  if (pointers.size < 2) return;
+  pinch = { span0: pinchSpan(), dist0: goal.dist };
+}
+
 wrap.addEventListener('pointerdown', (e) => {
-  down = { x: e.clientX, y: e.clientY }; dragging = false; lastInteract = performance.now();
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  lastInteract = performance.now();
   try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+  if (pointers.size === 1) {
+    down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, id: e.pointerId };
+    dragging = false;
+  } else {
+    multi = true;
+    down = null; dragging = false; wrap.classList.remove('dragging');
+    setHover(null);
+    startPinch();
+  }
 });
 wrap.addEventListener('pointermove', (e) => {
   lastInteract = performance.now();
-  if (down) {
+  const p = pointers.get(e.pointerId);
+  if (p) { p.x = e.clientX; p.y = e.clientY; }
+  if (pointers.size >= 2) {
+    if (!pinch) startPinch();
+    const span = pinchSpan();
+    if (span > 4) applyDist(pinch.dist0 * pinch.span0 / span);   /* 两指拉远 → 放大（dist 变小） */
+    return;
+  }
+  if (down && e.pointerId === down.id) {
+    const mx = e.clientX - down.lx, my = e.clientY - down.ly;
+    down.lx = e.clientX; down.ly = e.clientY;
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
-    if (!dragging && Math.abs(dx) + Math.abs(dy) > 6) { dragging = true; wrap.classList.add('dragging'); setHover(null); }
+    if (!dragging && Math.abs(dx) + Math.abs(dy) > 6) {
+      dragging = true; wrap.classList.add('dragging'); setHover(null);
+      if (state === 'reader' && openB) curl(null);
+    }
     if (dragging) {
-      goal.az -= (e.movementX || 0) * .0062;
-      goal.el = clamp(goal.el + (e.movementY || 0) * .005, .3, 1.5);
+      if (zoomedIn()) panBy(mx, my);
+      else {
+        goal.az -= mx * .0062;
+        goal.el = clamp(goal.el + my * .005, .3, 1.5);
+      }
       return;
     }
   }
@@ -503,25 +579,36 @@ wrap.addEventListener('pointermove', (e) => {
   }
 });
 function endPointer(e) {
-  if (!down) return;
-  const wasDrag = dragging;
-  down = null; dragging = false; wrap.classList.remove('dragging');
+  if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size > 0) {           /* 还有手指按着：这一轮不算点击 */
+    down = null; dragging = false; wrap.classList.remove('dragging'); return;
+  }
+  if (!down) { multi = false; dragging = false; wrap.classList.remove('dragging'); return; }
+  const wasDrag = dragging || multi;
+  down = null; dragging = false; multi = false; wrap.classList.remove('dragging');
   if (wasDrag) return;
   if (state === 'start') {
     const g = pick(e, closed);
     if (g) openFrom(g);
   } else if (state === 'reader' && openB) {
-    if (hoverSide === 'r') flip(1, api.onFlip);
-    else if (hoverSide === 'l') flip(-1, api.onFlip);
+    const u = openB.userData;
+    const o = pick(e, [u.lp, u.rp]);
+    const side = o === u.rp ? 'r' : (o === u.lp ? 'l' : null);
+    if (side === 'r') flip(1, api.onFlip);
+    else if (side === 'l') flip(-1, api.onFlip);
   }
 }
 wrap.addEventListener('pointerup', endPointer);
-wrap.addEventListener('pointercancel', () => { down = null; dragging = false; wrap.classList.remove('dragging'); });
-wrap.addEventListener('pointerleave', () => { setHover(null); hoverSide = null; if (openB && !busy) curl(null); });
+wrap.addEventListener('pointercancel', (e) => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) { down = null; dragging = false; multi = false; wrap.classList.remove('dragging'); }
+});
+wrap.addEventListener('pointerleave', () => { if (pointers.size) return; setHover(null); hoverSide = null; if (openB && !busy) curl(null); });
 wrap.addEventListener('wheel', (e) => {
   e.preventDefault();
-  lastInteract = performance.now();
-  goal.dist = clamp(goal.dist * (e.deltaY > 0 ? 1.1 : .91), 2.2, 14);
+  applyDist(goal.dist * (e.deltaY > 0 ? 1.1 : .91));
 }, { passive: false });
 
 /* ---------- 从书桌拿起一本书并翻开 ---------- */
@@ -560,6 +647,7 @@ async function openFrom(g) {
 }
 
 /* ---------- 主循环 ---------- */
+let lastPct = -1;
 function resize() {
   const w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
@@ -601,6 +689,8 @@ function frame(now) {
   view.el = lerp(view.el, goal.el, .11);
   view.dist = lerp(view.dist, goal.dist, .11);
   view.tx = lerp(view.tx, goal.tx, .11); view.ty = lerp(view.ty, goal.ty, .11); view.tz = lerp(view.tz, goal.tz, .11);
+  const pct = Math.round(baseDist() / goal.dist * 100);
+  if (pct !== lastPct) { lastPct = pct; if (api.onZoom) api.onZoom(pct); }
   const ce = Math.cos(view.el);
   cam.position.set(view.tx + view.dist * ce * Math.sin(view.az), view.ty + view.dist * Math.sin(view.el), view.tz + view.dist * ce * Math.cos(view.az));
   cam.lookAt(view.tx, view.ty, view.tz);
@@ -630,7 +720,8 @@ function applyMode(mode) {
   if (openB && !busy) curl(null);
 }
 api.flip = flip;
-api.zoomBy = function (d) { goal.dist = clamp(goal.dist * (d > 0 ? .82 : 1.2), 2.2, 14); };
+api.zoomBy = function (d) { applyDist(goal.dist * (d > 0 ? .82 : 1.2)); };
+api.zoomPct = function () { return Math.round(baseDist() / goal.dist * 100); };
 api.leave = function () {
   if (state === 'start') return;
   state = 'start';

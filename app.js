@@ -148,6 +148,7 @@
     /* 预览模式：false=电子书（平面正视，文字最锐利） true=3D 教材空间（透视+视差+书页厚度） */
     /* 预览模式：spread=3D 摊开（默认） single=3D 单页 flat=平面阅读（文字最锐利） */
     var modeName = 'spread';
+    var glZoom = 100;
     function gl() { var G = window.Bio3D; return (G && G.ok && modeName !== 'flat' && book) ? G : null; }
     function syncModes() {
       var host = $('#rdModes'); if (!host) return;
@@ -174,7 +175,9 @@
           applyZoom(); render();
         });
       } else {
+        glZoom = 100;
         window.Bio3D.enter(book, spread, modeName);
+        paintUI();
       }
     }
 
@@ -338,7 +341,10 @@
     /* 只刷新界面（页码、章节、按钮），不加载图片——3D 模式下用 */
     function paintUI() {
       var l = spread * 2 + 1;
-      counter.textContent = l + ' / ' + book.pages + (zoom > 1 ? ' · ' + Math.round(zoom * 100) + '%' : '');
+      var ztag = '';
+      if (gl()) ztag = ' · ' + glZoom + '%';
+      else if (zoom > 1) ztag = ' · ' + Math.round(zoom * 100) + '%';
+      counter.textContent = l + ' / ' + book.pages + ztag;
       range.value = l;
       var ch = -1;
       for (var i = 0; i < book.chapters.length; i++) {
@@ -476,7 +482,7 @@
       book = b;
       titleEl.textContent = b.title;
       subEl.textContent = b.subtitle || ('人教版 · 共 ' + b.pages + ' 页');
-      spread = 0; zoom = 1; panx = 0; pany = 0;
+      spread = 0; zoom = 1; panx = 0; pany = 0; glZoom = 100;
       range.min = 1; range.max = b.pages;
       chapterSel.innerHTML = b.chapters.map(function (c, i) {
         return '<option value="' + i + '">' + c.title + ' · p' + c.page + '</option>';
@@ -677,6 +683,10 @@
       G.onWait = function (on) {
         var w = $('#glBusy');
         if (w) w.classList.toggle('on', !!on);
+      };
+      G.onZoom = function (p) {
+        glZoom = p;
+        if (book && gl()) counter.textContent = (spread * 2 + 1) + ' / ' + book.pages + ' · ' + p + '%';
       };
       if (book && modeName !== 'flat') setMode(modeName);
     }
