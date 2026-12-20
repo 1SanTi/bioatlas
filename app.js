@@ -168,6 +168,7 @@
       if (!book) return;
       if (modeName === 'flat') {
         if (window.Bio3D) window.Bio3D.leave();
+        var gw0 = document.getElementById('glWrap'); if (gw0) gw0.style.display = 'none';
         requestAnimationFrame(function () {   /* 书页重新可见后再量基准尺寸 */
           bookEl.setAttribute('data-base', String(bookEl.offsetHeight || 0));
           met.bw = 0; zoom = 1; panx = 0; pany = 0;
@@ -176,7 +177,8 @@
         });
       } else {
         glZoom = 100;
-        window.Bio3D.enter(book, spread, modeName);
+        var gw = document.getElementById('glWrap'); if (gw) gw.style.display = '';
+        if (window.Bio3D && window.Bio3D.enter) window.Bio3D.enter(book, spread, modeName);
         paintUI();
       }
     }
@@ -336,6 +338,7 @@
       paintUI();
       saveLast();
       prefetch();
+      inkDraw();
     }
 
     /* 只刷新界面（页码、章节、按钮），不加载图片——3D 模式下用 */
@@ -475,6 +478,158 @@
       render();
     }
 
+    /* ---- 笔记：平面模式下的 SVG 笔迹层（叠在书页上，随缩放/平移自动一起变换） ----
+       笔迹用「书页归一化坐标 [0,1]×[0,1]」存储，按页保存到 localStorage；
+       渲染时画进 #rdBook 里的 <svg viewBox="0 0 1416 1000">，因为 SVG 在 #rdBook 内，
+       所以书页放大/缩小时，笔迹会跟着文字一起放大、不会错位。 */
+    var INK_COLOR = '#d93a30', INK_W = 4.2, INK_VBW = 1416, INK_VBH = 1000, INK_ERASE = 30;
+    var inkOn = false, inkTool = 'pen', inkSvg = null, inkData = {}, inkDraw1 = null, inkHistory = [];
+    function inkStoreKey() { return 'bioatlas.ink.' + (book ? book.id : ''); }
+    function inkLoad() {
+      inkHistory = [];
+      try { inkData = JSON.parse(localStorage.getItem(inkStoreKey()) || '{}') || {}; } catch (e) { inkData = {}; }
+      if (typeof inkData !== 'object') inkData = {};
+    }
+    function inkSave() {
+      try { localStorage.setItem(inkStoreKey(), JSON.stringify(inkData)); } catch (e) {}
+    }
+    function inkSnapshot() {
+      inkHistory.push(JSON.stringify(inkData));
+      if (inkHistory.length > 30) inkHistory.shift();
+      inkData = JSON.parse(inkHistory[inkHistory.length - 1]);
+    }
+    function inkUndo() {
+      if (inkHistory.length < 2) return;
+      inkHistory.pop();
+      inkData = JSON.parse(inkHistory[inkHistory.length - 1]);
+      inkSave(); inkDraw();
+    }
+    function inkPathD(st) {
+      var p = st.p, d = '';
+      for (var i = 0; i < p.length; i++) {
+        d += (i ? 'L' : 'M') + (p[i][0] * INK_VBW).toFixed(1) + ' ' + (p[i][1] * INK_VBH).toFixed(1);
+      }
+      return d;
+    }
+    function inkNode(st) {
+      var ns = 'http://www.w3.org/2000/svg';
+      var path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', inkPathD(st));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', st.c || INK_COLOR);
+      path.setAttribute('stroke-width', String(st.w || INK_W));
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      return path;
+    }
+    function inkDraw() {
+      if (!inkSvg || !book) return;
+      while (inkSvg.firstChild) inkSvg.removeChild(inkSvg.firstChild);
+      var pages = [spread * 2 + 1, spread * 2 + 2];
+      for (var k = 0; k < pages.length; k++) {
+        var list = inkData[pages[k]] || [];
+        for (var i = 0; i < list.length; i++) inkSvg.appendChild(inkNode(list[i]));
+      }
+    }
+    function inkPoint(e) {
+      var r = bookEl.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))),
+        y: Math.max(0, Math.min(1, (e.clientY - r.top) / (r.height || 1)))
+      };
+    }
+    function inkCancel() {
+      if (inkDraw1 && inkDraw1.path && inkDraw1.path.parentNode) inkDraw1.path.parentNode.removeChild(inkDraw1.path);
+      inkDraw1 = null;
+    }
+    function inkDown(e) {
+      if (!inkOn || !book || busy) return;
+      if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      var pt = inkPoint(e);
+      if (inkTool === 'eraser') {
+        inkSnapshot();
+        inkEraseAt(pt);
+        inkDraw1 = { erasing: true, id: e.pointerId };
+        try { inkSvg.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+      inkSnapshot();
+      var st = { c: INK_COLOR, w: INK_W, p: [[pt.x, pt.y]] };
+      var path = inkNode(st);
+      inkSvg.appendChild(path);
+      inkDraw1 = { id: e.pointerId, st: st, path: path };
+      try { inkSvg.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    function inkEraseAt(pt) {
+      var pages = [spread * 2 + 1, spread * 2 + 2], changed = false;
+      var rx = INK_ERASE / INK_VBW, ry = INK_ERASE / INK_VBH;
+      for (var k = 0; k < pages.length; k++) {
+        var list = inkData[pages[k]] || [];
+        for (var i = list.length - 1; i >= 0; i--) {
+          var ps = list[i].p, hit = false;
+          for (var j = 0; j < ps.length; j++) {
+            var dx = (ps[j][0] - pt.x) / rx, dy = (ps[j][1] - pt.y) / ry;
+            if (dx * dx + dy * dy <= 1) { hit = true; break; }
+          }
+          if (hit) { list.splice(i, 1); changed = true; }
+        }
+        if (list.length) inkData[pages[k]] = list; else delete inkData[pages[k]];
+      }
+      if (changed) inkDraw();
+      return changed;
+    }
+    function inkMove(e) {
+      if (!inkDraw1) return;
+      if (e.pointerId !== inkDraw1.id) return;
+      e.preventDefault(); e.stopPropagation();
+      var pt = inkPoint(e);
+      if (inkDraw1.erasing) { inkEraseAt(pt); return; }
+      var ps = inkDraw1.st.p, last = ps[ps.length - 1];
+      if (Math.abs(pt.x - last[0]) < 0.002 && Math.abs(pt.y - last[1]) < 0.002) return;
+      ps.push([pt.x, pt.y]);
+      inkDraw1.path.setAttribute('d', inkPathD(inkDraw1.st));
+    }
+    function inkUp(e) {
+      if (!inkDraw1) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== inkDraw1.id) return;
+      if (inkDraw1.erasing) { inkSave(); inkDraw1 = null; return; }
+      var st = inkDraw1.st;
+      var page = (st.p[0][0] < 0.5) ? (spread * 2 + 1) : (spread * 2 + 2);
+      if (!inkData[page]) inkData[page] = [];
+      inkData[page].push(st);
+      inkSave();
+      inkDraw1 = null;
+    }
+    function applyInkUI() {
+      if (!el) return;
+      el.classList.toggle('ink-on', inkOn);
+      var b = $('#rdInk');
+      if (b) { b.classList.toggle('on', inkOn); b.setAttribute('aria-pressed', inkOn ? 'true' : 'false'); }
+      var bar = $('#inkBar');
+      if (bar) bar.classList.toggle('on', inkOn);
+      var pen = $('#inkPen'), era = $('#inkEraser');
+      if (pen) pen.classList.toggle('on', inkTool === 'pen');
+      if (era) era.classList.toggle('on', inkTool === 'eraser');
+    }
+    function setInk(on) {
+      inkOn = !!on;
+      if (inkOn) {
+        if (modeName !== 'flat') setMode('flat');
+        /* 笔记只在平面（2D 书页）模式下可用：确保 3D 画布隐藏、书页可见 */
+        if (el) el.classList.remove('is-gl');
+        var gwv = document.getElementById('glWrap'); if (gwv) gwv.style.display = 'none';
+        if (wrap) { wrap.style.display = ''; wrap.style.visibility = 'visible'; }
+        bookEl.setAttribute('data-base', String(bookEl.offsetHeight || 0));
+        met.bw = 0; zoom = 1; panx = 0; pany = 0; applyZoom(); render();
+      }
+      applyInkUI();
+      if (window.Bio3D && window.Bio3D.ok && inkOn) { /* 平面模式：隐藏 3D 画布，露出 PDF 书页 */ try { document.getElementById('glWrap').style.display = 'none'; } catch (e) {} }
+      if (inkOn) { inkLoad(); inkDraw(); }
+      try { localStorage.setItem('bioatlas.ink.on', inkOn ? '1' : '0'); } catch (e) {}
+    }
+    function setInkTool(t) { inkTool = (t === 'eraser') ? 'eraser' : 'pen'; applyInkUI(); }
+
     function open(id, viaGl) {
       var b = (D.books || []).filter(function (x) { return x.id === id; })[0];
       if (!b) return;
@@ -493,6 +648,9 @@
       busy = false;
       el.classList.toggle('is-gl', modeName !== 'flat');
       if (wrap) wrap.style.display = (modeName === 'flat') ? '' : 'none';
+      if (inkOn) inkLoad();
+      applyInkUI();
+      if (inkOn) inkDraw();
       syncModes();
       el.classList.add('open');
       document.body.classList.add('reading');
@@ -515,7 +673,10 @@
       if (window.Bio3D && window.Bio3D.ok) window.Bio3D.leave();
       var busyTip = $('#glBusy'); if (busyTip) busyTip.classList.remove('on');
       busy = false;
+      inkCancel();
       el.classList.remove('open');
+      el.classList.remove('ink-on');
+      var inkBarEl = $('#inkBar'); if (inkBarEl) inkBarEl.classList.remove('on');
       document.body.classList.remove('reading');
       el.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
@@ -534,7 +695,8 @@
       tocList = $('#rdTocList'); tocPanel = $('#rdTocPanel');
       var savedMode = 'spread';
       try { savedMode = localStorage.getItem('bioatlas.mode') || 'spread'; } catch (e) {}
-      setMode(savedMode);
+      /* model 一直用 3D 摊开；只有用户主动点「笔记」才临时切平面，避免上次的 flat 残留让 3D 消失 */
+      setMode('spread');
       var modes = $('#rdModes');
       if (modes) modes.addEventListener('click', function (e) {
         var b = e.target.closest('button');
@@ -560,6 +722,29 @@
         tocPanel.classList.remove('on');
       });
 
+      /* ---- 笔记工具绑定 ---- */
+      inkSvg = $('#rdInkSvg');
+      try { inkOn = localStorage.getItem('bioatlas.ink.on') === '1'; } catch (e) {}
+      applyInkUI();
+      $('#rdInk').addEventListener('click', function (ev) { ev.stopPropagation(); setInk(!inkOn); });
+      $('#inkClose').addEventListener('click', function () { setInk(false); });
+      $('#inkPen').addEventListener('click', function () { setInkTool('pen'); });
+      $('#inkEraser').addEventListener('click', function () { setInkTool('eraser'); });
+      $('#inkUndo').addEventListener('click', function () { inkUndo(); });
+      $('#inkClear').addEventListener('click', function () {
+        inkSnapshot();
+        var pages = [spread * 2 + 1, spread * 2 + 2];
+        pages.forEach(function (p) { delete inkData[p]; });
+        inkSave(); inkDraw();
+      });
+      if (inkSvg) {
+        inkSvg.addEventListener('pointerdown', inkDown);
+        inkSvg.addEventListener('pointermove', inkMove);
+        inkSvg.addEventListener('pointerup', inkUp);
+        inkSvg.addEventListener('pointercancel', inkUp);
+        inkSvg.addEventListener('lostpointercapture', inkUp);
+      }
+
       // 滚轮缩放：以鼠标所在点为锚，放大后内容仍在指针下，接着拖就顺手
       wrap.addEventListener('wheel', function (e) {
         if (!book) return;
@@ -579,7 +764,7 @@
 
       // 双击：1× ↔ 2.4×
       wrap.addEventListener('dblclick', function () {
-        if (!book) return;
+        if (!book || inkOn) return;
         if (zoom > 1.05) { zoom = 1; panx = 0; pany = 0; }
         else { zoom = Math.min(maxZoom(), 2.4); }
         applyZoom(true);
@@ -592,7 +777,7 @@
         return Math.sqrt(dx * dx + dy * dy) || 1;
       };
       wrap.addEventListener('touchstart', function (e) {
-        if (e.touches.length === 2) { pinch0 = dist2(e.touches); zoom0 = zoom; }
+        if (e.touches.length === 2) { inkCancel(); pinch0 = dist2(e.touches); zoom0 = zoom; }
       }, { passive: true });
       wrap.addEventListener('touchmove', function (e) {
         if (e.touches.length === 2 && pinch0) {
@@ -612,7 +797,7 @@
       // 拖动平移（放大后）：绑到整个可视区而非书页，鼠标按住任意空白处都能拖
       var dragging = false, dragId = null, sx = 0, sy = 0, px = 0, py = 0;
       wrap.addEventListener('pointerdown', function (e) {
-        if (zoom <= 1 || busy) return;
+        if (zoom <= 1 || busy || inkOn) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;  // 仅左键
         e.preventDefault();                       // 阻止浏览器原生图片拖影/选中文字
         dragging = true; dragId = e.pointerId;
@@ -661,11 +846,11 @@
       // 触摸滑动（未放大时）
       var tx = 0, ty = 0, tt = 0;
       wrap.addEventListener('touchstart', function (e) {
-        if (e.touches.length !== 1 || zoom > 1) return;
+        if (e.touches.length !== 1 || zoom > 1 || inkOn) return;
         tx = e.touches[0].clientX; ty = e.touches[0].clientY; tt = Date.now();
       }, { passive: true });
       wrap.addEventListener('touchend', function (e) {
-        if (zoom > 1) return;
+        if (zoom > 1 || inkOn) return;
         var t = e.changedTouches[0];
         var dx = t.clientX - tx, dy = t.clientY - ty;
         if (Date.now() - tt > 700) return;
@@ -692,6 +877,8 @@
     }
     return {
       open: open, close: close, init: init, jump: jump, setMode: setMode, glReady: glReady,
+      setInk: setInk, isInkOn: function () { return inkOn; }, setInkTool: setInkTool,
+      mode: function () { return modeName; },
       current: function () { return book ? book.id : null; }
     };
   })();
@@ -842,8 +1029,15 @@
       if (!track) return;
       k = Math.max(0, Math.min(n - 1, k));
       i = k;
+      document.body.dataset.panel = String(k);
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
       if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);
+      /* 3D 书桌面板：隐藏顶部导航，做纯净全屏 3D 场景（导航由 ☰ 浮动按钮唤出） */
+      var glOk = !!(window.Bio3D && window.Bio3D.ok);
+      document.body.classList.toggle('gl-clean', k === 0 && glOk);
+      document.body.classList.remove('nav-open');
+      /* 3D 书桌面板若把 #glWrap 关掉（panel(true)），阅读器切平面时也要保证 glWrap 的显示由 Bio3D 自己控制 */
+      var gm = $('#glMenu'); if (gm) gm.setAttribute('aria-expanded', 'false');
       if (tabs) $$('.nav-btn', tabs).forEach(function (b, j) { b.classList.toggle('on', j === k); });
       if (!silent) { try { localStorage.setItem('bioatlas.panel', String(k)); } catch (e) {} }
     }
@@ -911,6 +1105,24 @@
   function initNav() {
     var top = $('#top');
     if (top) top.style.boxShadow = 'none';
+    /* 3D 场景里的 ☰ 按钮：唤出/收起顶部导航 */
+    var gm = $('#glMenu');
+    if (gm) gm.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var on = document.body.classList.toggle('nav-open');
+      gm.setAttribute('aria-expanded', on ? 'true' : 'false');
+    });
+    var tabs = $('#navTabs');
+    if (tabs) tabs.addEventListener('click', function (e) {
+      if (e.target.closest('.nav-btn')) {
+        document.body.classList.remove('nav-open');
+        var gm2 = $('#glMenu'); if (gm2) gm2.setAttribute('aria-expanded', 'false');
+      }
+    });
+    /* 底部提示自动淡出（8 秒后或第一次触屏后） */
+    setTimeout(function () { document.body.classList.add('hint-fade'); }, 8000);
+    var gw = $('#glWrap');
+    if (gw) gw.addEventListener('pointerdown', function () { document.body.classList.add('hint-fade'); }, { passive: true });
   }
 
   function init() {

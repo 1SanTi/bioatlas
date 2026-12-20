@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3D 书桌 · 活页课本 | 生命经纬</title>
 <meta name="description" content="人教版初中生物教材 3D 活页课本：523 页高清可翻页，配套 8 个经典实验、20 件实验器具与 8 个生物模型。">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=29">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%233f6b4f%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27%23fff%27 font-family=%27serif%27%3E%E7%94%9F%3C/text%3E%3C/svg%3E">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%233f6b4f%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27%23fff%27 font-family=%27serif%27%3E%E7%94%9F%3C/text%3E%3C/svg%3E">
 </head>
@@ -94,15 +94,13 @@
 
 </main>
 
-<!-- ============ WebGL 3D 书桌 ============ -->
+<!-- ============ WebGL 3D 书桌（纯净场景：只留书桌 + 两个小按钮） ============ -->
 <div id="glWrap">
   <canvas id="gl"></canvas>
   <div class="gl-vignette" aria-hidden="true"></div>
-  <div class="gl-title">
-    <h1>活页课本<small>纸上得来，不再浅</small></h1>
-    <p>4 本人教版初中生物教材 · 523 页高清活页</p>
-    <span class="gl-hint">拖动旋转视角 · 双指捏合 / 滚轮缩放 · 点一本书翻开</span>
-  </div>
+  <a class="gl-fab gl-home" id="glHome" href="index.html" aria-label="返回首页">← 首页</a>
+  <button class="gl-fab gl-menu" id="glMenu" aria-label="打开菜单" aria-expanded="false">☰</button>
+  <div class="gl-hintbar" id="glHint">点书翻开 · 双指缩放 · 拖动旋转</div>
   <div id="glTip" aria-hidden="true"></div>
   <div id="glBusy" aria-hidden="true">正在载入书页…</div>
   <div id="glFade" aria-hidden="true"></div>
@@ -121,6 +119,7 @@
         <button data-m="spread" data-s="摊开">3D 摊开</button><button data-m="flat" data-s="平面">平面</button>
       </div>
       <button class="rd-btn" id="rdToc">目录</button>
+      <button class="rd-btn" id="rdInk" aria-pressed="false" title="在书页上写笔记（平面模式）">✎ 笔记</button>
     <button class="rd-btn rd-x" id="rdClose" aria-label="关闭">✕</button>
     </div>
   </div>
@@ -137,6 +136,7 @@
             <div class="sf sf-front"><img id="sfFront" alt=""></div>
             <div class="sf sf-back"><img id="sfBack" alt=""></div>
           </div>
+          <svg class="rd-ink" id="rdInkSvg" viewBox="0 0 1416 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
         </div>
       </div>
     </div>
@@ -151,6 +151,14 @@
     <select class="chapter-sel" id="rdChapter" aria-label="章节"></select>
   </div>
 
+  <div class="ink-bar" id="inkBar" role="toolbar" aria-label="笔记工具">
+    <button class="ink-tool on" id="inkPen">✎ 笔</button>
+    <button class="ink-tool" id="inkEraser">◻ 橡皮</button>
+    <button class="ink-tool" id="inkUndo">↶ 撤销</button>
+    <button class="ink-tool" id="inkClear">清空本页</button>
+    <button class="ink-tool" id="inkClose">完成</button>
+  </div>
+
   <aside class="rd-toc" id="rdTocPanel" aria-hidden="true">
     <div class="toc-head"><b>目录</b><button id="rdTocClose" aria-label="关闭目录">✕</button></div>
     <div class="toc-list" id="rdTocList"></div>
@@ -158,7 +166,7 @@
 </div>
 
 <script src="data.js?v=7"></script>
-<script src="app.js?v=29"></script>
-<script type="module" src="scene3d.js?v=8"></script>
+<script src="app.js?v=32"></script>
+<script type="module" src="scene3d.js?v=11"></script>
 </body>
 </html>

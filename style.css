@@ -923,3 +923,82 @@ body.reading .gl-title{opacity:0}
 @media (prefers-reduced-motion:reduce){
   #glFade,.gl-title,#glTip{transition:none}
 }
+
+/* ============================================================
+   v3.2 · 3D 纯净模式（隐藏导航 + 两个小按钮）+ 平面笔记层
+   ============================================================ */
+/* 3D 书桌面板：顶部导航收起，整屏只留 3D 场景；☰ 唤出导航 */
+body.room.gl-clean .top{
+  transform:translateY(-104%);opacity:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(16,12,8,.96),rgba(16,12,8,.86));
+  border-bottom-color:rgba(255,235,200,.10);
+  transition:transform .3s cubic-bezier(.4,0,.2,1),opacity .22s ease;
+}
+body.room.gl-clean.nav-open .top{transform:none;opacity:1;pointer-events:auto}
+body.room.gl-clean.nav-open .brand-txt{color:#f3ecdd}
+body.room.gl-clean.nav-open .brand-txt small{color:#a9977c}
+body.room.gl-clean.nav-open .nav-btn{color:#d9cbb4}
+body.room.gl-clean.nav-open .nav-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+body.room.gl-clean.nav-open .nav-btn.on{background:rgba(122,168,96,.34);color:#f2f8ea}
+body.room.gl-clean.nav-open .back-link{color:#d9cbb4;background:rgba(255,255,255,.08);border-color:rgba(255,235,200,.16)}
+body.room.gl-clean.nav-open .search input{background:rgba(255,255,255,.1);border-color:rgba(255,235,200,.18);color:#f3ecdd}
+
+/* 3D 场景上的浮动小按钮 */
+.gl-fab{
+  position:absolute;z-index:7;display:inline-flex;align-items:center;justify-content:center;
+  height:38px;min-width:38px;padding:0 15px;border-radius:999px;
+  background:rgba(18,13,8,.5);border:1px solid rgba(255,235,200,.18);color:#e9dcc2;
+  font-family:var(--font);font-size:13px;letter-spacing:.06em;text-decoration:none;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;
+  transition:opacity .28s ease,background .18s;
+}
+.gl-fab:hover{background:rgba(34,24,14,.72)}
+.gl-home{left:clamp(12px,2.4vw,28px);top:clamp(12px,2.2vh,22px)}
+.gl-menu{right:clamp(12px,2.4vw,28px);top:clamp(12px,2.2vh,22px);width:40px;padding:0;font-size:16px}
+body:not(.gl-clean) .gl-fab,body.reading .gl-fab{opacity:0;pointer-events:none}
+
+/* 3D 场景底部提示：淡出后不再打扰，不遮挡书桌 */
+.gl-hintbar{
+  position:absolute;left:50%;bottom:clamp(14px,3vh,30px);transform:translateX(-50%);z-index:7;
+  padding:7px 16px;border-radius:999px;white-space:nowrap;
+  background:rgba(18,13,8,.42);border:1px solid rgba(255,235,200,.12);
+  color:#d6c7ac;font-size:12px;letter-spacing:.08em;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:opacity .8s ease;
+}
+body:not(.gl-clean) .gl-hintbar,body.reading .gl-hintbar,body.hint-fade .gl-hintbar{opacity:0;pointer-events:none}
+
+/* 读书时顶栏更简洁：3D 模式不显示小字副标题与笔记按钮（笔记在平面模式用） */
+.reader.is-gl .rd-title small{display:none}
+.reader.is-gl .ink-bar{display:none}
+
+/* ---- 平面笔记层：SVG 叠在书页上，随缩放/平移一起变换，笔迹不会错位 ---- */
+.rd-ink{
+  position:absolute;inset:0;z-index:8;width:100%;height:100%;
+  pointer-events:none;opacity:0;overflow:visible;transition:opacity .15s;
+}
+.reader.ink-on .rd-ink{opacity:1;pointer-events:auto;touch-action:none;cursor:crosshair}
+.reader.is-gl .rd-ink{display:none}
+#rdInk.on{background:rgba(217,58,48,.22);border-color:rgba(217,58,48,.6);color:#ffe2dc}
+
+/* 笔记工具条：只在笔记开启时出现 */
+.ink-bar{
+  position:fixed;left:50%;bottom:clamp(108px,17vh,150px);transform:translateX(-50%);z-index:120;
+  display:none;gap:8px;padding:8px 10px;border-radius:15px;
+  background:rgba(18,14,10,.9);border:1px solid rgba(255,235,200,.16);
+  box-shadow:0 14px 34px rgba(0,0,0,.45);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.ink-bar.on{display:flex}
+.ink-tool{
+  height:36px;padding:0 13px;border-radius:10px;border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.06);color:#e3d5bd;font-family:var(--font);font-size:13px;
+  white-space:nowrap;cursor:pointer;transition:.16s;
+}
+.ink-tool:hover{background:rgba(255,255,255,.14)}
+.ink-tool.on{background:rgba(217,58,48,.34);border-color:rgba(217,58,48,.62);color:#ffe4de}
+@media (max-width:760px){
+  .ink-bar{bottom:clamp(104px,18vh,150px);max-width:94vw;flex-wrap:wrap;justify-content:center}
+  .ink-tool{height:34px;padding:0 11px;font-size:12.5px}
+  .gl-hintbar{font-size:11px;padding:6px 13px}
+}
