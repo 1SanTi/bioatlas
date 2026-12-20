@@ -209,7 +209,7 @@
       var cssW = (met.bw > 0 ? met.bw : 620) / 2;
       var dpr = window.devicePixelRatio || 1;
       /* ×1.35 超采样：文字边缘更锐利，代价仅是单页 canvas 稍大，缓存仍限 16 张 */
-      var w = cssW * dpr * Math.max(1, zoom) * 1.35;
+      var w = cssW * dpr * Math.max(1, zoom) * 1.5;
       return Math.min(4096, Math.max(1400, Math.round(w / 200) * 200));
     }
 
@@ -522,14 +522,21 @@
       path.setAttribute('stroke-linejoin', 'round');
       return path;
     }
-    function inkDraw() {
-      if (!inkSvg || !book) return;
-      while (inkSvg.firstChild) inkSvg.removeChild(inkSvg.firstChild);
-      var pages = [spread * 2 + 1, spread * 2 + 2];
-      for (var k = 0; k < pages.length; k++) {
-        var list = inkData[pages[k]] || [];
-        for (var i = 0; i < list.length; i++) inkSvg.appendChild(inkNode(list[i]));
+    function inkNotify3D() {
+      if (window.Bio3D && window.Bio3D.redrawInk) {
+        try { window.Bio3D.redrawInk(); } catch (e) {}
       }
+    }
+    function inkDraw() {
+      if (inkSvg && book) {
+        while (inkSvg.firstChild) inkSvg.removeChild(inkSvg.firstChild);
+        var pages = [spread * 2 + 1, spread * 2 + 2];
+        for (var k = 0; k < pages.length; k++) {
+          var list = inkData[pages[k]] || [];
+          for (var i = 0; i < list.length; i++) inkSvg.appendChild(inkNode(list[i]));
+        }
+      }
+      inkNotify3D();
     }
     function inkPoint(e) {
       var r = bookEl.getBoundingClientRect();
@@ -600,6 +607,7 @@
       inkData[page].push(st);
       inkSave();
       inkDraw1 = null;
+      inkNotify3D();
     }
     function applyInkUI() {
       if (!el) return;
@@ -614,21 +622,56 @@
     }
     function setInk(on) {
       inkOn = !!on;
+      inkPending = null;
       if (inkOn) {
-        if (modeName !== 'flat') setMode('flat');
-        /* 笔记只在平面（2D 书页）模式下可用：确保 3D 画布隐藏、书页可见 */
-        if (el) el.classList.remove('is-gl');
-        var gwv = document.getElementById('glWrap'); if (gwv) gwv.style.display = 'none';
-        if (wrap) { wrap.style.display = ''; wrap.style.visibility = 'visible'; }
-        bookEl.setAttribute('data-base', String(bookEl.offsetHeight || 0));
-        met.bw = 0; zoom = 1; panx = 0; pany = 0; applyZoom(); render();
+        inkLoad();
+        applyInkUI();
+        if (modeName === 'flat') {
+          /* 平面：书页可见时量一次基准，SVG 笔迹层随缩放变换 */
+          bookEl.setAttribute('data-base', String(bookEl.offsetHeight || 0));
+          met.bw = 0; applyZoom();
+        } else if (window.Bio3D && window.Bio3D.redrawInk) {
+          /* 3D 摊开：直接在 3D 书页上画（canvas 贴图层），不切平面 */
+          window.Bio3D.redrawInk();
+        }
+        inkDraw();
+      } else {
+        applyInkUI();
+        inkNotify3D();
       }
-      applyInkUI();
-      if (window.Bio3D && window.Bio3D.ok && inkOn) { /* 平面模式：隐藏 3D 画布，露出 PDF 书页 */ try { document.getElementById('glWrap').style.display = 'none'; } catch (e) {} }
-      if (inkOn) { inkLoad(); inkDraw(); }
       try { localStorage.setItem('bioatlas.ink.on', inkOn ? '1' : '0'); } catch (e) {}
     }
     function setInkTool(t) { inkTool = (t === 'eraser') ? 'eraser' : 'pen'; applyInkUI(); }
+
+    /* ---- 3D 书页笔记接口（scene3d.js 调用）：坐标统一用书页归一化 [0,1]×[0,1]，x<0.5 为左页 ---- */
+    var inkPending = null;
+    function inkInfo() { return { on: inkOn, tool: inkTool }; }
+    function inkStrokes(pageNo) { return inkData[pageNo] || []; }
+    function inkBegin(pageNo, x, y) {
+      inkSnapshot();
+      inkPending = { page: pageNo, st: { c: INK_COLOR, w: INK_W, p: [[x, y]] } };
+      return inkPending.st;
+    }
+    function inkExtend(x, y) {
+      if (!inkPending) return;
+      var ps = inkPending.st.p, last = ps[ps.length - 1];
+      if (Math.abs(x - last[0]) < 0.0015 && Math.abs(y - last[1]) < 0.0015) return;
+      ps.push([x, y]);
+    }
+    function inkEnd() {
+      if (!inkPending) return;
+      var page = inkPending.page, st = inkPending.st;
+      if (!inkData[page]) inkData[page] = [];
+      inkData[page].push(st);
+      inkPending = null;
+      inkSave();
+      inkNotify3D();
+    }
+    function inkCancelStroke() { inkPending = null; }
+    function inkEraseStart() { inkSnapshot(); }
+    function inkEraseMove(x, y) { inkEraseAt({ x: x, y: y }); }
+    function inkEraseEnd() { inkSave(); inkNotify3D(); }
+
 
     function open(id, viaGl) {
       var b = (D.books || []).filter(function (x) { return x.id === id; })[0];
@@ -673,6 +716,7 @@
       if (window.Bio3D && window.Bio3D.ok) window.Bio3D.leave();
       var busyTip = $('#glBusy'); if (busyTip) busyTip.classList.remove('on');
       busy = false;
+      inkPending = null;
       inkCancel();
       el.classList.remove('open');
       el.classList.remove('ink-on');
@@ -788,10 +832,15 @@
           bookEl.classList.toggle('zoomed', zoom > 1);
           clampPan();
           requestPaint();
+          if (book) label();
         }
       }, { passive: false });
       wrap.addEventListener('touchend', function (e) {
-        if (e.touches.length < 2) pinch0 = 0;
+        if (e.touches.length < 2 && pinch0) {
+          pinch0 = 0;
+          /* 捏合结束：走一遍 applyZoom —— 刷新百分比，并让矢量本(七上)按新倍率重渲，放大后依然锐利 */
+          applyZoom(true);
+        } else if (e.touches.length < 2) { pinch0 = 0; }
       }, { passive: true });
 
       // 拖动平移（放大后）：绑到整个可视区而非书页，鼠标按住任意空白处都能拖
@@ -878,6 +927,9 @@
     return {
       open: open, close: close, init: init, jump: jump, setMode: setMode, glReady: glReady,
       setInk: setInk, isInkOn: function () { return inkOn; }, setInkTool: setInkTool,
+      inkInfo: inkInfo, inkStrokes: inkStrokes, inkBegin: inkBegin, inkExtend: inkExtend,
+      inkEnd: inkEnd, inkCancelStroke: inkCancelStroke, inkEraseStart: inkEraseStart,
+      inkEraseMove: inkEraseMove, inkEraseEnd: inkEraseEnd,
       mode: function () { return modeName; },
       current: function () { return book ? book.id : null; }
     };
@@ -885,30 +937,34 @@
 
   window.BioApp = { reader: Reader };
 
-  /* ---------------- 其他版块 ---------------- */
-  function renderLab() {
-    var list = $('#labList'), detail = $('#labDetail');
-    if (!list || !D.experiments) return;
-    var cur = 0;
-    list.innerHTML = D.experiments.map(function (e, i) {
-      return '<div class="lab-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' +
-        '<span class="li-ic">' + (e.icon || '🧪') + '</span>' +
-        '<span><span class="li-t">' + e.name + '</span><span class="li-c">' + (e.category || '') + '</span></span>' +
-        '</div>';
-    }).join('');
+  /* ---------------- 3D 模块就绪等待 ---------------- */
+  function whenReady(prop, cb) {
+    var tries = 0;
+    (function tick() {
+      if (window[prop] && window[prop].ok) { cb(window[prop]); return; }
+      if (++tries > 80) { cb(null); return; }
+      setTimeout(tick, 100);
+    })();
+  }
+
+  /* ---------------- 3D 虚拟实验室 ---------------- */
+  var LabCtl = (function () {
+    var list = $('#labList'), detail = $('#labDetail'), chip = $('#labStepChip'),
+        load = $('#labLoad'), tip = $('#labTip');
+    var cur = 0, mod = null, active = false;
 
     function paint(i) {
-      var e = D.experiments[i];
+      var e = (D.experiments || [])[i]; if (!e) return;
+      cur = i;
       var tools = (e.tools || []).map(function (t) { return '<span class="tag">' + t + '</span>'; }).join('');
       var mats = (e.materials || []).map(function (t) { return '<span class="tag">' + t + '</span>'; }).join('');
-      var steps = (e.steps || []).map(function (s) { return '<li>' + s + '</li>'; }).join('');
-      var eqIds = (e.equipment || []).map(function (x) { return x; });
+      var steps = (e.steps || []).map(function (s, k) { return '<li data-k="' + k + '">' + s + '</li>'; }).join('');
+      var eqIds = (e.equipment || []);
       var eqs = (D.equipment3D || []).map(function (q) {
         var on = eqIds.indexOf(q.id) >= 0 || (e.tools || []).some(function (t) { return t.indexOf(q.name) >= 0 || q.name.indexOf(t) >= 0; });
         return '<div class="eq-card' + (on ? ' on' : '') + '" title="' + (q.description || '') + '">' +
           '<span class="eq-ic">' + (q.emoji || '🔬') + '</span><b>' + q.name + '</b></div>';
       }).join('');
-
       detail.innerHTML =
         '<div class="ld-head">' +
           '<span class="ld-h-ic">' + (e.icon || '🧪') + '</span>' +
@@ -920,40 +976,180 @@
         (e.objective ? '<div class="ld-sec"><h4>实验目的</h4><p>' + e.objective + '</p></div>' : '') +
         (tools ? '<div class="ld-sec"><h4>实验器材</h4><div class="ld-tags">' + tools + '</div></div>' : '') +
         (mats ? '<div class="ld-sec"><h4>实验材料</h4><div class="ld-tags">' + mats + '</div></div>' : '') +
-        (steps ? '<div class="ld-sec"><h4>实验步骤</h4><ol class="ld-steps">' + steps + '</ol></div>' : '') +
+        (steps ? '<div class="ld-sec"><h4>实验步骤 <small style="color:var(--paper-dim);font-weight:400">· 点击步骤定位器材</small></h4><ol class="ld-steps">' + steps + '</ol></div>' : '') +
         (e.observation ? '<div class="ld-sec"><h4>观察与现象</h4><p>' + e.observation + '</p></div>' : '') +
         (e.notes ? '<div class="ld-sec"><h4>注意事项</h4><p>' + e.notes + '</p></div>' : '') +
         '<div class="equip"><h4>实验台上的器具</h4><div class="equip-grid">' + eqs + '</div></div>';
 
       $$('.ld-steps li', detail).forEach(function (li) {
-        li.addEventListener('click', function () { li.classList.toggle('on'); });
+        li.addEventListener('click', function () {
+          $$('.ld-steps li', detail).forEach(function (x) { x.classList.remove('cur'); });
+          li.classList.add('cur');
+          var k = parseInt(li.getAttribute('data-k'), 10);
+          if (mod) mod.focusAt(k);
+          var total = $$('.ld-steps li', detail).length;
+          if (chip) chip.textContent = '步骤 ' + (k + 1) + ' / ' + total + ' · ' + li.textContent.replace(/^\s*\d+\.\s*/, '').split('：')[0].slice(0, 20);
+        });
+      });
+      if (chip) {
+        var first = (e.steps || [])[0] || '';
+        chip.textContent = '步骤 1 / ' + (e.steps || []).length + ' · ' + first.replace(/^\s*\d+\.\s*/, '').split('：')[0].slice(0, 20);
+      }
+      if (mod) { mod.setExperiment(e.id); mod.focusAt(0); }
+      if (list) $$('.lab-item', list).forEach(function (x, j) { x.classList.toggle('active', j === i); });
+    }
+
+    function bindButtons() {
+      var prev = $('#labFocusPrev'), next = $('#labFocusNext'), auto = $('#labAuto'), reset = $('#labReset');
+      if (prev) prev.addEventListener('click', function () { if (mod) mod.focusPrev(); });
+      if (next) next.addEventListener('click', function () { if (mod) mod.focusNext(); });
+      if (auto) auto.addEventListener('click', function () {
+        if (!mod) return;
+        var on = !mod.autoRotate(); mod.setAutoRotate(on); auto.classList.toggle('on', on);
+      });
+      if (reset) reset.addEventListener('click', function () { if (mod) mod.resetView(); });
+    }
+
+    function attach(m) {
+      mod = m;
+      if (!mod) { if (load) load.textContent = '当前设备不支持 WebGL，3D 实验台暂不可用，可阅读右侧图文步骤。'; return; }
+      if (load) load.classList.add('off');
+      bindButtons();
+      var a = $('#labAuto'); if (a && mod.autoRotate && mod.autoRotate()) a.classList.add('on');
+      var e = (D.experiments || [])[cur];
+      if (e) { mod.setExperiment(e.id); mod.focusAt(0); }
+      active = document.body.dataset.panel === '1'; mod.setActive(active); if (active) mod.resize();
+    }
+
+    function init() {
+      if (!list || !D.experiments) return;
+      list.innerHTML = D.experiments.map(function (e, i) {
+        return '<div class="lab-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' +
+          '<span class="li-ic">' + (e.icon || '🧪') + '</span>' +
+          '<span><span class="li-t">' + e.name + '</span><span class="li-c">' + (e.category || '') + '</span></span>' +
+          '</div>';
+      }).join('');
+      list.addEventListener('click', function (e) {
+        var it = e.target.closest('.lab-item'); if (!it) return;
+        paint(parseInt(it.getAttribute('data-i'), 10));
+      });
+      paint(cur);
+      whenReady('BioLab3D', attach);
+    }
+
+    return {
+      init: init,
+      show: function (i) { paint(i); },
+      setActive: function (on) { active = !!on; if (mod) { mod.setActive(active); if (active) mod.resize(); } }
+    };
+  })();
+
+  /* ---------------- 生物模型库（3D） ---------------- */
+  var ModelCtl = (function () {
+    var side = $('.model-side'), list = $('#modelList'), cats = $('#modelCats'),
+        partBox = $('#modelPartInfo'), load = $('#modelLoad');
+    var infoBox = null, cur = 0, cat = '全部', mod = null, active = false, defs = [];
+
+    function buildDefs() {
+      if (mod && mod.models) defs = mod.models;
+      else defs = (D.models || []).map(function (m, i) {
+        return { id: 'm' + i, name: m.name, cat: m.category || '', icon: m.emoji || '🧬', book: '', desc: m.desc || '', parts: (m.keyParts || []).map(function (k) { return { loc: k, desc: '' }; }) };
+      });
+      var seen = {}, arr = ['全部'];
+      defs.forEach(function (m) { if (m.cat && !seen[m.cat]) { seen[m.cat] = 1; arr.push(m.cat); } });
+      if (cats) cats.innerHTML = arr.map(function (c) {
+        return '<button type="button" data-c="' + c + '" class="' + (c === cat ? 'on' : '') + '">' + c + '</button>';
+      }).join('');
+    }
+
+    function renderList() {
+      if (!list) return;
+      list.innerHTML = defs.map(function (m, i) {
+        if (cat !== '全部' && m.cat !== cat) return '';
+        return '<div class="model-item' + (i === cur ? ' on' : '') + '" data-i="' + i + '">' +
+          '<span class="mo-ic">' + (m.icon || '🧬') + '</span>' +
+          '<span><span class="mo-t">' + m.name + '</span><span class="mo-c">' + (m.book || m.cat || '') + '</span></span>' +
+          '</div>';
+      }).join('');
+    }
+
+    function paintInfo(meta, parts, index) {
+      if (!infoBox) return;
+      var btns = (parts || []).map(function (p, j) {
+        return '<button type="button" data-j="' + j + '"' + (j === index ? ' class="on"' : '') + '>' + p.loc + '</button>';
+      }).join('');
+      infoBox.innerHTML = '<h3>' + meta.name + '</h3>' +
+        (meta.book ? '<div class="md-book">' + meta.book + '</div>' : '') +
+        '<p>' + (meta.desc || '') + '</p>' +
+        (btns ? '<div class="model-parts">' + btns + '</div>' : '');
+      $$('.model-parts button', infoBox).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var j = parseInt(b.getAttribute('data-j'), 10);
+          $$('.model-parts button', infoBox).forEach(function (x) { x.classList.remove('on'); });
+          b.classList.add('on');
+          if (mod) mod.focusPart(j);
+        });
       });
     }
 
-    list.addEventListener('click', function (e) {
-      var it = e.target.closest('.lab-item');
-      if (!it) return;
-      $$('.lab-item', list).forEach(function (x) { x.classList.remove('active'); });
-      it.classList.add('active');
-      cur = parseInt(it.getAttribute('data-i'), 10);
-      paint(cur);
-    });
-    paint(cur);
-  }
+    function show(i) {
+      var m = defs[i]; if (!m) return;
+      cur = i;
+      if (cat !== '全部' && m.cat !== cat) { cat = '全部'; buildDefs(); }
+      renderList();
+      if (mod) { mod.select(i); return; }
+      paintInfo(m, m.parts || [], -1);
+      if (partBox) partBox.innerHTML = '<span class="mi-empty">3D 视图不可用，可查看上方名称与说明。</span>';
+    }
 
-  function renderModels() {
-    var host = $('#modelGrid'); if (!host || !D.models) return;
-    host.innerHTML = D.models.map(function (m) {
-      var parts = (m.keyParts || []).map(function (p) { return '<span>' + p + '</span>'; }).join('');
-      return '<article class="model-card">' +
-        '<div class="mc-orb">' + (m.emoji || '🧬') + '</div>' +
-        '<h3>' + m.name + '</h3>' +
-        '<p>' + (m.desc || '') + '</p>' +
-        (parts ? '<div class="mc-parts">' + parts + '</div>' : '') +
-        '</article>';
-    }).join('');
-  }
+    function attach(m) {
+      mod = m;
+      if (!mod) { if (load) load.textContent = '当前设备不支持 WebGL，3D 模型库暂不可用。'; return; }
+      if (load) load.classList.add('off');
+      buildDefs(); renderList();
+      mod.onSelect = function (i, meta, parts) {
+        cur = i; renderList();
+        paintInfo(meta, parts, -1);
+        $$('.model-parts button', infoBox).forEach(function (b) { b.classList.remove('on'); });
+      };
+      mod.select(cur);
+      active = document.body.dataset.panel === '2'; mod.setActive(active); if (active) mod.resize();
+      var ab = $('#modelAuto'); if (ab) ab.classList.add('on');
+    }
 
+    function init() {
+      if (!list) return;
+      infoBox = document.createElement('div'); infoBox.className = 'model-desc'; infoBox.id = 'modelInfo';
+      if (side) side.appendChild(infoBox);
+      buildDefs(); renderList();
+      paintInfo(defs[0], defs[0].parts || [], -1);
+      list.addEventListener('click', function (e) {
+        var it = e.target.closest('.model-item'); if (!it) return;
+        show(parseInt(it.getAttribute('data-i'), 10));
+      });
+      if (cats) cats.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        cat = b.getAttribute('data-c');
+        $$('button', cats).forEach(function (x) { x.classList.toggle('on', x === b); });
+        renderList();
+      });
+      var ab = $('#modelAuto'), rb = $('#modelReset');
+      if (ab) ab.addEventListener('click', function () {
+        if (!mod) return; var on = !mod.autoRotate(); mod.setAutoRotate(on); ab.classList.toggle('on', on);
+      });
+      if (rb) rb.addEventListener('click', function () { if (mod) mod.select(cur); });
+      whenReady('BioModels3D', attach);
+    }
+
+    return {
+      init: init,
+      show: function (i) { cur = i; show(i); },
+      filterCat: function (c) { cat = c || '全部'; buildDefs(); renderList(); show(cur); },
+      setActive: function (on) { active = !!on; if (mod) { mod.setActive(active); if (active) mod.resize(); } }
+    };
+  })();
+
+  /* ---------------- 版块卡片（考试中心 / 论文库） ---------------- */
   function renderSections() {
     var map = { textbook: '#secTextbook', exam: '#secExam', lab: '#secLab', paper: '#secPaper' };
     Object.keys(map).forEach(function (k) {
@@ -971,6 +1167,97 @@
     });
   }
 
+  /* ---------------- 考试中心：随堂检测 + 命题蓝图 ---------------- */
+  var QUIZ = [
+    { q: '用显微镜观察时，若视野中的物像位于左下方，要把它移到视野中央，应将玻片标本向哪个方向移动？', o: ['左下方', '右上方', '左上方', '右下方'], a: 0, exp: '显微镜下看到的物像是上下颠倒、左右相反的倒像；物像偏左下方，玻片也向左下方移动，物像才会移向视野中央。' },
+    { q: '与动物细胞相比，植物细胞特有的结构是（  ）', o: ['细胞膜、细胞质、细胞核', '细胞壁、液泡、叶绿体', '线粒体、细胞核、细胞膜', '细胞壁、线粒体、核糖体'], a: 1, exp: '植物细胞具有细胞壁、液泡和叶绿体，而动物细胞没有这些结构；两者都有细胞膜、细胞质、细胞核和线粒体。' },
+    { q: '细胞分裂过程中，变化最明显的是（  ）', o: ['细胞膜', '细胞质', '染色体', '液泡'], a: 2, exp: '细胞分裂时，细胞核内的染色体先复制加倍，再平均分配到两个新细胞中，因此变化最明显的是染色体。' },
+    { q: '血液流经肺泡周围的毛细血管后，血液成分的变化是（  ）', o: ['氧气增多、二氧化碳减少', '氧气减少、二氧化碳增多', '养料增多、氧气减少', '尿素减少、二氧化碳增多'], a: 0, exp: '肺泡内的氧气扩散进入血液，血液中的二氧化碳扩散进入肺泡，静脉血变为含氧丰富的动脉血。' },
+    { q: '绿色植物进行光合作用，把光能转变成化学能储存在有机物中的结构是（  ）', o: ['线粒体', '叶绿体', '细胞核', '液泡'], a: 1, exp: '叶绿体是光合作用的场所，能利用光能把二氧化碳和水合成有机物并储存能量。' },
+    { q: '下列关于生物特征的叙述，错误的是（  ）', o: ['生物能进行呼吸', '生物能排出体内产生的废物', '生物能对外界刺激作出反应', '能逐渐长大的物体都是生物'], a: 3, exp: '钟乳石、珊瑚礁也能逐渐长大，但它们不属于生物；判断是否为生物要综合多种生命特征。' }
+  ];
+
+  function initExam() {
+    var title = $('#quizTitle'), score = $('#quizScore'), bar = $('#quizBar i'),
+        body = $('#quizBody'), dots = $('#quizDots'),
+        prev = $('#quizPrev'), next = $('#quizNext'), reset = $('#quizReset'), card = $('#quizCard');
+    if (!body || !card) return;
+    var cur = 0, picks = [];
+
+    function render() {
+      var q = QUIZ[cur], pick = picks[cur];
+      if (title) title.textContent = q.q;
+      if (dots) dots.innerHTML = QUIZ.map(function (_, j) {
+        var cls = picks[j] == null ? '' : (picks[j] === QUIZ[j].a ? ' ok' : ' bad');
+        return '<i class="' + (j === cur ? 'on ' : '') + cls + '"></i>';
+      }).join('');
+      var done = 0; picks.forEach(function (p, j) { if (p != null && p === QUIZ[j].a) done++; });
+      var allDone = picks.filter(function (p) { return p != null; }).length;
+      if (score) score.textContent = '答对 ' + done + ' / ' + (allDone || 0);
+      if (bar) bar.style.width = ((cur + 1) / QUIZ.length * 100) + '%';
+      if (prev) prev.disabled = cur === 0;
+      if (next) next.disabled = cur === QUIZ.length - 1;
+      var html = '<div class="quiz-opts">' + q.o.map(function (o, j) {
+        var cls = '';
+        if (pick != null) {
+          if (j === q.a) cls = ' right';
+          else if (j === pick) cls = ' wrong';
+        }
+        return '<button type="button" class="quiz-opt' + cls + '" data-j="' + j + '"><em>' + 'ABCD'[j] + '</em><span>' + o + '</span></button>';
+      }).join('') + '</div>';
+      if (pick != null) html += '<div class="quiz-exp"><b>' + (pick === q.a ? '回答正确' : '正确答案：' + 'ABCD'[q.a]) + '</b>' + q.exp + '</div>';
+      body.innerHTML = html;
+      $$('.quiz-opt', body).forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (picks[cur] != null) return;
+          picks[cur] = parseInt(b.getAttribute('data-j'), 10);
+          render();
+        });
+      });
+    }
+    if (prev) prev.addEventListener('click', function () { if (cur > 0) { cur--; render(); } });
+    if (next) next.addEventListener('click', function () { if (cur < QUIZ.length - 1) { cur++; render(); } });
+    if (reset) reset.addEventListener('click', function () { picks = []; cur = 0; render(); });
+    render();
+
+    // 命题蓝图（示例分布）
+    var bp = $('#bpRows');
+    if (bp) {
+      var rows = [['识记 · 基础', 15], ['理解 · 概念', 30], ['应用 · 情境', 35], ['探究 · 开放', 20]];
+      bp.innerHTML = rows.map(function (r) {
+        return '<div class="bp-row"><b>' + r[0] + '</b><span class="bp-track"><i style="width:' + r[1] + '%"></i></span><span>' + r[1] + '%</span></div>';
+      }).join('');
+    }
+  }
+
+  /* ---------------- 论文库：参考文献生成器 ---------------- */
+  function initCite() {
+    var btn = $('#citeBuild'), out = $('#citeOut'), copy = $('#citeCopy');
+    if (!btn || !out) return;
+    function build() {
+      var a = ($('#citeAuthor') || {}).value || '', t = ($('#citeTitle') || {}).value || '',
+          j = ($('#citeJournal') || {}).value || '', y = ($('#citeYear') || {}).value || '';
+      if (!a.trim() && !t.trim()) { out.textContent = '请至少填写作者与篇名。'; return; }
+      var type = /出版|书局|教育|Press/i.test(j) ? '[M]' : '[J]';
+      var s = (a.trim() || '佚名') + '. ' + (t.trim() || '（题名待补）') + type + '. ';
+      if (type === '[M]') s += (j.trim() || '出版社待补') + ', ' + (y.trim() || '出版年待补') + '.';
+      else s += (j.trim() || '期刊名待补') + ', ' + (y.trim() || '年份待补') + '.';
+      out.textContent = s; out.__text = s;
+    }
+    btn.addEventListener('click', build);
+    if (copy) copy.addEventListener('click', function () {
+      var s = out.__text || out.textContent;
+      function fb() {
+        var ta = document.createElement('textarea'); ta.value = s; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        copy.textContent = '已复制'; setTimeout(function () { copy.textContent = '复制引用'; }, 1200);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(function () { copy.textContent = '已复制'; setTimeout(function () { copy.textContent = '复制引用'; }, 1200); }, fb);
+      else fb();
+    });
+  }
+
   /* ---------------- 搜索 ---------------- */
   function initSearch() {
     var input = $('#searchInput'), pop = $('#searchPop');
@@ -981,11 +1268,15 @@
         index.push({ t: c.title, meta: b.short + ' · p' + c.page, ic: '📖', book: b.id, page: c.page });
       });
     });
-    (D.experiments || []).forEach(function (e) {
-      index.push({ t: e.name, meta: '实验 · ' + (e.chapter || ''), ic: e.icon || '🧪', sec: '#lab' });
+    (D.experiments || []).forEach(function (e, i) {
+      index.push({ t: e.name, meta: '实验 · ' + (e.chapter || ''), ic: e.icon || '🧪', exp: i });
     });
-    (D.models || []).forEach(function (m) {
-      index.push({ t: m.name, meta: '模型', ic: m.emoji || '🧬', sec: '#models' });
+    var m3 = (window.BioModels3D && window.BioModels3D.models) ? window.BioModels3D.models : null;
+    if (m3) m3.forEach(function (m, i) {
+      index.push({ t: m.name, meta: '模型 · ' + (m.cat || ''), ic: m.icon || '🧬', model: i });
+    });
+    else (D.models || []).forEach(function (m, i) {
+      index.push({ t: m.name, meta: '模型', ic: m.emoji || '🧬', model: i });
     });
 
     function hide() { pop.classList.remove('on'); }
@@ -1013,7 +1304,8 @@
         var b = (D.books || []).filter(function (x) { return x.id === h.book; })[0];
         if (b) Reader.jump && Reader.jump(h.page);
       }, 60);
-      else if (h.sec) document.querySelector(h.sec).scrollIntoView({ behavior: 'smooth' });
+      else if (h.exp != null) { Panel.go(1); LabCtl.show(h.exp); }
+      else if (h.model != null) { Panel.go(2); ModelCtl.show(h.model); }
     });
 
     document.addEventListener('click', function (e) {
@@ -1032,6 +1324,8 @@
       document.body.dataset.panel = String(k);
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
       if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);
+      if (window.BioLab3D) LabCtl.setActive(k === 1);
+      if (window.BioModels3D) ModelCtl.setActive(k === 2);
       /* 3D 书桌面板：隐藏顶部导航，做纯净全屏 3D 场景（导航由 ☰ 浮动按钮唤出） */
       var glOk = !!(window.Bio3D && window.Bio3D.ok);
       document.body.classList.toggle('gl-clean', k === 0 && glOk);
@@ -1058,7 +1352,7 @@
       function down(e) {
         /* 书桌面板里横向拖动是「挪桌子」，不切板块 */
         if (e.target.closest('.scene')) return;
-        if (e.target.closest('.rd-book,.lab-detail,.lab-list,.model-card,.sc-card,input,select,button,.book3d')) return;
+        if (e.target.closest('.rd-book,.lab-detail,.lab-list,.lab-stage,.lab-tools,.model-card,.model-stage,.model-side,.model-part,.model-list,.quiz-card,.cite-card,.exam-side,.paper-note,.sc-card,input,select,button,.book3d')) return;
         var p = e.touches ? e.touches[0] : e;
         x0 = p.clientX; y0 = p.clientY; dx = dy = 0; drag = true;
       }
@@ -1096,7 +1390,13 @@
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(i - 1);
       });
 
-      go(0, true);
+      var hashMap = { '#desk': 0, '#lab': 1, '#models': 2, '#exam': 3, '#paper': 4 };
+      var hk = hashMap[(location.hash || '').toLowerCase()];
+      go(hk == null ? 0 : hk, true);
+      window.addEventListener('hashchange', function () {
+        var k = hashMap[(location.hash || '').toLowerCase()];
+        if (k != null) go(k);
+      });
     }
 
     return { init: init, go: go };
@@ -1128,16 +1428,19 @@
   function init() {
     Reader.init();
     renderShelf();
-    renderLab();
-    renderModels();
     renderSections();
+    LabCtl.init();
+    ModelCtl.init();
+    initExam();
+    initCite();
     initSearch();
     Panel.init();
     initNav();
+    if (window.BioApp) window.BioApp.goPanel = Panel.go;
     var t = null;
     window.addEventListener('resize', function () {
       clearTimeout(t);
-      t = setTimeout(renderShelf, 220);
+      t = setTimeout(function () { renderShelf(); if (window.BioLab3D && window.BioLab3D.resize) window.BioLab3D.resize(); if (window.BioModels3D && window.BioModels3D.resize) window.BioModels3D.resize(); }, 220);
     });
   }
 

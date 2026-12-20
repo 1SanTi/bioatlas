@@ -3,136 +3,212 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>3D 书桌 · 活页课本 | 生命经纬</title>
-<meta name="description" content="人教版初中生物教材 3D 活页课本：523 页高清可翻页，配套 8 个经典实验、20 件实验器具与 8 个生物模型。">
-<link rel="stylesheet" href="style.css?v=29">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%233f6b4f%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27%23fff%27 font-family=%27serif%27%3E%E7%94%9F%3C/text%3E%3C/svg%3E">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%233f6b4f%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27%23fff%27 font-family=%27serif%27%3E%E7%94%9F%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0f1a17">
+<title>3D 书桌 · 活页课本 — 生命经纬 BioAtlas</title>
+<link rel="stylesheet" href="style.css?v=34">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
 
-<header class="top" id="top">
+<header class="top">
   <a class="brand" href="index.html">
     <span class="brand-mark">生</span>
-    <span class="brand-txt">活页课本<small>生命经纬 · 生物学科</small></span>
+    <span class="brand-text"><b>生命经纬</b><small>BIOATLAS · 生物学科</small></span>
   </a>
   <nav class="nav" id="navTabs">
-    <button class="nav-btn on" data-panel="0">教材</button>
-    <button class="nav-btn" data-panel="1">虚拟实验</button>
-    <button class="nav-btn" data-panel="2">生物模型</button>
-    <button class="nav-btn" data-panel="3">考试中心</button>
-    <button class="nav-btn" data-panel="4">论文库</button>
+    <button class="nav-btn on" data-panel="0" type="button">3D 教材</button>
+    <button class="nav-btn" data-panel="1" type="button">虚拟实验室</button>
+    <button class="nav-btn" data-panel="2" type="button">生物模型</button>
+    <button class="nav-btn" data-panel="3" type="button">考试中心</button>
+    <button class="nav-btn" data-panel="4" type="button">论文库</button>
   </nav>
   <div class="top-r">
-    <a class="back-link" href="index.html">← 首页</a>
     <div class="search">
-      <input id="searchInput" type="search" placeholder="搜章节、实验、模型" autocomplete="off" aria-label="搜索">
+      <input id="searchInput" type="search" placeholder="搜索章节、实验、模型" autocomplete="off">
       <div class="search-pop" id="searchPop"></div>
     </div>
+    <a class="back-link" href="index.html">← 首页</a>
   </div>
 </header>
 
 <main class="track" id="track">
 
-  <!-- ================= 0 · 3D 书桌 ================= -->
+  <!-- 0 · 3D 教材书桌 -->
   <section class="panel panel-desk" data-i="0">
-    <!-- WebGL 不可用时的降级书架 -->
     <div class="scene" id="scene">
       <div class="shelf" id="shelfGrid"></div>
-    </div>
-    <div class="desk-head">
-      <h1>活页课本<small>纸上得来，不再浅</small></h1>
-      <p class="desk-sub">4 本人教版初中生物教材 · 523 页高清活页</p>
+      <div class="desk-head">
+        <span class="eyebrow light">3D TEXTBOOKS · 四本人教版教材</span>
+        <h1>活页课本</h1>
+        <p>4 本教材 · 523 页高清页面 · 可摊开成 3D 立体书阅读</p>
+      </div>
     </div>
   </section>
 
-  <!-- ================= 1 · 虚拟实验 ================= -->
+  <!-- 1 · 3D 虚拟实验室 -->
   <section class="panel panel-lab" data-i="1">
     <div class="panel-head">
-      <span class="kicker">虚拟实验</span>
-      <h2>在桌上做一遍，比背十遍强</h2>
-      <p>8 个教材经典实验，配 20 件可点选的实验器具 —— 先看器材，再做步骤。</p>
+      <span class="eyebrow">VIRTUAL LAB</span>
+      <h2>3D 虚拟实验室</h2>
+      <p>在立体实验台上摆放真实器材，按教材步骤完成探究。点选器材查看说明，点击高亮步骤可定位对应器材。</p>
     </div>
     <div class="lab-layout">
-      <div class="lab-list">
-        <h4>实验库</h4>
-        <div id="labList"></div>
+      <aside class="lab-list" id="labList"></aside>
+      <div class="lab-stage-wrap">
+        <div class="lab-stage">
+          <canvas id="labCanvas"></canvas>
+          <div class="lab-tip" id="labTip"></div>
+          <div class="lab-hud">
+            <span class="lab-chip" id="labStepChip">载入实验…</span>
+            <div class="lab-tools">
+              <button id="labFocusPrev" type="button" title="上一步">‹</button>
+              <button id="labFocusNext" type="button" title="下一步">›</button>
+              <button id="labAuto" type="button" title="自动旋转">⟳</button>
+              <button id="labReset" type="button" title="重置视角">⤾</button>
+            </div>
+          </div>
+          <div class="stage-load" id="labLoad">正在搭建 3D 实验台…</div>
+        </div>
       </div>
       <div class="lab-detail" id="labDetail"></div>
     </div>
   </section>
 
-  <!-- ================= 2 · 生物模型 ================= -->
+  <!-- 2 · 生物模型库 -->
   <section class="panel panel-models" data-i="2">
     <div class="panel-head">
-      <span class="kicker">生物模型</span>
-      <h2>看得见的生命结构</h2>
-      <p>细胞、组织、器官到个体 —— 8 个常用模型速览。</p>
+      <span class="eyebrow">BIOLOGY MODELS</span>
+      <h2>生物模型库</h2>
+      <p>依据教材内容程序化重建的 10 个立体模型。拖动旋转、双指缩放，点击标注或部位查看结构功能。</p>
     </div>
-    <div class="model-grid" id="modelGrid"></div>
+    <div class="model-layout">
+      <div class="model-stage-wrap">
+        <div class="model-stage">
+          <canvas id="modelCanvas"></canvas>
+          <div class="model-labels" id="modelLabels"></div>
+          <div class="model-hud">
+            <div class="model-cats" id="modelCats"></div>
+            <div class="lab-tools">
+              <button id="modelAuto" type="button" title="自动旋转">⟳</button>
+              <button id="modelReset" type="button" title="重置视角">⤾</button>
+            </div>
+          </div>
+          <div class="stage-load" id="modelLoad">正在构建 3D 模型…</div>
+        </div>
+        <div class="model-part" id="modelPartInfo"></div>
+      </div>
+      <aside class="model-side">
+        <div class="model-list" id="modelList"></div>
+      </aside>
+    </div>
   </section>
 
-  <!-- ================= 3 · 考试中心 ================= -->
+  <!-- 3 · 考试中心 -->
   <section class="panel panel-exam" data-i="3">
     <div class="panel-head">
-      <span class="kicker">考试核心环节</span>
-      <h2>命题与批改</h2>
-      <p>从一道题到一套卷：命题设计、作业批改、试卷分析的常用入口。</p>
+      <span class="eyebrow">EXAMINATION</span>
+      <h2>考试中心</h2>
+      <p>从命题蓝图到随堂检测，把「教—学—评」连成一条线。</p>
     </div>
-    <div class="sc-grid" id="secExam"></div>
+    <div class="exam-layout">
+      <div class="quiz-card" id="quizCard">
+        <div class="quiz-head">
+          <div>
+            <span class="quiz-tag">随堂检测 · 互动演示</span>
+            <h3 id="quizTitle">正在载入题目…</h3>
+          </div>
+          <span class="quiz-score" id="quizScore">0 / 0</span>
+        </div>
+        <div class="quiz-bar"><i id="quizBar"></i></div>
+        <div class="quiz-body" id="quizBody"></div>
+        <div class="quiz-foot">
+          <button type="button" class="btn-ghost" id="quizPrev">上一题</button>
+          <span class="quiz-dots" id="quizDots"></span>
+          <button type="button" class="btn-solid" id="quizNext">下一题</button>
+          <button type="button" class="btn-ghost" id="quizReset">重做</button>
+        </div>
+      </div>
+      <div class="exam-side">
+        <div class="blueprint" id="blueprint">
+          <h3>命题蓝图 <small>示例 · 七上第一单元</small></h3>
+          <div class="bp-rows" id="bpRows"></div>
+          <p class="bp-note">按课标学业质量要求，以「理解 / 应用 / 探究」三层认知水平分配分值。</p>
+        </div>
+        <div class="sc-grid" id="secExam"></div>
+      </div>
+    </div>
   </section>
 
-  <!-- ================= 4 · 论文库 ================= -->
+  <!-- 4 · 论文支撑 -->
   <section class="panel panel-paper" data-i="4">
     <div class="panel-head">
-      <span class="kicker">论文支撑素材库</span>
-      <h2>课堂背后的那点道理</h2>
-      <p>学科论文与教研文章，为每一节课提供可引用的支撑。</p>
+      <span class="eyebrow">RESEARCH</span>
+      <h2>论文支撑素材库</h2>
+      <p>教学设计背后的文献、案例与规范格式。</p>
     </div>
-    <div class="sc-grid three" id="secPaper"></div>
+    <div class="paper-layout">
+      <div class="sc-grid wide" id="secPaper"></div>
+      <div class="cite-card">
+        <h3>参考文献生成器 <small>GB/T 7714</small></h3>
+        <div class="cite-fields">
+          <input id="citeAuthor" placeholder="作者（张三）">
+          <input id="citeTitle" placeholder="篇名">
+          <input id="citeJournal" placeholder="期刊 / 出版社">
+          <input id="citeYear" placeholder="年份（2025）">
+          <button type="button" class="btn-solid" id="citeBuild">生成引用</button>
+        </div>
+        <div class="cite-out" id="citeOut">填写上方信息后点击「生成引用」，可一键复制。</div>
+        <div class="cite-actions">
+          <button type="button" class="btn-ghost" id="citeCopy">复制引用</button>
+        </div>
+      </div>
+      <div class="paper-note">
+        <b>使用说明</b>
+        <p>论文库与考试中心当前为演示内容：题目、蓝图与参考文献格式均为站内示例，教师可按本班学情替换。教材页面版权归人民教育出版社所有，仅用于课堂教学演示。</p>
+      </div>
+    </div>
   </section>
-
 </main>
 
-<!-- ============ WebGL 3D 书桌（纯净场景：只留书桌 + 两个小按钮） ============ -->
+<!-- 3D 教材（three.js）画布 -->
 <div id="glWrap">
   <canvas id="gl"></canvas>
-  <div class="gl-vignette" aria-hidden="true"></div>
-  <a class="gl-fab gl-home" id="glHome" href="index.html" aria-label="返回首页">← 首页</a>
+  <div class="gl-vignette"></div>
+  <a class="gl-fab gl-home" id="glHome" href="index.html">← 首页</a>
   <button class="gl-fab gl-menu" id="glMenu" aria-label="打开菜单" aria-expanded="false">☰</button>
   <div class="gl-hintbar" id="glHint">点书翻开 · 双指缩放 · 拖动旋转</div>
-  <div id="glTip" aria-hidden="true"></div>
-  <div id="glBusy" aria-hidden="true">正在载入书页…</div>
-  <div id="glFade" aria-hidden="true"></div>
+  <div id="glTip"></div>
+  <div id="glBusy"><i></i><span>正在翻开…</span></div>
+  <div id="glFade"></div>
 </div>
 
-<!-- ============ 阅读器 ============ -->
-<div class="reader" id="reader" aria-hidden="true">
-  <div class="rd-desk" aria-hidden="true"></div>
-  <div class="rd-top">
+<!-- 阅读器（平面 / 3D 共用控件） -->
+<div class="reader" id="reader">
+  <div class="rd-desk"></div>
+  <header class="rd-top">
     <div class="rd-title">
-      <b id="rdTitle">教材</b>
-      <small id="rdSub">人教版</small>
+      <b id="rdTitle">生物学</b>
+      <small id="rdSub"></small>
     </div>
     <div class="rd-actions">
-      <div class="rd-modes" id="rdModes" role="group" aria-label="预览模式">
-        <button data-m="spread" data-s="摊开">3D 摊开</button><button data-m="flat" data-s="平面">平面</button>
+      <div class="rd-modes" id="rdModes">
+        <button data-m="spread" data-s="摊开" type="button">3D 摊开</button>
+        <button data-m="flat" data-s="平面" type="button">平面</button>
       </div>
-      <button class="rd-btn" id="rdToc">目录</button>
-      <button class="rd-btn" id="rdInk" aria-pressed="false" title="在书页上写笔记（平面模式）">✎ 笔记</button>
-    <button class="rd-btn rd-x" id="rdClose" aria-label="关闭">✕</button>
+      <button id="rdToc" type="button" class="rd-btn">目录</button>
+      <button id="rdInk" type="button" class="rd-btn" aria-pressed="false" title="在书页上写笔记（3D 摊开 / 平面均可）">✎ 笔记</button>
+      <button id="rdClose" type="button" class="rd-btn rd-x" aria-label="关闭">✕</button>
     </div>
-  </div>
-
+  </header>
   <div class="rd-body">
-    <button class="rd-nav" id="rdPrev" aria-label="上一页">‹</button>
+    <button id="rdPrev" type="button" class="rd-nav" aria-label="上一页">‹</button>
     <div class="rd-wrap" id="rdWrap">
       <div class="rd-stage" id="rdStage">
         <div class="rd-book" id="rdBook">
-          <div class="rd-half rd-left"><img id="rdLeft" alt="左页"></div>
-          <div class="rd-half rd-right"><img id="rdRight" alt="右页"></div>
-          <div class="rd-spine" aria-hidden="true"></div>
-          <div class="rd-sheet" id="rdSheet" aria-hidden="true">
+          <div class="rd-half rd-left"><img id="rdLeft" alt=""></div>
+          <div class="rd-half rd-right"><img id="rdRight" alt=""></div>
+          <div class="rd-spine"></div>
+          <div class="rd-sheet" id="rdSheet">
             <div class="sf sf-front"><img id="sfFront" alt=""></div>
             <div class="sf sf-back"><img id="sfBack" alt=""></div>
           </div>
@@ -140,33 +216,38 @@
         </div>
       </div>
     </div>
-    <button class="rd-nav" id="rdNext" aria-label="下一页">›</button>
+    <button id="rdNext" type="button" class="rd-nav" aria-label="下一页">›</button>
   </div>
-
   <div class="rd-ctl">
-    <button class="rd-zoom" id="rdZoomOut" aria-label="缩小">−</button>
-    <span class="rd-counter" id="rdCounter">1 / 1</span>
-    <button class="rd-zoom" id="rdZoomIn" aria-label="放大">+</button>
-    <input type="range" id="rdRange" min="1" max="1" value="1" aria-label="页码">
-    <select class="chapter-sel" id="rdChapter" aria-label="章节"></select>
+    <button id="rdZoomOut" type="button" aria-label="缩小">−</button>
+    <span id="rdCounter">1 / 146</span>
+    <button id="rdZoomIn" type="button" aria-label="放大">+</button>
+    <input id="rdRange" type="range" min="1" max="146" value="1" aria-label="页数">
+    <select id="rdChapter" aria-label="章节"></select>
   </div>
-
   <div class="ink-bar" id="inkBar" role="toolbar" aria-label="笔记工具">
-    <button class="ink-tool on" id="inkPen">✎ 笔</button>
-    <button class="ink-tool" id="inkEraser">◻ 橡皮</button>
-    <button class="ink-tool" id="inkUndo">↶ 撤销</button>
-    <button class="ink-tool" id="inkClear">清空本页</button>
-    <button class="ink-tool" id="inkClose">完成</button>
+    <button id="inkPen" type="button" class="ink-tool on">✎ 笔</button>
+    <button id="inkEraser" type="button" class="ink-tool">◻ 橡皮</button>
+    <button id="inkUndo" type="button" class="ink-tool">↶ 撤销</button>
+    <button id="inkClear" type="button" class="ink-tool">清空本页</button>
+    <button id="inkClose" type="button" class="ink-tool done">完成</button>
   </div>
-
-  <aside class="rd-toc" id="rdTocPanel" aria-hidden="true">
-    <div class="toc-head"><b>目录</b><button id="rdTocClose" aria-label="关闭目录">✕</button></div>
+  <aside class="rd-toc" id="rdTocPanel">
+    <div class="toc-head"><b>目录</b><button id="rdTocClose" type="button" aria-label="关闭目录">✕</button></div>
     <div class="toc-list" id="rdTocList"></div>
   </aside>
 </div>
 
-<script src="data.js?v=7"></script>
-<script src="app.js?v=32"></script>
-<script type="module" src="scene3d.js?v=11"></script>
+<footer class="foot">
+  <span>生命经纬 BioAtlas · 中学生物教学演示</span>
+  <span>教材页面为教学演示用途，版权归人民教育出版社所有，商用需取得授权。</span>
+</footer>
+
+<script src="data.js?v=8"></script>
+<script src="app.js?v=35"></script>
+<script type="module" src="scene3d.js?v=14"></script>
+<script type="module" src="lab3d.js?v=1"></script>
+<script type="module" src="models3d.js?v=1"></script>
+
 </body>
 </html>

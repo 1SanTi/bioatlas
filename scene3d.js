@@ -335,6 +335,17 @@ function makeOpen(b) {
   const rb = lb.clone(); rb.position.x = W / 2;
   const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .102, 0);
   const rp = pagePlane(pageMat()); rp.position.set(W / 2, .102, 0);
+  /* 笔记层：每页一张透明 canvas 贴图，盖在书页上方一点点，随书页一起透视/缩放/平移 */
+  const inkCvL = document.createElement('canvas'); inkCvL.width = 1024; inkCvL.height = Math.round(1024 * H / W);
+  const inkCvR = document.createElement('canvas'); inkCvR.width = 1024; inkCvR.height = inkCvL.height;
+  const inkTexL = new THREE.CanvasTexture(inkCvL), inkTexR = new THREE.CanvasTexture(inkCvR);
+  [inkTexL, inkTexR].forEach((t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  });
+  const inkMatL = new THREE.MeshBasicMaterial({ map: inkTexL, transparent: true, depthWrite: false, toneMapped: false });
+  const inkMatR = new THREE.MeshBasicMaterial({ map: inkTexR, transparent: true, depthWrite: false, toneMapped: false });
+  const inkL = new THREE.Mesh(new THREE.PlaneGeometry(W, H), inkMatL); inkL.rotation.x = -Math.PI / 2; inkL.position.set(-W / 2, .1038, 0); inkL.renderOrder = 2;
+  const inkR = new THREE.Mesh(new THREE.PlaneGeometry(W, H), inkMatR); inkR.rotation.x = -Math.PI / 2; inkR.position.set(W / 2, .1038, 0); inkR.renderOrder = 2;
   /* 翻动的纸：细分网格，每帧逐顶点弯曲，像真纸一样卷着翻过去。
      两面共用同一套形变；背面用 BackSide 渲染，转到左半边时才朝上。 */
   const sheet = new THREE.Group();
@@ -356,8 +367,9 @@ function makeOpen(b) {
   sf.receiveShadow = sb.receiveShadow = false;
   sheet.add(sf, sb);
   sheet.visible = false;
-  g.add(base, lb, rb, lp, rp, sheet);
+  g.add(base, lb, rb, lp, rp, inkL, inkR, sheet);
   g.userData = { book: b, lm: lp.material, rm: rp.material, sfm: frontMat, sbm: backMat,
+                 ink: { cvL: inkCvL, cvR: inkCvR, texL: inkTexL, texR: inkTexR, L: inkL, R: inkR },
                  sheet: sheet, fg: fg, bg: bg, segX: segX, segY: segY,
                  basePos: Float32Array.from(fg.attributes.position.array),
                  turn: 0, lp: lp, rp: rp, lb: lb };
@@ -380,6 +392,60 @@ function preloadNext(b, k) {
     [2 * k - 1, 2 * k].forEach((n) => { if (n >= 1 && n <= b.pages) pageTex(b, n); });
   }, 900);
 }
+/* ---------- 3D 书页笔记：读取 app.js 的 inkData，画进每页 canvas 贴图 ---------- */
+const INK_COL = '#d93a30';
+function inkReader() { return (window.BioApp && window.BioApp.reader && window.BioApp.reader.inkInfo) ? window.BioApp.reader : null; }
+function inkOnNow() { const R = inkReader(); return !!(R && R.inkInfo().on && state === 'reader'); }
+function inkToolNow() { const R = inkReader(); return R ? R.inkInfo().tool : 'pen'; }
+function inkStrokesOf(n) { const R = inkReader(); return R ? R.inkStrokes(n) : []; }
+function inkPageScale(cv) { return cv.width / 708; }   /* 2D 视图 box 1416×1000 → 单页 708×1000 */
+function paintInkPage(cv, pageNo) {
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  const list = inkStrokesOf(pageNo), sc = inkPageScale(cv);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let i = 0; i < list.length; i++) {
+    const st = list[i], p = st.p; if (!p || !p.length) continue;
+    g.strokeStyle = st.c || INK_COL; g.lineWidth = (st.w || 4.2) * sc;
+    g.beginPath();
+    for (let j = 0; j < p.length; j++) {
+      const sx = (p[j][0] - (pageNo % 2 === 1 ? 0 : .5)) * 2;   /* 左页(pageNo 奇) x∈[0,.5]，右页 x∈[.5,1] */
+      const x = Math.max(0, Math.min(1, sx)) * cv.width, y = Math.max(0, Math.min(1, p[j][1])) * cv.height;
+      if (j) g.lineTo(x, y); else g.moveTo(x, y);
+    }
+    g.stroke();
+  }
+}
+function redrawInk() {
+  if (!openB || !openB.userData.ink) return;
+  const u = openB.userData, k = openSpread;
+  paintInkPage(u.ink.cvL, 2 * k + 1);
+  paintInkPage(u.ink.cvR, 2 * k + 2);
+  u.ink.texL.needsUpdate = true; u.ink.texR.needsUpdate = true;
+}
+function inkSegmentOn(side, x0, y0, x1, y1) {
+  if (!openB || !openB.userData.ink) return;
+  const u = openB.userData.ink, cv = side ? u.cvR : u.cvL, g = cv.getContext('2d'), sc = inkPageScale(cv);
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = INK_COL; g.lineWidth = 4.2 * sc;
+  g.beginPath(); g.moveTo(x0 * cv.width, y0 * cv.height); g.lineTo(x1 * cv.width, y1 * cv.height); g.stroke();
+  (side ? u.texR : u.texL).needsUpdate = true;
+}
+function inkHitPage(e) {
+  if (!openB) return null;
+  const r = wrap.getBoundingClientRect();
+  const nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = -((e.clientY - r.top) / r.height) * 2 + 1;
+  rayCam.set(nx, ny); ray.setFromCamera(rayCam, cam);
+  const u = openB.userData;
+  const hits = ray.intersectObjects([u.lp, u.rp], false);
+  if (!hits.length || !hits[0].uv) return null;
+  const h = hits[0], uv = h.uv;
+  const side = h.object === u.rp ? 1 : 0;
+  const xp = clamp(uv.x, 0, 1), y = clamp(1 - uv.y, 0, 1);
+  return { side: side, page: 2 * openSpread + 1 + side, x: side ? .5 + xp * .5 : xp * .5, y: y, xp: xp };
+}
+const rayCam = new THREE.Vector2();
+let inkDraw = null;
+
 function paintSpread(k) {
   const b = openB.userData.book, u = openB.userData;
   openSpread = k;
@@ -395,6 +461,7 @@ function paintSpread(k) {
   });
   preloadNext(b, k);
   if (zoomRatio() >= HI_MIN) requestHi(k);
+  redrawInk();
 }
 /* turn: 0=平摊在右页，PI=完全翻到左页；中间状态纸会自然弯曲 */
 function bendSheet(u) {
@@ -475,6 +542,7 @@ function flip(dir, cb) {
       setMap(uu.rm, hasHi && zoomRatio() >= HI_MIN ? hiCache.get(rk) : (texCache.get(rk) || paperTex));
       openSpread = destK;
       hideSheet();
+      redrawInk();
       busy = false;
       hiMode = false; hiAskK = -1;
       if (zoomRatio() >= HI_MIN) requestHi(destK);
@@ -641,6 +709,35 @@ function startPinch() {
 wrap.addEventListener('pointerdown', (e) => {
   /* 按钮/提示在 #glWrap 内部：点在它们上面不进入 3D 手势（否则点 ☰ 会顺带旋转/点书） */
   if (e.target && e.target.closest && e.target.closest('.gl-fab,.gl-hintbar')) return;
+  /* 3D 书页笔记开启时：单指在书页上写/擦；第二根手指则放弃这一笔，转为双指缩放/旋转 */
+  if (inkOnNow() && openB && !busy) {
+    if (!inkDraw && pointers.size === 0) {
+      const R = inkReader();
+      const h = inkHitPage(e);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      lastInteract = performance.now();
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+      if (h && R) {
+        if (inkToolNow() === 'eraser') {
+          R.inkEraseStart(); R.inkEraseMove(h.x, h.y);
+          inkDraw = { id: e.pointerId, side: h.side, erasing: true };
+        } else {
+          R.inkBegin(h.page, h.x, h.y);
+          inkDraw = { id: e.pointerId, side: h.side, erasing: false, lx: h.xp, ly: h.y, page: h.page };
+          inkSegmentOn(h.side, h.xp, h.y, h.xp + .0002, h.y);
+        }
+        redrawInk();
+      } else {
+        inkDraw = { id: e.pointerId, side: 0, erasing: false, none: true };
+      }
+      return;
+    }
+    if (inkDraw && inkDraw.id === e.pointerId) return;
+    if (inkDraw) {   /* 第二根手指 → 放弃这一笔，交给下面的双指逻辑 */
+      const R = inkReader(); if (R && R.inkCancelStroke) R.inkCancelStroke();
+      inkDraw = null; redrawInk();
+    }
+  }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   lastInteract = performance.now();
   try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
@@ -656,6 +753,20 @@ wrap.addEventListener('pointerdown', (e) => {
 });
 wrap.addEventListener('pointermove', (e) => {
   lastInteract = performance.now();
+  if (inkDraw && e.pointerId === inkDraw.id) {
+    if (inkDraw.none) return;
+    const R = inkReader();
+    const h = inkHitPage(e);
+    if (!h || !R) return;
+    if (inkDraw.erasing) { R.inkEraseMove(h.x, h.y); redrawInk(); }
+    else {
+      R.inkExtend(h.x, h.y);
+      const cvw = 1024, x0 = inkDraw.lx, y0 = inkDraw.ly, x1 = h.xp, y1 = h.y;
+      inkSegmentOn(inkDraw.side, x0, y0, x1, y1);
+      inkDraw.lx = x1; inkDraw.ly = y1;
+    }
+    return;
+  }
   const p = pointers.get(e.pointerId);
   if (p) { p.x = e.clientX; p.y = e.clientY; }
   if (pointers.size >= 2) {
@@ -713,6 +824,16 @@ wrap.addEventListener('pointermove', (e) => {
   }
 });
 function endPointer(e) {
+  if (inkDraw && e.pointerId === inkDraw.id) {
+    const R = inkReader();
+    if (R && !inkDraw.none) { if (inkDraw.erasing) R.inkEraseEnd(); else R.inkEnd(); }
+    inkDraw = null;
+    if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) { down = null; dragging = false; multi = false; wrap.classList.remove('dragging'); }
+    redrawInk();
+    return;
+  }
   if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   if (pointers.size > 0) {           /* 还有手指按着：这一轮不算点击 */
@@ -735,6 +856,10 @@ function endPointer(e) {
 }
 wrap.addEventListener('pointerup', endPointer);
 wrap.addEventListener('pointercancel', (e) => {
+  if (inkDraw && e.pointerId === inkDraw.id) {
+    const R = inkReader(); if (R && R.inkCancelStroke) R.inkCancelStroke();
+    inkDraw = null; redrawInk();
+  }
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   if (pointers.size === 0) { down = null; dragging = false; multi = false; wrap.classList.remove('dragging'); }
@@ -875,9 +1000,11 @@ function applyMode(mode) {
   if (openB && !busy) curl(null);
 }
 api.flip = flip;
+api.redrawInk = redrawInk;
 api.zoomBy = function (d) { applyDist(goal.dist * (d > 0 ? .82 : 1.2)); };
 api.zoomPct = function () { return Math.round(baseDist() / goal.dist * 100); };
 api.leave = function () {
+  inkDraw = null;
   if (state === 'start') return;
   state = 'start';
   if (openB) { scene.remove(openB); openB = null; }
@@ -943,7 +1070,7 @@ if (fbHead) fbHead.style.display = 'none';
 layout();
 resize();
 window.addEventListener('resize', function () { layout(); resize(); });
-api.panel(true);
+api.panel(document.body.dataset.panel == null || document.body.dataset.panel === '0');
 /* ?dbg=1：屏幕左上角显示状态（自动化验收用，不影响正常使用） */
 if (/[?&]dbg=1/.test(location.search)) {
   const dbgEl = document.createElement('pre');

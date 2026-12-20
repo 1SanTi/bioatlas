@@ -1,453 +1,282 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>生命经纬 BioAtlas · 生物学科教学网站</title>
-<meta name="description" content="生命经纬 BioAtlas——面向中学生物教学的立体化学科网站，包含 3D 教科书、配套课件资源、考试命题、实验资源与论文素材库。">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1714">
+<title>生命经纬 BioAtlas · 让中学生物「立」起来</title>
+<meta name="description" content="生命中学会用的人教版 3D 生物教材、虚拟实验室、生物模型库与考试中心。">
 <style>
-  :root{
-    --bg:#ffffff; --surface:#f7f8f6; --surface-2:#eef2ec; --fg:#111827;
-    --fg-2:#3a3f3a; --muted:#707770; --border:#dfe4dc; --border-soft:#eef1eb;
-    --green:#16a34a; --green-dark:#0f7a37; --green-soft:#e8f5ec; --green-line:#cbe8d5;
-    --radius:14px; --radius-sm:9px; --shadow:0 10px 30px rgba(17,24,39,.06);
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, Inter, system-ui, sans-serif;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth}
-  body{font-family:var(--font);color:var(--fg);background:var(--bg);line-height:1.65;-webkit-font-smoothing:antialiased}
-  a{color:inherit;text-decoration:none}
-  .wrap{max-width:1160px;margin:0 auto;padding:0 24px}
-  .muted{color:var(--muted)}
-  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--green);background:var(--green-soft);padding:7px 13px;border-radius:100px}
-  .eyebrow .dot{width:7px;height:7px;background:var(--green);border-radius:50%}
+:root{
+  --bg:#0a1613; --bg-2:#0f241f; --ink:#f0f6ef; --mut:#9db4a8; --dim:#6d877c;
+  --acc:#7be6aa; --acc-2:#3fbf82; --gold:#e8c47c;
+  --line:rgba(150,220,180,.16); --line-2:rgba(150,220,180,.32);
+  --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,serif;
+  --font:"PingFang SC","Noto Sans SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  background:
+    radial-gradient(1100px 620px at 82% -6%,rgba(63,191,130,.22),transparent 62%),
+    radial-gradient(900px 600px at -10% 32%,rgba(232,196,124,.08),transparent 60%),
+    linear-gradient(170deg,#081411 0%,#0d201b 48%,#0a1714 100%);
+  min-height:100vh;
+}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+::selection{background:rgba(123,230,170,.35)}
 
-  /* NAV */
-  header.nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--border-soft)}
-  .nav-in{display:flex;align-items:center;justify-content:space-between;height:70px}
-  .brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:19px;letter-spacing:-.02em}
-  .brand .mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(140deg,var(--green),#4ac06f);display:grid;place-items:center;box-shadow:0 6px 14px rgba(22,163,74,.28)}
-  .brand .mark svg{width:21px;height:21px}
-  .brand small{display:block;font-size:10px;font-weight:600;letter-spacing:.16em;color:var(--muted);margin-top:-2px}
-  .nav-links{display:flex;gap:30px;align-items:center;font-size:14px;font-weight:600;color:var(--fg-2)}
-  .nav-links a:hover{color:var(--green)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700;padding:11px 20px;border-radius:10px;border:1px solid transparent;cursor:pointer;transition:.2s ease}
-  .btn-primary{background:var(--green);color:#fff;box-shadow:0 6px 16px rgba(22,163,74,.22)}
-  .btn-primary:hover{background:var(--green-dark);transform:translateY(-2px)}
-  .btn-ghost{background:#fff;border-color:var(--border);color:var(--fg)}
-  .btn-ghost:hover{border-color:var(--green);color:var(--green)}
-  .nav-cta{padding:9px 16px}
-  .menu-btn{display:none;background:none;border:0;cursor:pointer}
+/* grain */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;z-index:1;
+  background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:3px 3px;mix-blend-mode:overlay}
 
-  /* HERO */
-  .hero{position:relative;overflow:hidden;background:radial-gradient(1000px 500px at 88% 8%,#e9f6ed 0%,transparent 60%),linear-gradient(180deg,#fff 0%,#fbfdfa 100%)}
-  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center;padding:78px 0 84px}
-  .hero h1{font-size:clamp(36px,4.6vw,58px);line-height:1.12;letter-spacing:-.035em;font-weight:820;margin:22px 0 20px}
-  .hero h1 .hl{color:var(--green)}
-  .hero .lead{font-size:18px;color:var(--fg-2);max-width:520px;line-height:1.75}
-  .hero-actions{display:flex;gap:13px;margin-top:32px;flex-wrap:wrap}
-  .hero-actions .btn{padding:14px 24px;font-size:15px}
-  .hero-note{margin-top:26px;font-size:13px;color:var(--muted);display:flex;gap:18px;flex-wrap:wrap}
-  .hero-note span{display:flex;align-items:center;gap:6px}
-  .hero-note svg{width:16px;height:16px;color:var(--green)}
+/* ---------------- 顶栏 ---------------- */
+.nav{position:fixed;inset:0 0 auto 0;height:68px;z-index:50;display:flex;align-items:center;gap:24px;
+  padding:0 clamp(18px,4vw,56px);background:rgba(8,20,16,.72);backdrop-filter:blur(18px) saturate(140%);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;flex:none}
+.brand-mark{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-family:var(--serif);font-size:19px;font-weight:700;
+  color:#06140f;background:linear-gradient(145deg,#9af2c1,#2f9e72);box-shadow:0 6px 20px rgba(70,200,140,.35)}
+.brand-txt{display:flex;flex-direction:column;line-height:1.12;font-family:var(--serif);font-weight:700;font-size:17px;letter-spacing:.06em}
+.brand-txt small{font-family:var(--font);font-weight:400;font-size:10px;letter-spacing:.2em;color:var(--dim);margin-top:4px}
+.nav-links{display:flex;gap:4px;margin-left:18px}
+.nav-links a{padding:8px 14px;border-radius:9px;font-size:13.5px;color:var(--mut);transition:.2s}
+.nav-links a:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.nav-cta{margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:11px;font-size:13.5px;font-weight:600;
+  color:#06140f;background:linear-gradient(180deg,#9bf3c2,#4cc48e);box-shadow:0 8px 22px rgba(70,200,140,.28);transition:.2s}
+.nav-cta:hover{transform:translateY(-1px);filter:brightness(1.06)}
 
-  /* 3D BOOK */
-  .stage{perspective:1400px;display:flex;align-items:center;justify-content:center;min-height:420px;position:relative}
-  .glow{position:absolute;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(74,192,111,.28),transparent 70%);filter:blur(10px)}
-  .book{position:relative;width:310px;height:410px;transform-style:preserve-3d;transform:rotateY(-24deg) rotateX(6deg);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
-  .book.flipped{transform:rotateY(24deg) rotateX(6deg)}
-  .book .face{position:absolute;inset:0;border-radius:6px 12px 12px 6px;backface-visibility:hidden;box-shadow:22px 26px 50px rgba(17,24,39,.22)}
-  .cover{background:linear-gradient(150deg,#0f7a37,#16a34a 55%,#3fbf6a);color:#fff;padding:34px 30px;display:flex;flex-direction:column;overflow:hidden}
-  .cover:after{content:"";position:absolute;right:-60px;bottom:-70px;width:230px;height:230px;border:1.5px solid rgba(255,255,255,.28);border-radius:50%}
-  .cover:before{content:"";position:absolute;right:-20px;bottom:-30px;width:150px;height:150px;border:1.5px solid rgba(255,255,255,.2);border-radius:50%}
-  .cover .spine{position:absolute;left:0;top:0;bottom:0;width:16px;background:linear-gradient(90deg,rgba(0,0,0,.25),transparent)}
-  .cover .lv{font-size:11px;letter-spacing:.22em;font-weight:700;opacity:.85;text-transform:uppercase}
-  .cover h2{font-size:40px;line-height:1.1;letter-spacing:-.03em;margin-top:14px;font-weight:820;position:relative;z-index:2}
-  .cover .en{font-size:13px;letter-spacing:.18em;opacity:.8;margin-top:6px}
-  .cover .ct{font-size:13px;line-height:1.7;opacity:.92;margin-top:auto;position:relative;z-index:2}
-  .cover .seal{margin-top:18px;display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.5);padding:7px 12px;border-radius:100px;width:max-content}
-  .pages{background:linear-gradient(90deg,#eef1eb 0%,#fff 6%,#fff 100%);transform:rotateY(-180deg) translateZ(1px);padding:32px 28px;color:var(--fg)}
-  .pages .ph{font-size:11px;letter-spacing:.18em;color:var(--green);font-weight:700;text-transform:uppercase}
-  .pages h3{font-size:24px;margin:8px 0 14px;letter-spacing:-.02em}
-  .pages ul{list-style:none;display:flex;flex-direction:column;gap:11px;margin-top:12px}
-  .pages li{font-size:14px;color:var(--fg-2);display:flex;justify-content:space-between;border-bottom:1px dashed var(--border);padding-bottom:9px}
-  .pages li b{color:var(--green);font-size:12px}
-  .book-edge{position:absolute;left:-13px;top:8px;bottom:8px;width:22px;background:repeating-linear-gradient(90deg,#d7ddd4,#d7ddd4 2px,#fff 2px,#fff 4px);transform:rotateY(-90deg) translateZ(11px);border-radius:4px}
-  .book-hint{position:absolute;bottom:-46px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
-  .book-hint kbd{font-family:var(--font);background:#fff;border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:700;color:var(--fg);cursor:pointer}
+/* ---------------- Hero ---------------- */
+.wrap{position:relative;z-index:2;max-width:1280px;margin:0 auto;padding:0 clamp(20px,4vw,56px)}
+.hero{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;gap:30px;padding-top:96px;padding-bottom:40px}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.22em;color:var(--acc);font-weight:600}
+.eyebrow::before{content:"";width:26px;height:1px;background:linear-gradient(90deg,var(--acc),transparent)}
+h1{font-family:var(--serif);font-size:clamp(52px,7.2vw,96px);font-weight:700;line-height:1.04;letter-spacing:.02em;margin:20px 0 6px;color:#f6fbf5}
+h1 em{font-style:normal;background:linear-gradient(100deg,#a7f3c8 0%,#5fd39b 45%,#e8c47c 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-sub{font-family:var(--serif);font-size:clamp(17px,1.7vw,22px);color:#cfe2d6;letter-spacing:.08em;margin-bottom:20px}
+.lead{font-size:15px;line-height:1.9;color:var(--mut);max-width:520px}
+.hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 24px;border-radius:13px;font-size:14.5px;font-weight:600;transition:.22s}
+.btn-p{color:#06140f;background:linear-gradient(180deg,#9bf3c2,#4cc48e);box-shadow:0 12px 28px rgba(70,200,140,.28)}
+.btn-p:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.btn-s{color:var(--ink);border:1px solid var(--line-2);background:rgba(255,255,255,.03)}
+.btn-s:hover{border-color:var(--acc);color:var(--acc);transform:translateY(-2px)}
+.stats{display:flex;gap:28px;margin-top:44px;flex-wrap:wrap}
+.stat b{display:block;font-family:var(--serif);font-size:30px;color:#f2faf4;line-height:1}
+.stat span{display:block;font-size:11.5px;color:var(--dim);letter-spacing:.12em;margin-top:8px}
 
-  /* STATS */
-  .stats{border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);background:#fff}
-  .stats-in{display:grid;grid-template-columns:repeat(4,1fr);padding:30px 0}
-  .stat{padding:0 26px;border-right:1px solid var(--border-soft);text-align:center}
-  .stat:last-child{border-right:0}
-  .stat b{display:block;font-size:32px;font-weight:820;color:var(--green);letter-spacing:-.03em}
-  .stat span{font-size:13px;color:var(--muted)}
+/* Hero visual */
+.stage{position:relative;height:520px;perspective:1400px}
+.orb{position:absolute;border-radius:50%;filter:blur(46px);opacity:.6;animation:orb 12s ease-in-out infinite alternate}
+.orb.a{width:320px;height:320px;background:rgba(63,191,130,.32);right:6%;top:8%}
+.orb.b{width:220px;height:220px;background:rgba(232,196,124,.18);left:4%;bottom:10%;animation-delay:-4s}
+@keyframes orb{to{transform:translate3d(18px,-22px,0) scale(1.08)}}
+.ring{position:absolute;left:50%;top:48%;width:440px;height:440px;margin:-220px 0 0 -220px;border-radius:50%;
+  border:1px solid rgba(123,230,170,.18);transform:rotateX(68deg) rotateZ(8deg);box-shadow:0 0 60px rgba(63,191,130,.1) inset}
+.ring.r2{width:540px;height:540px;margin:-270px 0 0 -270px;border-color:rgba(123,230,170,.08);transform:rotateX(72deg) rotateZ(-14deg)}
+.bookstack{position:absolute;left:50%;top:52%;width:300px;height:400px;margin:-200px 0 0 -150px;transform-style:preserve-3d;transform:rotateX(12deg) rotateY(-22deg) rotateZ(-4deg);animation:float 7s ease-in-out infinite}
+@keyframes float{50%{transform:rotateX(10deg) rotateY(-16deg) rotateZ(-2deg) translateY(-14px)}}
+.bookstack .bk{position:absolute;inset:0;border-radius:10px 16px 16px 10px;overflow:hidden;box-shadow:0 30px 60px rgba(0,0,0,.5);
+  border:1px solid rgba(255,255,255,.14);background:#0e1f19}
+.bookstack .bk img{width:100%;height:100%;object-fit:cover}
+.bookstack .bk1{transform:translateZ(0) translate(-18px,22px) rotateZ(-3deg);filter:brightness(.55) saturate(.7)}
+.bookstack .bk2{transform:translateZ(46px) translate(-6px,10px) rotateZ(-1deg);filter:brightness(.82)}
+.bookstack .bk3{transform:translateZ(96px)}
+.bookstack .bk::after{content:"";position:absolute;left:0;top:0;bottom:0;width:12px;background:linear-gradient(90deg,rgba(0,0,0,.55),transparent)}
+.badge{position:absolute;padding:12px 16px;border-radius:14px;background:rgba(10,24,19,.82);border:1px solid var(--line-2);
+  backdrop-filter:blur(12px);box-shadow:0 16px 36px rgba(0,0,0,.35);animation:float2 6s ease-in-out infinite}
+@keyframes float2{50%{transform:translateY(-12px)}}
+.badge b{display:block;font-size:13px;color:#ecfff5}
+.badge span{display:block;font-size:11px;color:var(--mut);margin-top:3px}
+.badge.b1{left:2%;top:14%;animation-delay:-1s}
+.badge.b2{right:0;top:24%;animation-delay:-3s}
+.badge.b3{left:8%;bottom:12%;animation-delay:-2s}
+.badge i{font-style:normal;color:var(--acc);margin-right:6px}
 
-  /* SECTIONS */
-  section{padding:92px 0}
-  .sec-head{max-width:640px;margin-bottom:44px}
-  .sec-head h2{font-size:clamp(28px,3.4vw,40px);letter-spacing:-.03em;line-height:1.2;margin:18px 0 14px;font-weight:800}
-  .sec-head p{font-size:16px;color:var(--fg-2)}
-  .bg-surface{background:var(--surface)}
+/* ---------------- Section ---------------- */
+.section{padding:56px 0 30px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:30px;flex-wrap:wrap}
+.sec-head h2{font-family:var(--serif);font-size:clamp(28px,3.4vw,42px);line-height:1.2;color:#f4faf5;letter-spacing:.02em}
+.sec-head p{font-size:14px;line-height:1.8;color:var(--mut);max-width:480px}
 
-  /* PILLARS */
-  .pillars{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
-  .pillar{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:30px 30px 28px;transition:.25s ease;position:relative;overflow:hidden}
-  .pillar:hover{transform:translateY(-5px);box-shadow:var(--shadow);border-color:var(--green-line)}
-  .pillar .ico{width:50px;height:50px;border-radius:13px;background:var(--green-soft);display:grid;place-items:center;margin-bottom:20px}
-  .pillar .ico svg{width:26px;height:26px;stroke:var(--green)}
-  .pillar .num{position:absolute;top:24px;right:28px;font-size:44px;font-weight:800;color:#eef2ec;line-height:1}
-  .pillar h3{font-size:21px;letter-spacing:-.02em;margin-bottom:10px}
-  .pillar p{font-size:14.5px;color:var(--fg-2);margin-bottom:18px}
-  .pillar ul{list-style:none;display:flex;flex-wrap:wrap;gap:8px}
-  .pillar ul li{font-size:12px;font-weight:600;color:var(--green-dark);background:var(--green-soft);border-radius:100px;padding:5px 12px}
+.modules{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.mod{position:relative;grid-column:span 2;border-radius:22px;padding:24px;min-height:248px;overflow:hidden;display:flex;flex-direction:column;
+  border:1px solid var(--line);background:linear-gradient(165deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+  transition:transform .28s,border-color .28s,background .28s;opacity:0;transform:translateY(24px)}
+.mod.in{opacity:1;transform:none;transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .7s,border-color .28s,background .28s}
+.mod:hover{border-color:var(--line-2);background:linear-gradient(165deg,rgba(123,230,170,.1),rgba(255,255,255,.025));transform:translateY(-5px)}
+.mod::after{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;
+  background:radial-gradient(circle,rgba(123,230,170,.2),transparent 70%);opacity:0;transition:.35s}
+.mod:hover::after{opacity:1}
+.mod .num{font-family:var(--serif);font-size:13px;color:var(--gold);letter-spacing:.14em}
+.mod .ico{margin-top:16px;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:25px;
+  background:rgba(123,230,170,.1);border:1px solid rgba(123,230,170,.25)}
+.mod h3{font-family:var(--serif);font-size:21px;margin-top:16px;color:#f3faf5;letter-spacing:.03em}
+.mod p{font-size:13px;line-height:1.75;color:var(--mut);margin-top:8px;flex:1}
+.mod .go{margin-top:16px;font-size:12.5px;color:var(--acc);display:inline-flex;align-items:center;gap:6px;letter-spacing:.04em}
+.mod .go::after{content:"→";transition:transform .2s}
+.mod:hover .go::after{transform:translateX(4px)}
+.mod.wide{grid-column:span 3}
+.mod.wide h3{font-size:24px}
 
-  /* RESOURCE TABS */
-  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:30px;border-bottom:1px solid var(--border)}
-  .tab{background:none;border:0;padding:13px 18px;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:.2s}
-  .tab.active{color:var(--green);border-bottom-color:var(--green)}
-  .res-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-  .res-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;transition:.25s}
-  .res-card:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:var(--green-line)}
-  .res-thumb{height:132px;display:grid;place-items:center;position:relative;overflow:hidden}
-  .res-thumb svg{width:52px;height:52px;opacity:.9}
-  .res-thumb .tag{position:absolute;top:12px;left:12px;font-size:11px;font-weight:700;background:rgba(255,255,255,.9);color:var(--fg-2);padding:4px 10px;border-radius:100px}
-  .res-body{padding:20px}
-  .res-body h4{font-size:16px;margin-bottom:7px;letter-spacing:-.01em}
-  .res-body p{font-size:13px;color:var(--muted);min-height:40px}
-  .res-meta{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:12px;color:var(--muted)}
-  .res-meta .more{color:var(--green);font-weight:700;display:flex;align-items:center;gap:4px}
-  .res-meta .more svg{width:14px;height:14px}
+/* highlights */
+.hl{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
+.hl-item{padding:18px 20px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.hl-item b{display:block;font-family:var(--serif);font-size:16px;color:#eefaf2}
+.hl-item span{display:block;font-size:12px;line-height:1.7;color:var(--dim);margin-top:6px}
 
-  /* 3D DETAIL */
-  .split{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
-  .feature-list{display:flex;flex-direction:column;gap:22px;margin-top:28px}
-  .feature{display:flex;gap:16px}
-  .feature .fi{flex:none;width:42px;height:42px;border-radius:11px;background:var(--green-soft);display:grid;place-items:center}
-  .feature .fi svg{width:21px;height:21px;stroke:var(--green)}
-  .feature h4{font-size:16px;margin-bottom:4px}
-  .feature p{font-size:14px;color:var(--fg-2)}
+/* footer */
+footer{position:relative;z-index:2;margin-top:60px;padding:26px clamp(20px,4vw,56px);border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);line-height:1.7}
+footer a{color:var(--acc)}
+.roots{position:absolute;inset:auto 0 0 0;height:360px;pointer-events:none;opacity:.35;z-index:0}
 
-  /* CTA */
-  .cta{background:linear-gradient(135deg,#0f7a37,#16a34a);color:#fff;border-radius:22px;padding:52px 56px;display:flex;align-items:center;justify-content:space-between;gap:32px;position:relative;overflow:hidden}
-  .cta:after{content:"";position:absolute;right:-80px;top:-80px;width:300px;height:300px;border:1px solid rgba(255,255,255,.2);border-radius:50%}
-  .cta h2{font-size:30px;letter-spacing:-.03em;margin-bottom:10px}
-  .cta p{opacity:.9;max-width:560px;font-size:15px}
-  .cta .btn{background:#fff;color:var(--green-dark);padding:14px 24px;font-size:15px;white-space:nowrap}
-  .cta .btn:hover{transform:translateY(-2px)}
-
-  /* FOOTER */
-  footer{background:#111c14;color:#c7d2c9;padding:56px 0 30px}
-  .foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:40px}
-  .foot-brand{display:flex;align-items:center;gap:11px;color:#fff;font-weight:800;font-size:18px;margin-bottom:14px}
-  .foot-brand .mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(140deg,#16a34a,#4ac06f);display:grid;place-items:center}
-  .foot-brand .mark svg{width:19px;height:19px}
-  .foot-about{font-size:13.5px;line-height:1.8;max-width:360px}
-  .foot-col h5{color:#fff;font-size:14px;margin-bottom:16px}
-  .foot-col a{display:block;font-size:13.5px;padding:5px 0;color:#a9b8ac}
-  .foot-col a:hover{color:#4ac06f}
-  .foot-bottom{border-top:1px solid rgba(255,255,255,.1);margin-top:40px;padding-top:22px;font-size:12.5px;color:#8fa092;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
-
-  @media(max-width:900px){
-    .nav-links{display:none}.menu-btn{display:block}
-    .hero-grid,.split{grid-template-columns:1fr;gap:40px}
-    .stage{min-height:440px}
-    .res-grid{grid-template-columns:repeat(2,1fr)}
-    .stats-in{grid-template-columns:repeat(2,1fr);gap:24px}
-    .stat:nth-child(2){border-right:0}
-    .foot-grid{grid-template-columns:1fr 1fr}
-    section{padding:68px 0}
-  }
-  @media(max-width:600px){
-    .pillars,.res-grid,.foot-grid{grid-template-columns:1fr}
-    .cta{flex-direction:column;padding:36px 28px}
-    .hero-actions .btn,.nav-cta{flex:1}
-  }
+@media(max-width:1020px){
+  .hero{grid-template-columns:1fr;padding-top:110px;min-height:auto}
+  .stage{height:420px;max-width:520px;margin:0 auto;width:100%}
+  .modules{grid-template-columns:repeat(2,1fr)}
+  .mod,.mod.wide{grid-column:span 1}
+  .hl{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:700px){
+  .nav-links{display:none}
+  .nav{height:60px}
+  .brand-txt{font-size:15px}
+  .brand-txt small{display:none}
+  .nav-cta{padding:9px 14px;font-size:12.5px}
+  h1{font-size:54px}
+  .stage{height:360px}
+  .bookstack{width:220px;height:300px;margin:-150px 0 0 -110px}
+  .ring{width:320px;height:320px;margin:-160px 0 0 -160px}
+  .ring.r2{width:400px;height:400px;margin:-200px 0 0 -200px}
+  .modules{grid-template-columns:1fr}
+  .stats{gap:20px}
+  .stat b{font-size:25px}
+  .badge.b1{left:0;top:8%;padding:9px 12px}
+  .badge.b2{right:0;top:18%;padding:9px 12px}
+  .badge.b3{left:4%;bottom:4%;padding:9px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.mod{opacity:1;transform:none}}
 </style>
 </head>
 <body>
 
-<header class="nav">
-  <div class="wrap nav-in">
-    <a href="#top" class="brand">
-      <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>
-      <span>生命经纬<small>BIOATLAS</small></span>
-    </a>
-    <nav class="nav-links">
-      <a href="world.html?v=2">3D 教材</a>
-      <a href="#pillars">核心板块</a>
-      <a href="#resources">配套资源</a>
-      <a href="#about">关于项目</a>
-    </nav>
-    <a href="world.html?v=2" class="btn btn-primary nav-cta">进入 3D 书桌 →</a>
-    <button class="menu-btn" aria-label="菜单"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<nav class="nav">
+  <a class="brand" href="index.html">
+    <span class="brand-mark">生</span>
+    <span class="brand-txt">生命经纬<small>BIOATLAS</small></span>
+  </a>
+  <div class="nav-links">
+    <a href="#modules">五大板块</a>
+    <a href="world.html#desk">3D 教材</a>
+    <a href="world.html#lab">虚拟实验室</a>
+    <a href="world.html#models">生物模型</a>
   </div>
-</header>
+  <a class="nav-cta" href="world.html#desk">进入 3D 书桌 →</a>
+</nav>
 
-<main id="top">
-  <!-- HERO -->
-  <section class="hero" style="padding:0">
-  <div class="wrap hero-grid">
+<main class="wrap">
+  <section class="hero">
     <div>
-      <span class="eyebrow"><span class="dot"></span> 面向中学生物教学 · 立体化学科平台</span>
-      <h1>让生命科学<br><span class="hl">立体可见</span></h1>
-      <p class="lead">把教科书翻开、把实验搬到眼前、把评价交给数据。生命经纬 BioAtlas 以 3D 教材为核心，连接课件、命题、实验与论文素材，构建一套可教、可学、可延伸的生物学科资源体系。</p>
-      <div class="hero-actions">
-        <a href="world.html?v=2" class="btn btn-primary">进入 3D 书桌 <span>↗</span></a>
-        <a href="#pillars" class="btn btn-ghost">了解四大板块</a>
+      <span class="eyebrow">人教社 2025 新教材 · 中学生物数字化学习空间</span>
+      <h1>生命<em>经纬</em></h1>
+      <div class="hero-sub">纸上得来，不再浅。</div>
+      <p class="lead">把四本人教版初中生物教材摊开在 3D 书桌上，把经典实验搬进虚拟实验室，把细胞、花、心脏与 DNA 做成可以旋转、逐层标注的立体模型。让抽象的知识，有形状、有触感。</p>
+      <div class="hero-cta">
+        <a class="btn btn-p" href="world.html#desk">翻开 3D 教材 →</a>
+        <a class="btn btn-s" href="world.html#lab">走进 3D 实验室</a>
       </div>
-      <div class="hero-note">
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 3D 交互式教科书</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 配套课件资源库</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 四大教学场景</span>
+      <div class="stats">
+        <div class="stat"><b>4</b><span>本 人教社教材</span></div>
+        <div class="stat"><b>523</b><span>页 300dpi 高清页面</span></div>
+        <div class="stat"><b>8</b><span>个 教材经典实验</span></div>
+        <div class="stat"><b>10</b><span>个 可标注 3D 模型</span></div>
       </div>
     </div>
-    <div class="stage">
-      <div class="glow"></div>
-      <div class="book" id="book3d">
-        <div class="face cover">
-          <span class="spine"></span>
-          <span class="lv">生物学 · 必修一</span>
-          <h2>生命的<br>基本单位</h2>
-          <span class="en">BIOLOGY · VOLUME 1</span>
-          <p class="ct">从细胞到生态，一本可以翻转、可以探索的立体教科书。</p>
-          <span class="seal">◈ 生命经纬 3D 教材系列</span>
-        </div>
-        <div class="face pages">
-          <span class="ph">Chapter 01 — 目录</span>
-          <h3>本册章节</h3>
-          <ul>
-            <li>走近细胞 <b>01</b></li>
-            <li>组成细胞的分子 <b>02</b></li>
-            <li>细胞的基本结构 <b>03</b></li>
-            <li>细胞的物质输入与输出 <b>04</b></li>
-            <li>细胞的能量供应与利用 <b>05</b></li>
-            <li>细胞的生命历程 <b>06</b></li>
-          </ul>
-        </div>
-        <div class="book-edge"></div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="orb a"></div><div class="orb b"></div>
+      <div class="ring"></div><div class="ring r2"></div>
+      <div class="bookstack">
+        <div class="bk bk1"><img src="assets/pages/g8xia-2026/page-001.webp" alt="" onerror="this.style.display='none'"></div>
+        <div class="bk bk2"><img src="assets/pages/g7xia-2025/page-001.webp" alt="" onerror="this.style.display='none'"></div>
+        <div class="bk bk3"><img src="assets/pages/g7shang-2025/page-001.webp" alt="" onerror="this.style.display='none'"></div>
       </div>
-      <div class="book-hint">点击翻页 <kbd onclick="document.getElementById('book3d').classList.toggle('flipped')">翻一翻 ↻</kbd></div>
+      <div class="badge b1"><b><i>01</i>3D 摊开阅读</b><span>翻页 · 双指缩放 · 手写笔记</span></div>
+      <div class="badge b2"><b><i>02</i>虚拟实验台</b><span>器材高亮 · 步骤联动</span></div>
+      <div class="badge b3"><b><i>03</i>模型库</b><span>10 个立体结构模型</span></div>
     </div>
-  </div>
   </section>
 
-  <!-- STATS -->
-  <div class="stats">
-    <div class="wrap stats-in">
-      <div class="stat"><b>3D</b><span>立体教科书浏览</span></div>
-      <div class="stat"><b>4</b><span>核心教学板块</span></div>
-      <div class="stat"><b>全套</b><span>配套课件与资源</span></div>
-      <div class="stat"><b>持续</b><span>素材库更新迭代</span></div>
-    </div>
-  </div>
-
-  <!-- 3D TEXTBOOK DETAIL -->
-  <section id="book">
-    <div class="wrap split">
+  <section class="section" id="modules">
+    <div class="sec-head">
       <div>
-        <span class="eyebrow"><span class="dot"></span> 核心体验</span>
-        <div class="sec-head" style="margin-bottom:0">
-          <h2>一本"活"起来的<br>生物教科书</h2>
-          <p>教材不再只是静态页面。通过 3D 翻页、章节联动与配套资源挂载，让每一页知识都能延伸到课件、实验与测评，形成完整的教与学闭环。</p>
-        </div>
-        <div class="feature-list">
-          <div class="feature"><div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M2 12h20M12 2v20"/></svg></div><div><h4>立体翻阅体验</h4><p>模拟真实书本的 3D 封面与内页，支持翻页交互，增强展示感与沉浸感。</p></div></div>
-          <div class="feature"><div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></div><div><h4>章节—资源一一对应</h4><p>每一章自动关联课件、习题、实验与拓展阅读，备课与自学都能快速定位。</p></div></div>
-          <div class="feature"><div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></div><div><h4>整套资源体系</h4><p>围绕教材构建配套教学资源与课件内容，形成可供教学直接使用的资源集合。</p></div></div>
-        </div>
+        <span class="eyebrow">FIVE MODULES</span>
+        <h2>一座会「动」的生物教室</h2>
       </div>
-      <div class="stage" style="min-height:460px">
-        <div class="glow"></div>
-        <div style="position:relative;z-index:2;background:#fff;border:1px solid #dbe6dc;border-radius:18px;padding:22px 22px 18px;box-shadow:0 24px 60px rgba(22,60,38,.14);max-width:430px;margin:0 auto">
-          <div style="display:flex;align-items:center;gap:9px;font-size:11px;letter-spacing:.18em;color:#16a34a">
-            <span style="width:7px;height:7px;border-radius:50%;background:#16a34a"></span>教材库 · 已上线
-          </div>
-          <h3 style="font-size:19px;margin:10px 0 4px;color:#14251a">4 本人教版初中生物教材</h3>
-          <p style="font-size:13px;color:#6b7d70;margin:0 0 14px">523 页 150dpi 高清活页，可 3D 摊开、逐页翻阅</p>
-          <div style="display:grid;gap:8px">
-            <a href="world.html?v=3" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid #e4ece5;border-radius:12px;text-decoration:none;color:inherit">
-              <span style="width:34px;height:44px;border-radius:4px;background:linear-gradient(160deg,#16a34a,#0f7a38);flex:none"></span>
-              <span style="flex:1"><b style="display:block;font-size:14px">七年级上册</b><span style="font-size:11.5px;color:#7a8b7e">146 页 · 第一单元 生物和细胞</span></span>
-              <span style="font-size:12px;color:#16a34a">翻开 →</span>
-            </a>
-            <a href="world.html?v=3" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid #e4ece5;border-radius:12px;text-decoration:none;color:inherit">
-              <span style="width:34px;height:44px;border-radius:4px;background:linear-gradient(160deg,#0ea5a4,#0b7f7e);flex:none"></span>
-              <span style="flex:1"><b style="display:block;font-size:14px">七年级下册</b><span style="font-size:11.5px;color:#7a8b7e">143 页 · 第三单元 植物的生活</span></span>
-              <span style="font-size:12px;color:#16a34a">翻开 →</span>
-            </a>
-            <a href="world.html?v=3" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid #e4ece5;border-radius:12px;text-decoration:none;color:inherit">
-              <span style="width:34px;height:44px;border-radius:4px;background:linear-gradient(160deg,#7c3aed,#5b21b6);flex:none"></span>
-              <span style="flex:1"><b style="display:block;font-size:14px">八年级上册</b><span style="font-size:11.5px;color:#7a8b7e">130 页 · 第四单元 人体生理与健康</span></span>
-              <span style="font-size:12px;color:#16a34a">翻开 →</span>
-            </a>
-            <a href="world.html?v=3" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid #e4ece5;border-radius:12px;text-decoration:none;color:inherit">
-              <span style="width:34px;height:44px;border-radius:4px;background:linear-gradient(160deg,#e11d48,#a8123a);flex:none"></span>
-              <span style="flex:1"><b style="display:block;font-size:14px">八年级下册</b><span style="font-size:11.5px;color:#7a8b7e">104 页 · 第六单元 生命的延续</span></span>
-              <span style="font-size:12px;color:#16a34a">翻开 →</span>
-            </a>
-          </div>
-          <a href="world.html?v=3" style="display:block;margin-top:14px;text-align:center;background:#16a34a;color:#fff;border-radius:10px;padding:11px;font-size:14px;text-decoration:none">进入 3D 书桌</a>
-        </div>
-      </div>
+      <p>教材、实验、模型、测评与教研五个板块，横向滑动即可切换；每一页都可以独立使用，也可以连成一条完整的学习路径。</p>
     </div>
-  </section>
 
-  <!-- PILLARS -->
-  <section id="pillars" class="bg-surface">
-    <div class="wrap">
-      <div class="sec-head">
-        <span class="eyebrow"><span class="dot"></span> 四大核心板块</span>
-        <h2>覆盖教学全流程的<br>学科场景</h2>
-        <p>从课堂讲授到考试评价，从实验搭建到论文拓展，四个板块对应生物教学的真实环节，每个板块下都可浏览丰富的资源内容。</p>
-      </div>
-      <div class="pillars">
-        <div class="pillar">
-          <span class="num">01</span>
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></div>
-          <h3>教材核心课堂</h3>
-          <p>围绕教科书与配套课件展开的基础教学板块，是整套资源体系的中心。以 3D 教材为主线，串联每章的教学内容。</p>
-          <ul><li>3D 教科书</li><li>同步课件</li><li>章节教案</li><li>课堂素材</li></ul>
-        </div>
-        <div class="pillar">
-          <span class="num">02</span>
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
-          <h3>考试核心环节</h3>
-          <p>聚焦命题设计与作业批改，覆盖测验命题、作业处理等评价场景，让教学效果的检验更系统、更高效。</p>
-          <ul><li>智能命题</li><li>题库组卷</li><li>作业批改</li><li>学情分析</li></ul>
-        </div>
-        <div class="pillar">
-          <span class="num">03</span>
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M6.5 15h11"/></svg></div>
-          <h3>实验资源搭建</h3>
-          <p>以生物实验为核心的资源与素材配置展示，为实验课提供准备、演示与复盘的完整支撑。</p>
-          <ul><li>实验方案</li><li>器材清单</li><li>操作演示</li><li>实验报告</li></ul>
-        </div>
-        <div class="pillar">
-          <span class="num">04</span>
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg></div>
-          <h3>论文支撑素材库</h3>
-          <p>收录学科论文与文章类材料，作为教学与内容拓展的背景资源，支持深度备课与延伸阅读。</p>
-          <ul><li>学科论文</li><li>拓展阅读</li><li>科普文章</li><li>参考资料</li></ul>
-        </div>
-      </div>
+    <div class="modules">
+      <a class="mod wide" href="world.html#desk">
+        <span class="num">01 / TEXTBOOKS</span>
+        <div class="ico">📖</div>
+        <h3>3D 教材书桌</h3>
+        <p>七年级上 / 下、八年级上 / 下四本教材以真 3D 立体书摊开在书桌上。支持 3D 摊开与平面两种阅读模式，双指捏合最高放大至 400%，放大后自动切换高清贴图；课本任意一页都能直接手写批注。</p>
+        <span class="go">点一本书摊开阅读</span>
+      </a>
+      <a class="mod wide" href="world.html#lab">
+        <span class="num">02 / VIRTUAL LAB</span>
+        <div class="ico">🧪</div>
+        <h3>3D 虚拟实验室</h3>
+        <p>显微镜观察洋葱表皮、绿叶在光下制造有机物、观察鱼尾鳍血液流动等 8 个教材经典实验，按真实器材在 3D 实验台上摆放。点步骤即可让对应器材亮起，边看边学。</p>
+        <span class="go">走进实验台</span>
+      </a>
+      <a class="mod" href="world.html#models">
+        <span class="num">03 / MODELS</span>
+        <div class="ico">🧬</div>
+        <h3>生物模型库</h3>
+        <p>10 个按教材重建的立体模型：动植物细胞、叶片、花、消化系统、血液循环、神经元、细菌、噬菌体与 DNA，可旋转、标注、点选查看。</p>
+        <span class="go">旋转模型</span>
+      </a>
+      <a class="mod" href="world.html#exam">
+        <span class="num">04 / EXAM</span>
+        <div class="ico">📝</div>
+        <h3>考试中心</h3>
+        <p>随堂检测即时判对错并给出解析，配合命题蓝图、智能组卷与真题资源，把教学评价做扎实。</p>
+        <span class="go">开始随堂检测</span>
+      </a>
+      <a class="mod" href="world.html#paper">
+        <span class="num">05 / RESEARCH</span>
+        <div class="ico">📄</div>
+        <h3>论文支撑素材库</h3>
+        <p>教学论文、教研案例与参考文献规范一站可取，内置 GB/T 7714 引用格式生成器。</p>
+        <span class="go">检索文献</span>
+      </a>
     </div>
-  </section>
 
-  <!-- RESOURCES -->
-  <section id="resources">
-    <div class="wrap">
-      <div class="sec-head">
-        <span class="eyebrow"><span class="dot"></span> 配套资源</span>
-        <h2>各板块可浏览的<br>资源与内容</h2>
-        <p>切换分类，预览每个板块下可供浏览的课件、实验与文章素材。示例条目用于展示资源组织结构。</p>
-      </div>
-      <div class="tabs" id="tabs">
-        <button class="tab active" data-cat="all">全部资源</button>
-        <button class="tab" data-cat="courseware">课件资源</button>
-        <button class="tab" data-cat="exam">考试评价</button>
-        <button class="tab" data-cat="lab">实验资源</button>
-        <button class="tab" data-cat="paper">论文素材</button>
-      </div>
-      <div class="res-grid" id="resGrid"></div>
-    </div>
-  </section>
-
-  <!-- CTA -->
-  <section id="cta" style="padding-top:0">
-    <div class="wrap">
-      <div class="cta">
-        <div style="position:relative;z-index:2">
-          <h2>把这套学科网站带到你的课堂</h2>
-          <p>生命经纬 BioAtlas 采用 Clean 设计体系，结构清晰、易于维护。网站成品将随项目发布到 GitHub，可直接获取源码与访问链接。</p>
-        </div>
-        <a href="#top" class="btn" style="position:relative;z-index:2">返回顶部 ↑</a>
-      </div>
+    <div class="hl">
+      <div class="hl-item"><b>300dpi 高清</b><span>523 页页面重渲染，放大仍清晰；七上教材支持矢量逐级重绘。</span></div>
+      <div class="hl-item"><b>3D 手写笔记</b><span>笔、橡皮、撤销与清空，3D 摊开与平面模式共用一份笔迹。</span></div>
+      <div class="hl-item"><b>真 3D 场景</b><span>three.js 实时渲染的书桌、实验台与模型，可拖动、缩放、点选。</span></div>
+      <div class="hl-item"><b>横向分屏</b><span>五个板块一屏一页，左右滑动切换，也可用顶部导航直达。</span></div>
     </div>
   </section>
 </main>
 
-<footer id="about">
-  <div class="wrap">
-    <div class="foot-grid">
-      <div>
-        <div class="foot-brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>生命经纬 BioAtlas</div>
-        <p class="foot-about">依据「生物网站开发」笔记中的设计思路构建：3D 教科书 + 配套资源体系，覆盖教材课堂、考试评价、实验搭建与论文素材四大教学场景。</p>
-      </div>
-      <div class="foot-col"><h5>网站导航</h5><a href="world.html?v=2">3D 教材</a><a href="#pillars">核心板块</a><a href="#resources">配套资源</a><a href="#cta">关于项目</a></div>
-      <div class="foot-col"><h5>项目说明</h5><a href="#">设计来源：IMA 笔记</a><a href="#">设计体系：Clean</a><a href="#">发布计划：GitHub 公开仓库</a><a href="#">命名：生命经纬 BioAtlas</a></div>
-    </div>
-    <div class="foot-bottom">
-      <span>© 生命经纬 BioAtlas · 生物学科教学网站</span>
-      <span>设计依据：录音笔记「生物网站开发」｜待补充：小红书参考素材 · 无人机线索</span>
-    </div>
-  </div>
+<footer>
+  <span>© 生命经纬 BioAtlas · 中学生物数字化教学演示</span>
+  <span>教材页面版权归人民教育出版社所有，仅用于课堂教学演示；商用需取得授权。<a href="world.html#desk">进入 3D 书桌 →</a></span>
 </footer>
 
 <script>
-  // 3D book flip on click
-  document.querySelectorAll('.book').forEach(function(b){
-    b.addEventListener('click',function(){ b.classList.toggle('flipped'); });
-  });
-
-  // Resource data + tab filter
-  var resources = [
-    {cat:'courseware', tag:'同步课件', title:'细胞的基本结构 · 课件', desc:'配套 3D 教材第三章，含细胞器图解与课堂互动幻灯片。', meta:'必修一 · 12 页'},
-    {cat:'courseware', tag:'课件资源', title:'遗传因子的发现 · 教案', desc:'孟德尔定律教学设计，含情境导入与板书结构设计。', meta:'必修二 · 教案'},
-    {cat:'courseware', tag:'课堂素材', title:'光合作用 · 动画素材', desc:'光反应与暗反应动态演示素材，可用于课堂投屏讲解。', meta:'必修一 · 动画'},
-    {cat:'exam', tag:'命题设计', title:'章节测验 · 命题模板', desc:'围绕教材章节自动生成测验命题的标准化结构与难度配比。', meta:'评价工具'},
-    {cat:'exam', tag:'作业批改', title:'作业处理 · 批改流程', desc:'作业收集、批改与反馈的系统化流程说明与示例。', meta:'评价工具'},
-    {cat:'exam', tag:'题库组卷', title:'生物题库 · 组卷示例', desc:'按知识点与难度标签组合试卷的示例结构。', meta:'题库'},
-    {cat:'lab', tag:'实验方案', title:'观察植物细胞有丝分裂', desc:'含实验目的、材料用具、步骤与注意事项的完整方案。', meta:'实验资源'},
-    {cat:'lab', tag:'操作演示', title:'显微镜的使用 · 演示', desc:'显微镜操作要点的分步骤演示与常见错误提示。', meta:'实验资源'},
-    {cat:'lab', tag:'器材清单', title:'分子与细胞实验 · 器材', desc:'按实验项目整理的器材与试剂配置清单。', meta:'实验资源'},
-    {cat:'paper', tag:'学科论文', title:'细胞信号转导 · 综述', desc:'拓展阅读用的学科文章材料，支撑深度备课。', meta:'素材库'},
-    {cat:'paper', tag:'科普文章', title:'基因编辑技术 · 前沿', desc:'面向学生的科普拓展文章，连接课堂知识与前沿研究。', meta:'素材库'},
-    {cat:'paper', tag:'参考资料', title:'生物进化 · 文献汇编', desc:'与进化章节配套的参考文章与背景资料集合。', meta:'素材库'}
-  ];
-  var palette = [
-    {bg:'#e8f5ec', stroke:'#16a34a', icon:'doc'},
-    {bg:'#eef2fb', stroke:'#4f6fd0', icon:'doc'},
-    {bg:'#fdf3e7', stroke:'#d98a2b', icon:'play'},
-    {bg:'#f3ecfb', stroke:'#8b5cf6', icon:'check'},
-    {bg:'#e8f5ec', stroke:'#16a34a', icon:'check'},
-    {bg:'#eef2fb', stroke:'#4f6fd0', icon:'check'},
-    {bg:'#fdf3e7', stroke:'#d98a2b', icon:'flask'},
-    {bg:'#e8f5ec', stroke:'#16a34a', icon:'flask'},
-    {bg:'#eef2fb', stroke:'#4f6fd0', icon:'flask'},
-    {bg:'#f3ecfb', stroke:'#8b5cf6', icon:'paper'},
-    {bg:'#e8f5ec', stroke:'#16a34a', icon:'paper'},
-    {bg:'#fdf3e7', stroke:'#d98a2b', icon:'paper'}
-  ];
-  var icons = {
-    doc:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
-    play:'<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4V8Z"/>',
-    check:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-    flask:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M6.5 15h11"/>',
-    paper:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>'
-  };
-  var grid = document.getElementById('resGrid');
-  function render(cat){
-    var html='';
-    resources.forEach(function(r,i){
-      if(cat!=='all' && r.cat!==cat) return;
-      var p=palette[i%palette.length];
-      html+='<article class="res-card">'
-        +'<div class="res-thumb" style="background:'+p.bg+'"><span class="tag">'+r.tag+'</span><svg viewBox="0 0 24 24" fill="none" stroke="'+p.stroke+'" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[p.icon]+'</svg></div>'
-        +'<div class="res-body"><h4>'+r.title+'</h4><p>'+r.desc+'</p>'
-        +'<div class="res-meta"><span>'+r.meta+'</span><span class="more">查看 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></div></article>';
-    });
-    grid.innerHTML=html;
-  }
-  render('all');
-  document.querySelectorAll('.tab').forEach(function(t){
-    t.addEventListener('click',function(){
-      document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active');});
-      t.classList.add('active');
-      render(t.getAttribute('data-cat'));
-    });
-  });
+(function(){
+  var els=document.querySelectorAll('.mod');
+  if(!('IntersectionObserver' in window)){els.forEach(function(e){e.classList.add('in')});return;}
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12});
+  els.forEach(function(e,i){e.style.transitionDelay=(i%3*70)+'ms';io.observe(e)});
+})();
 </script>
 </body>
 </html>
