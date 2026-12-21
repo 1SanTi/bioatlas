@@ -1164,7 +1164,9 @@
       renderList(); paintNav(); closeList();
     }
 
+    var labBound = false;
     function bindButtons() {
+      if (labBound) return; labBound = true;
       var prev = $('#labFocusPrev'), next = $('#labFocusNext'), auto = $('#labAuto'), reset = $('#labReset'), demoBtn = $('#labDemo');
       if (prev) prev.addEventListener('click', function () { if (mod) goStep(demoStep - 1); });
       if (next) next.addEventListener('click', function () { if (mod) goStep(demoStep + 1); });
@@ -1211,6 +1213,7 @@
       });
       if (prevBtn) prevBtn.addEventListener('click', function () { var n = exps().length; if (n) paint((cur - 1 + n) % n); });
       if (nextBtn) nextBtn.addEventListener('click', function () { var n = exps().length; if (n) paint((cur + 1) % n); });
+      bindButtons();
       paint(cur);
       whenReady('BioLab3D', attach);
     }
