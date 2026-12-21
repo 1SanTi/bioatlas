@@ -196,7 +196,7 @@
           '<div class="doc-thumb" data-thumb="' + esc(f.id) + '"><span class="doc-badge">' + (TYPE_LABEL[f.kind] || 'FILE') + '</span></div>' +
           '<div class="doc-meta"><b title="' + esc(f.name) + '">' + esc(f.name) + '</b>' +
             '<span>' + esc(meta) + '</span>' +
-            (f.note ? '<small>' + esc(f.note) + '</small>' : '') +
+            '<small' + (f.note ? ' title="' + esc(f.note) + '"' : '') + '>' + (f.note ? esc(f.note) : '') + '</small>' +
           '</div>' +
           (f.builtin ? '' : '<button type="button" class="doc-del" data-del="' + esc(f.id) + '" aria-label="删除">删除</button>') +
         '</div>';
@@ -1451,7 +1451,7 @@
      点「白板」弹出一张浮窗白纸，可书写、缩放、拖动、多页编辑；工具收进笔筒，内容自动存本地。 */
   var WB_KEY = 'whiteboard';
   var wbEl, wbCard, wbBody, wbSheet, wbCanvas, wbCounter, wbPen, wbPot, wbPrev, wbNext, wbAdd, wbDel, wbUndo, wbClear;
-  var wbZoomOut, wbZoomIn, wbZoomReset, wbHint;
+  var wbZoomOut, wbZoomIn, wbZoomReset, wbHint, wbFull;
   var WB_S_MIN = 0.6, WB_S_MAX = 4.5;
   var wb = {
     open: false, loaded: false, pages: [[]], cur: 0,
@@ -1554,6 +1554,7 @@
       v.ty = Math.round((br.height - wb._h * v.s) / 2);
     }
     wbClampView(); wbApplyView(); wbPaint();
+    potClamp(wbPen, wbCard, 170);
     if (wbHint) wbHint.classList.toggle('hide', !!(wb.pages[wb.cur] && wb.pages[wb.cur].length));
   }
   function wbZoomAt(ns, cx, cy) {
@@ -1770,6 +1771,8 @@
     wb.cur_stroke = null; wb.sm = null; wb.ptrId = null;
     wb.view._user = false;
     wbEl.classList.add('on'); wbEl.setAttribute('aria-hidden', 'false');
+    wbEl.classList.remove('wb-big'); if (wbCard) wbCard.classList.remove('big');
+    if (wbFull) { wbFull.setAttribute('aria-label', '白板全屏'); wbFull.setAttribute('title', '全屏白板'); wbFull.setAttribute('aria-pressed', 'false'); }
     if (wbPen) wbPen.classList.remove('open');
     if (wbPot) wbPot.setAttribute('aria-expanded', 'false');
     wbLoad();
@@ -1781,6 +1784,71 @@
     wbFlush();
     wb.open = false; wb.gesture = null; wb.ptrs = {}; wb.pan = null; wb.pinch = null; wb.cur_stroke = null;
     wbEl.classList.remove('on'); wbEl.setAttribute('aria-hidden', 'true');
+  }
+
+  /* 笔筒可自由拖动：按住笔筒拖到顺手的位置；轻点仍然开合笔筒 */
+  function potClamp(host, boundsEl, minTopPad) {
+    if (!host || !boundsEl) return;
+    if (host.style.left === '' || host.style.left == null) return;
+    var l = parseFloat(host.style.left), t = parseFloat(host.style.top);
+    if (isNaN(l) || isNaN(t)) return;
+    var br = boundsEl.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    if (!br.width || !hr.width) return;
+    var maxL = Math.max(4, br.width - hr.width - 4), maxT = Math.max(4, br.height - hr.height - 4);
+    var minT = Math.min(minTopPad || 4, maxT);
+    var L = Math.max(4, Math.min(maxL, l)), T = Math.max(minT, Math.min(maxT, t));
+    host.style.left = L + 'px'; host.style.top = T + 'px';
+    host.classList.toggle('tray-right', (L + hr.width / 2) < br.width / 2);
+  }
+  function draggablePot(handle, host, boundsEl, minTopPad) {
+    if (!handle || !host || !boundsEl) return;
+    var drag = null;
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      var br = boundsEl.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      if (!br.width || !hr.width) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, l: hr.left - br.left, t: hr.top - br.top, w: hr.width, h: hr.height, br: br, moved: false };
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved) {
+        if (Math.abs(dx) + Math.abs(dy) < 10) return;
+        drag.moved = true;
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+        host.classList.add('dragging');
+        host.style.right = 'auto'; host.style.bottom = 'auto';
+        host.style.left = drag.l + 'px'; host.style.top = drag.t + 'px';
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
+      }
+      if (e.cancelable) e.preventDefault();
+      var maxL = Math.max(4, drag.br.width - drag.w - 4), maxT = Math.max(4, drag.br.height - drag.h - 4);
+      var minT = Math.min(minTopPad || 4, maxT);
+      var L = Math.max(4, Math.min(maxL, drag.l + dx)), T = Math.max(minT, Math.min(maxT, drag.t + dy));
+      host.style.left = L + 'px'; host.style.top = T + 'px';
+      host.classList.toggle('tray-right', (L + drag.w / 2) < drag.br.width / 2);
+    });
+    function finish(e) {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      var d = drag; drag = null;
+      try { handle.releasePointerCapture(e && e.pointerId !== undefined ? e.pointerId : d.id); } catch (err) {}
+      host.classList.remove('dragging');
+      if (d.moved) handle.__dragAt = Date.now();
+    }
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+  }
+  function wbSetFull(on) {
+    if (!wbEl) return;
+    wbEl.classList.toggle('wb-big', !!on);
+    if (wbCard) wbCard.classList.toggle('big', !!on);
+    if (wbFull) {
+      wbFull.setAttribute('aria-label', on ? '退出白板全屏' : '白板全屏');
+      wbFull.setAttribute('title', on ? '退出全屏' : '全屏白板');
+      wbFull.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    wbLayout();
+    requestAnimationFrame(function () { if (wb.open) wbLayout(); });
   }
 
   function init() {
@@ -1849,10 +1917,12 @@
       docInk.addEventListener('contextmenu', function (e) { if (inkOn()) e.preventDefault(); });
     }
     if (dpPot) dpPot.addEventListener('click', function () {
+      if (dpPot.__dragAt && Date.now() - dpPot.__dragAt < 450) return;
       if (!docPen) return;
       var open = docPen.classList.toggle('open');
       dpPot.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
+    draggablePot(dpPot, docPen, viewer, 170);
     if (dpTray) {
       dpTray.addEventListener('click', function (e) {
         var t = e.target.closest ? e.target.closest('.dp-tool[data-tool]') : null;
@@ -1954,6 +2024,7 @@
     wbUndo = document.getElementById('wbUndo'); wbClear = document.getElementById('wbClear');
     wbZoomOut = document.getElementById('wbZoomOut'); wbZoomIn = document.getElementById('wbZoomIn');
     wbZoomReset = document.getElementById('wbZoomReset'); wbHint = document.getElementById('wbHint');
+    wbFull = document.getElementById('wbFull');
     var wbCloseBtn = document.getElementById('wbClose');
     if (wbEl && wbCanvas) {
       if (wbCloseBtn) wbCloseBtn.addEventListener('click', wbClose);
@@ -1977,9 +2048,12 @@
       if (wbZoomIn) wbZoomIn.addEventListener('click', function () { wbZoomBy(1.22); });
       if (wbZoomReset) wbZoomReset.addEventListener('click', wbResetView);
       if (wbPot && wbPen) wbPot.addEventListener('click', function () {
+        if (wbPot.__dragAt && Date.now() - wbPot.__dragAt < 450) return;
         var open = wbPen.classList.toggle('open');
         wbPot.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
+      draggablePot(wbPot, wbPen, wbCard, 170);
+      if (wbFull) wbFull.addEventListener('click', function () { wbSetFull(!(wbCard && wbCard.classList.contains('big'))); });
       var wbTray = document.getElementById('wbTray');
       if (wbTray) wbTray.addEventListener('click', function (e) {
         var t = e.target.closest ? e.target.closest('.dp-tool[data-tool]') : null;

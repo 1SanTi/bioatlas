@@ -2532,3 +2532,49 @@ body[data-panel="1"] .stage3d::after{background:radial-gradient(120% 90% at 50% 
   .wb-pen .dp-colors,.wb-pen .dp-sizes{gap:6px}
   .dv-tools #docInkBtn,.dv-tools #docWbBtn{width:30px}
 }
+
+/* ============================================================
+   v12 · 文件卡片统一排版 + 白板全屏 + 笔筒自由拖动
+   ============================================================ */
+
+/* —— 文件卡片：等高、标题两行固定、其余文字单行省略 —— */
+.bk-shelf-files{align-items:stretch}
+.doc-card{height:100%}
+.doc-thumb{aspect-ratio:1 / 1.26;flex:none}
+.doc-meta{display:flex;flex-direction:column;min-width:0;width:100%}
+.doc-meta b{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  height:3em;line-height:1.5;min-height:3em;word-break:break-all;overflow-wrap:anywhere;
+}
+.doc-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.doc-meta small{
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+  min-height:1.5em;margin-top:4px;
+}
+
+/* —— 白板：默认更大 + 全屏切换 —— */
+.wb-card{width:min(1180px,96vw);height:min(800px,90vh)}
+.wb.wb-big{padding:0}
+.wb-card.big{
+  width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0;box-shadow:none;
+}
+.wb-full .i-collapse{display:none}
+.wb-card.big .wb-full .i-expand{display:none}
+.wb-card.big .wb-full .i-collapse{display:block}
+.wb-full[aria-pressed="true"]{background:var(--p-acc);color:#fff}
+.wb-full[aria-pressed="true"]:hover{background:var(--p-acc);color:#fff}
+
+/* —— 笔筒：可自由拖动 —— */
+.dp-pot{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.wb-pen,.doc-pen{transition:none}
+.wb-pen.dragging .dp-pot,.doc-pen.dragging .dp-pot{
+  transform:scale(1.06);background:var(--p-acc);color:#fff;border-color:var(--p-acc);
+  box-shadow:0 12px 30px rgba(16,70,40,.36);
+}
+.wb-pen.tray-right .dp-tray,.doc-pen.tray-right .dp-tray{right:auto;left:0}
+.doc-pen.tray-right .dp-tray{transform-origin:left bottom}
+.doc-pen:not(.tray-right) .dp-tray{transform-origin:right bottom}
+
+@media (max-width:760px){
+  .wb-card.big{width:100vw;height:100vh;height:100dvh;border-radius:0}
+}
