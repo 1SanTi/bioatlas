@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=44">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
@@ -133,8 +133,8 @@
           <button type="button" id="docZoomOut" aria-label="缩小">−</button>
           <span id="docCounter">—</span>
           <button type="button" id="docZoomIn" aria-label="放大">＋</button>
-          <button type="button" id="docInkBtn" class="dv-ink-btn" title="切换预览 / 笔记模式" aria-pressed="false"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>笔记</span></button>
-          <button type="button" id="docWbBtn" class="dv-ink-btn" title="打开白板"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>白板</span></button>
+          <button type="button" id="docInkBtn" class="dv-ink-btn" title="切换预览 / 笔记模式" aria-label="笔记模式" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+          <button type="button" id="docWbBtn" class="dv-ink-btn" title="打开白板（课堂板书 / 知识拓展）" aria-label="白板"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M8.2 12.4l2.4-2.4 1.8 1.8 3.4-3.6"/></svg></button>
           <button type="button" class="dv-fs" data-fs title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/></svg></button>
           <a id="docDownload" class="dv-dl" download>保存</a>
         </span>
@@ -144,12 +144,12 @@
       <div class="doc-pen" id="docPen" aria-hidden="true">
         <div class="dp-tray" id="dpTray" role="toolbar" aria-label="笔筒">
           <div class="dp-row">
-            <button type="button" class="dp-tool on" data-tool="pen">钢笔</button>
-            <button type="button" class="dp-tool" data-tool="marker">荧光笔</button>
-            <button type="button" class="dp-tool" data-tool="eraser">橡皮</button>
+            <button type="button" class="dp-tool on" data-tool="pen" title="钢笔" aria-label="钢笔"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button type="button" class="dp-tool" data-tool="marker" title="荧光笔" aria-label="荧光笔"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4z"/></svg></button>
+            <button type="button" class="dp-tool" data-tool="eraser" title="橡皮" aria-label="橡皮"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a1.98 1.98 0 0 1 0-2.8l9.6-9.6a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>
             <span class="dp-sep"></span>
-            <button type="button" class="dp-tool" id="dpUndo">撤销</button>
-            <button type="button" class="dp-tool" id="dpClear">清空本页</button>
+            <button type="button" class="dp-tool" id="dpUndo" title="撤销" aria-label="撤销"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+            <button type="button" class="dp-tool" id="dpClear" title="清空本页" aria-label="清空本页"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
           </div>
           <div class="dp-row dp-row2">
             <span class="dp-colors" id="dpColors">
@@ -241,8 +241,8 @@
       </div>
       <button id="rdToc" type="button" class="rd-btn">目录</button>
       <button id="rdFs" type="button" class="rd-btn" data-fs data-fs-off="退出" title="全屏阅读"><span class="fs-label">全屏</span></button>
-      <button id="rdWb" type="button" class="rd-btn" title="白板：课堂板书 / 知识拓展">白板</button>
-      <button id="rdInk" type="button" class="rd-btn" aria-pressed="false" title="在书页上写笔记（3D 摊开 / 平面均可）">✎ 笔记</button>
+      <button id="rdWb" type="button" class="rd-btn rd-ico" title="白板：课堂板书 / 知识拓展" aria-label="白板"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M8.2 12.4l2.4-2.4 1.8 1.8 3.4-3.6"/></svg></button>
+      <button id="rdInk" type="button" class="rd-btn rd-ico" aria-pressed="false" title="在书页上写笔记（3D 摊开 / 平面均可）" aria-label="笔记"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
       <button id="rdClose" type="button" class="rd-btn rd-x" aria-label="关闭">✕</button>
     </div>
   </header>
@@ -273,11 +273,11 @@
   </div>
   <div class="ink-bar pot" id="inkBar" role="toolbar" aria-label="笔记工具">
     <div class="ink-tools" id="inkTools">
-      <button id="inkPen" type="button" class="ink-tool on">✎ 笔</button>
-      <button id="inkEraser" type="button" class="ink-tool">◻ 橡皮</button>
-      <button id="inkUndo" type="button" class="ink-tool">↶ 撤销</button>
-      <button id="inkClear" type="button" class="ink-tool">清空本页</button>
-      <button id="inkClose" type="button" class="ink-tool done">完成</button>
+      <button id="inkPen" type="button" class="ink-tool on" title="笔" aria-label="笔"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+      <button id="inkEraser" type="button" class="ink-tool" title="橡皮" aria-label="橡皮"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a1.98 1.98 0 0 1 0-2.8l9.6-9.6a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>
+      <button id="inkUndo" type="button" class="ink-tool" title="撤销" aria-label="撤销"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button id="inkClear" type="button" class="ink-tool" title="清空本页" aria-label="清空本页"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
+      <button id="inkClose" type="button" class="ink-tool done" title="完成并退出笔记" aria-label="完成"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
     </div>
     <button id="inkPot" type="button" class="ink-pot" aria-label="笔筒：展开或收起笔记工具" aria-expanded="false" title="笔筒">✎</button>
   </div>
@@ -287,58 +287,67 @@
   </aside>
 </div>
 
-<!-- 白板：课堂板书 / 知识拓展（按钮打开后是一张白纸，可直接书写编辑） -->
+<!-- 白板：课堂板书 / 知识拓展（浮窗卡片，可缩放、拖动、多页书写，工具收进笔筒） -->
 <div class="wb" id="wb" aria-hidden="true" role="dialog" aria-label="白板">
-  <header class="wb-top">
-    <button type="button" class="wb-back" id="wbClose">‹ 退出白板</button>
-    <b class="wb-title">白板<em>课堂板书 · 知识拓展</em></b>
-    <div class="wb-pages">
-      <button type="button" id="wbPrev" class="wb-pg" aria-label="上一页板" title="上一页">‹</button>
-      <span id="wbCounter">1 / 1</span>
-      <button type="button" id="wbNext" class="wb-pg" aria-label="下一页板" title="下一页">›</button>
-      <button type="button" id="wbAdd" class="wb-act" title="新加一页白板">＋ 加一页</button>
-      <button type="button" id="wbDel" class="wb-act" title="删除当前页">删除本页</button>
-    </div>
-  </header>
-  <div class="wb-body" id="wbBody">
-    <div class="wb-sheet" id="wbSheet">
-      <canvas id="wbCanvas" aria-label="白板画布"></canvas>
-    </div>
-  </div>
-  <div class="wb-pen open" id="wbPen">
-    <div class="dp-tray" id="wbTray" role="toolbar" aria-label="白板笔筒">
-      <div class="dp-row">
-        <button type="button" class="dp-tool on" data-tool="pen">钢笔</button>
-        <button type="button" class="dp-tool" data-tool="marker">荧光笔</button>
-        <button type="button" class="dp-tool" data-tool="eraser">橡皮</button>
-        <span class="dp-sep"></span>
-        <button type="button" class="dp-tool" id="wbUndo">撤销</button>
-        <button type="button" class="dp-tool" id="wbClear">清空本页</button>
+  <div class="wb-card" id="wbCard">
+    <header class="wb-top">
+      <button type="button" class="wb-back" id="wbClose" title="关闭白板" aria-label="关闭白板"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <b class="wb-title">白板<em>课堂板书 · 知识拓展</em></b>
+      <div class="wb-pages">
+        <button type="button" id="wbPrev" class="wb-pg" aria-label="上一页" title="上一页">‹</button>
+        <span id="wbCounter">1 / 1</span>
+        <button type="button" id="wbNext" class="wb-pg" aria-label="下一页" title="下一页">›</button>
+        <span class="wb-vsep"></span>
+        <button type="button" id="wbAdd" class="wb-pg" aria-label="加一页" title="加一页白板"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="wbDel" class="wb-pg" aria-label="删除本页" title="删除本页"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
+        <span class="wb-vsep"></span>
+        <button type="button" id="wbZoomOut" class="wb-pg" aria-label="缩小" title="缩小">−</button>
+        <button type="button" id="wbZoomReset" class="wb-zoom-pct" aria-label="恢复适合窗口" title="适合窗口">100%</button>
+        <button type="button" id="wbZoomIn" class="wb-pg" aria-label="放大" title="放大">＋</button>
       </div>
-      <div class="dp-row dp-row2">
-        <span class="dp-colors" id="wbColors">
-          <button type="button" class="dp-dot on" data-color="#1f2937" style="--c:#1f2937" aria-label="黑色"></button>
-          <button type="button" class="dp-dot" data-color="#d92d20" style="--c:#d92d20" aria-label="红色"></button>
-          <button type="button" class="dp-dot" data-color="#1d6fe0" style="--c:#1d6fe0" aria-label="蓝色"></button>
-          <button type="button" class="dp-dot" data-color="#15803d" style="--c:#15803d" aria-label="绿色"></button>
-          <button type="button" class="dp-dot" data-color="#c2620a" style="--c:#c2620a" aria-label="橙色"></button>
-          <button type="button" class="dp-dot" data-color="#eab308" style="--c:#eab308" aria-label="黄色"></button>
-        </span>
-        <span class="dp-sep"></span>
-        <span class="dp-sizes" id="wbSizes">
-          <button type="button" class="dp-size" data-size="2" aria-label="细"><i style="--s:4px"></i></button>
-          <button type="button" class="dp-size on" data-size="3" aria-label="中"><i style="--s:7px"></i></button>
-          <button type="button" class="dp-size" data-size="4.6" aria-label="粗"><i style="--s:11px"></i></button>
-        </span>
+    </header>
+    <div class="wb-body" id="wbBody">
+      <div class="wb-sheet" id="wbSheet">
+        <canvas id="wbCanvas" aria-label="白板画布"></canvas>
       </div>
+      <div class="wb-hint" id="wbHint">双指可缩放、拖动 · 笔筒里切换工具</div>
     </div>
-    <button type="button" class="dp-pot" id="wbPot" aria-label="笔筒：展开或收起工具" aria-expanded="true" title="笔筒">✎</button>
+    <div class="wb-pen" id="wbPen">
+      <div class="dp-tray" id="wbTray" role="toolbar" aria-label="白板笔筒">
+        <div class="dp-row">
+          <button type="button" class="dp-tool" data-tool="hand" title="移动画布" aria-label="移动画布"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></button>
+          <button type="button" class="dp-tool on" data-tool="pen" title="钢笔" aria-label="钢笔"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+          <button type="button" class="dp-tool" data-tool="marker" title="荧光笔" aria-label="荧光笔"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4z"/></svg></button>
+          <button type="button" class="dp-tool" data-tool="eraser" title="橡皮" aria-label="橡皮"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a1.98 1.98 0 0 1 0-2.8l9.6-9.6a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>
+          <span class="dp-sep"></span>
+          <button type="button" class="dp-tool" id="wbUndo" title="撤销" aria-label="撤销"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+          <button type="button" class="dp-tool" id="wbClear" title="清空本页" aria-label="清空本页"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
+        </div>
+        <div class="dp-row dp-row2">
+          <span class="dp-colors" id="wbColors">
+            <button type="button" class="dp-dot on" data-color="#1f2937" style="--c:#1f2937" aria-label="黑色"></button>
+            <button type="button" class="dp-dot" data-color="#d92d20" style="--c:#d92d20" aria-label="红色"></button>
+            <button type="button" class="dp-dot" data-color="#1d6fe0" style="--c:#1d6fe0" aria-label="蓝色"></button>
+            <button type="button" class="dp-dot" data-color="#15803d" style="--c:#15803d" aria-label="绿色"></button>
+            <button type="button" class="dp-dot" data-color="#c2620a" style="--c:#c2620a" aria-label="橙色"></button>
+            <button type="button" class="dp-dot" data-color="#eab308" style="--c:#eab308" aria-label="黄色"></button>
+          </span>
+          <span class="dp-sep"></span>
+          <span class="dp-sizes" id="wbSizes">
+            <button type="button" class="dp-size" data-size="2" aria-label="细"><i style="--s:4px"></i></button>
+            <button type="button" class="dp-size on" data-size="3" aria-label="中"><i style="--s:7px"></i></button>
+            <button type="button" class="dp-size" data-size="4.6" aria-label="粗"><i style="--s:11px"></i></button>
+          </span>
+        </div>
+      </div>
+      <button type="button" class="dp-pot" id="wbPot" aria-label="笔筒：展开或收起工具" aria-expanded="false" title="笔筒"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 2 2-7 7-2-2z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg></button>
+    </div>
   </div>
 </div>
 
 <script src="data.js?v=8"></script>
 <script src="app.js?v=41"></script>
-<script src="shelf.js?v=7"></script>
+<script src="shelf.js?v=8"></script>
 <script type="module" src="scene3d.js?v=19"></script>
 <script type="module" src="lab3d.js?v=6"></script>
 <script type="module" src="models3d.js?v=4"></script>
