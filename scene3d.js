@@ -168,6 +168,8 @@ function liveKeys() {
   const s = new Set();
   const b = openB && openB.userData.book;
   if (b) { s.add(b.id + ':' + (2 * openSpread + 1)); s.add(b.id + ':' + (2 * openSpread + 2)); }
+  /* 书桌上合着的教材封面也正在显示，不能被 LRU 淘汰（淘汰即 dispose，封面会变白） */
+  closed.forEach((g) => { const ub = g.userData && g.userData.book; if (ub) s.add(ub.id + ':1'); });
   return s;
 }
 function evictMap(map, max) {
@@ -234,11 +236,13 @@ function loadPageTex(book, n, hi) {
       } catch (e) { finish(paperTex); }
     };
     im.onerror = () => {
-      /* 偶尔一次网络抖动重试一次；仍失败回退纸面且不缓存，下次再试 */
+      /* 网络抖动时最多重试两次（0.6s / 1.6s）；仍失败回退纸面且不缓存，下次再试（书桌面板会调用 refreshClosedCovers 重试） */
       if (done) return;
-      if (tries++ < 1) {
+      const delays = [600, 1600];
+      if (tries < delays.length) {
+        const wait = delays[tries++];
         const u = pageSrc(book, n);
-        setTimeout(() => { if (!done) im.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }, 600);
+        setTimeout(() => { if (!done) im.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }, wait);
         return;
       }
       finish(paperTex);
@@ -314,6 +318,23 @@ function makeClosed(b) {
   scene.add(g);
   closed.push(g);
   return g;
+}
+
+/* 封面临时加载失败（弱网/抖动）时回退成了纸面贴图：回到书桌或面板重新可见时自动重试，直到封面出来 */
+let coverRetryT = 0, coverRetryN = 0;
+function refreshClosedCovers() {
+  clearTimeout(coverRetryT); coverRetryT = 0;
+  let pending = 0;
+  closed.forEach((g) => {
+    const u = g.userData, b = u && u.book;
+    if (!b || !u.face || u.face.material.map !== paperTex) return;
+    pending++;
+    pageTex(b, 1).then((t) => {
+      if (t && t !== paperTex && u.face.material.map === paperTex) setMap(u.face.material, t);
+    });
+  });
+  if (pending && coverRetryN < 4) { coverRetryN++; coverRetryT = setTimeout(refreshClosedCovers, 5000); }
+  else if (!pending) coverRetryN = 0;
 }
 
 function preset(name) {
@@ -1145,6 +1166,7 @@ api.leave = function () {
   if (openB) { scene.remove(openB); openB = null; }
   closed.forEach((g) => { const u = g.userData; u.sink = 1; g.visible = true; u.cover = 0; u.lift = 0; u.tilt = 0; u.hov = false; });
   Object.assign(goal, preset('start'));
+  refreshClosedCovers();
 };
 /* 翻页纸当前角度与可见性（自动化测试用） */
 /* 仅测试：清空贴图缓存 */
@@ -1194,7 +1216,7 @@ api.panel = function (on) {
   var deskActive = document.body.dataset.panel == null || document.body.dataset.panel === '0';
   document.body.classList.toggle('gl-clean', !!on && deskActive);
   if (!on) document.body.classList.remove('nav-open');
-  if (on) resize();
+  if (on) { resize(); refreshClosedCovers(); }
 };
 
 (D.books || []).forEach(makeClosed);
