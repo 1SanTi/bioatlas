@@ -1060,7 +1060,7 @@
     var demo = false, demoT = 0, demoStep = 0;
     function stepCount() { var e = (D.experiments || [])[cur]; return ((e && e.steps) || []).length || 1; }
     function stepUI(k) {
-      var lis = $('.ld-steps li', detail);
+      var lis = $$('.ld-steps li', detail);
       lis.forEach(function (x, i) { x.classList.toggle('on', i === k); });
       demoStep = k;
       if (chip) {
