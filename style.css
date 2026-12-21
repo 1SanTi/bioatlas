@@ -2051,3 +2051,88 @@ body.room .panel{background:var(--p-paper)}
   .mn-now{min-width:92px}
   #modelList{bottom:84px;grid-template-columns:1fr 1fr;gap:6px;padding:10px}
 }
+
+/* ============================================================
+   v7 · 全屏沉浸模式 + 干净的 3D 舞台 + Word 富文本
+   ============================================================ */
+/* 顶栏里的全屏按钮（与「← 首页」同款白色细边） */
+.fs-btn-top{
+  appearance:none;display:inline-flex;align-items:center;gap:5px;
+  height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--p-rule-2);
+  background:#fff;color:var(--p-ink);font-family:var(--font);font-size:12.5px;cursor:pointer;white-space:nowrap;
+  transition:border-color .18s,color .18s;
+}
+.fs-btn-top:hover{border-color:var(--p-acc);color:var(--p-acc)}
+
+/* 退出全屏：只在 body.fs 时出现，固定在右上角，任何页面都在同一位置 */
+.fs-exit{
+  appearance:none;position:fixed;top:max(10px,env(safe-area-inset-top));right:12px;z-index:400;
+  display:none;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.28);background:rgba(12,22,17,.74);color:#f2fbf5;
+  font-family:var(--font);font-size:12.5px;letter-spacing:.04em;cursor:pointer;white-space:nowrap;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 22px rgba(0,0,0,.28);
+}
+body.fs .fs-exit{display:inline-flex}
+.fs-exit:hover{background:rgba(12,22,17,.92)}
+
+/* 沉浸态：隐藏站点顶栏、面板标题、说明文字等一切与内容无关的东西 */
+body.fs #top{display:none}
+body.fs .track{top:0}
+body.fs .gl-fab,body.fs .gl-hintbar{display:none}
+body.fs .stage-tools{right:124px}
+body.fs .panel-exam .exam-wrap{padding-top:14px}
+body.fs .exam-head{border-bottom:0;padding-bottom:0;padding-right:112px;justify-content:flex-end}
+body.fs .exam-head > div:first-child{display:none}
+body.fs .shelf-tip{display:none}
+body.fs .paper-fs{display:none}
+body.fs .panel-paper .panel-head{display:none}
+body.fs .panel-paper .paper-wrap{padding-top:14px}
+body.fs .paper-note{display:none}
+body.fs .reader .rd-top{display:none}
+body.fs .dv-top{padding-right:126px}
+
+/* 论文库右上角全屏按钮（固定于面板右上角，不随内容滚动） */
+.panel-paper{position:relative}
+.paper-fs{position:absolute;top:18px;right:clamp(16px,4vw,56px);z-index:8;height:36px;padding:0 16px;font-size:12.5px}
+
+/* 3D 书桌右上角：全屏按钮挨着 ☰ */
+.gl-fs{right:calc(clamp(12px,2.4vw,28px) + 48px);padding:0 13px}
+
+/* 实验室步骤条：‹ 步骤 › 三颗小圆角按钮，去掉文字长条 */
+.stage-foot{gap:8px}
+.s-stepbtn{
+  appearance:none;flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  font-family:var(--font);font-size:19px;line-height:1;color:#eaf7ee;padding:0 0 2px;
+  background:rgba(10,28,21,.68);border:1px solid rgba(190,240,210,.32);cursor:pointer;pointer-events:auto;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:.18s;
+}
+.s-stepbtn:hover,.s-stepbtn:active{background:#eafaf0;color:#0f3b25;border-color:#eafaf0}
+.s-step{max-width:min(56vw,360px)}
+
+/* Word 富文本：表格 / 图片 / 列表 */
+.dv-doc .dv-tbl-wrap{width:100%;overflow-x:auto;margin:6px 0 16px;-webkit-overflow-scrolling:touch}
+.dv-doc table.dv-tbl{width:100%;border-collapse:collapse;font-size:13.8px;line-height:1.75;color:var(--p-ink-2)}
+.dv-tbl td{border:1px solid #cddccd;padding:6px 9px;vertical-align:top;word-break:break-word;text-align:left}
+.dv-tbl td .dv-p{margin:0 0 4px;font-size:13.8px;line-height:1.7}
+.dv-tbl td .dv-p:last-child{margin-bottom:0}
+.dv-tbl td .dv-h1,.dv-tbl td .dv-h2,.dv-tbl td .dv-h3{font-size:14px;margin:0 0 4px}
+.dv-doc .dv-wimg{display:block;max-width:100%;height:auto;margin:10px auto;border:1px solid var(--p-rule)}
+.dv-doc .dv-li{position:relative;padding-left:1.5em;margin:0 0 8px}
+.dv-doc .dv-li::before{content:"•";position:absolute;left:.35em;top:0;color:var(--p-acc);font-weight:700}
+.dv-doc .dv-li.l2{margin-left:1.5em}
+.dv-doc .dv-li.l3{margin-left:3em}
+.dv-doc .dv-li.l4{margin-left:4.5em}
+.dv-doc b{font-weight:600;color:var(--p-ink)}
+.dv-doc u{text-decoration:underline;text-underline-offset:3px}
+.dv-doc .dv-h1:first-child{margin-top:0}
+.dv-doc{font-size:15.2px;line-height:2}
+.dv-doc .dv-p{margin:0 0 10px}
+
+@media (max-width:760px){
+  .fs-btn-top{display:none}
+  body.fs .stage-tools{right:118px}
+  body.fs .dv-top{padding-right:110px}
+  body.fs .exam-head{padding-right:98px}
+  .paper-fs{top:14px;right:14px;height:32px;padding:0 12px;font-size:12px}
+  .s-step{max-width:58vw}
+}

@@ -505,8 +505,8 @@ function hideSheet() {
 }
 /* 翻页动画：dir=1 向后翻，-1 向前翻；完成后回调新的跨页序号。
    下一页两页在上一跨页显示时已由 preloadNext 预载进缓存 → 这里立刻开始动画；
-   万一还没就绪，最多等 280ms 就照样翻（不等网络），贴图晚到再补上。
-   因此「点了下一页还停在上一页、只能刷新」的情况不会再出现。 */
+   万一还没就绪，就等落定跨页两页贴图全部到位再开始翻页：
+   不等就翻会让薄片用白纸上屏、落定后露出旧页（看起来像空白页，且页数与书上内容对不上）。 */
 function flip(dir, cb) {
   if (!openB || busy) return false;
   const b = openB.userData.book;
@@ -572,9 +572,9 @@ function flip(dir, cb) {
   const ready = need.every((n) => texCache.has(b.id + ':' + n)) || need.every((n) => hiCache.has(b.id + ':' + n));
   if (ready) kick();
   else {
+    /* 必须等本跨页与落定跨页的贴图都到位再翻页：否则薄片会用白纸上屏、落定后露出旧页（看起来像空白页且页数对不上） */
     if (api.onWait) api.onWait(true);
-    all.then(() => { if (!kicked) kick(); });
-    setTimeout(() => { if (!kicked) kick(); }, 280);
+    all.then(() => { if (!kicked) kick(); else if (api.onWait) api.onWait(false); });
   }
   return true;
 }
@@ -1023,7 +1023,25 @@ api.enter = function (book, k, mode) {
   if (zoomRatio() >= HI_MIN) requestHi(k);
   redrawInk();
 };
-api.show = function (k) { if (!openB) return; hideSheet(); paintSpread(k); };
+api.show = function (k, cb) {
+  if (!openB) return;
+  hideSheet();
+  const b = openB.userData.book;
+  const l = 2 * k + 1, r = 2 * k + 2;
+  const has = () => texCache.has(b.id + ':' + l) && texCache.has(b.id + ':' + r);
+  const go = () => {
+    if (!openB || openB.userData.book !== b) return;
+    paintSpread(k);
+    if (cb) cb(k);
+  };
+  if (has()) { go(); return; }
+  /* 跳页时同样等两页贴图到位再上屏，避免计数器与书页内容错位 */
+  if (api.onWait) api.onWait(true);
+  Promise.all([pageTex(b, l), pageTex(b, r)]).then(() => {
+    go();
+    if (api.onWait) api.onWait(false);
+  });
+};
 api.setMode = function (mode) { applyMode(mode); };
 function applyMode(mode) {
   viewMode = mode;

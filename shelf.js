@@ -307,7 +307,7 @@
     function getText(name) {
       return getBytes(name).then(function (b) { return b ? td.decode(b) : null; });
     }
-    return Promise.resolve({ names: Object.keys(entries), getText: getText });
+    return Promise.resolve({ names: Object.keys(entries), getText: getText, getBytes: getBytes });
   }
   function xmlCols(xml, tag) {
     var out = [], re = new RegExp('<(?:\\w+:)?' + tag + '[\\s>][\\s\\S]*?<\\/(?:\\w+:)?' + tag + '>|<(?:\\w+:)?' + tag + '\\s*\\/>', 'g');
@@ -322,7 +322,214 @@
   function stripTags(s) {
     return s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
   }
-  function parseDocx(xml) {
+  /* ---- DOCX 富文本解析（v2）：按文档顺序输出 段落 / 标题 / 列表 / 表格 / 图片 ----
+     旧版只抓全文的 w:p 文字：表格里的图片、文本框、对齐与粗体全都丢了，
+     用户会看到「显示不全」。新版沿 body 子节点顺序遍历，表格输出真 <table>，
+     嵌入图片从 word/media 解出转 blob URL 内联显示；解析异常时退回旧版纯文本。 */
+  var DOCX_IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
+  var wGet = function (el, local, attr) {
+    if (!el) return '';
+    var arr = el.getElementsByTagNameNS('*', local);
+    if (!arr || !arr.length) return '';
+    var a = attr || 'val';
+    var v = arr[0].getAttribute('w:' + a);
+    if (v == null) v = arr[0].getAttribute(a);
+    return v == null ? '' : v;
+  };
+  function docxZipPath(target) {
+    var t = String(target || '').replace(/^\/+/, '').replace(/\\/g, '/');
+    if (/^word\//i.test(t)) return t;
+    var parts = ('word/' + t).split('/'), out = [];
+    parts.forEach(function (p) { if (!p || p === '.') return; if (p === '..') out.pop(); else out.push(p); });
+    return out.join('/');
+  }
+  function docxRid(node) {
+    var NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    var blips = node.getElementsByTagNameNS('*', 'blip');
+    for (var i = 0; i < blips.length; i++) {
+      var v = blips[i].getAttributeNS(NS_R, 'embed') || blips[i].getAttribute('r:embed');
+      if (v) return v;
+    }
+    var imd = node.getElementsByTagNameNS('*', 'imagedata');
+    for (var k = 0; k < imd.length; k++) {
+      var v2 = imd[k].getAttributeNS(NS_R, 'id') || imd[k].getAttribute('r:id');
+      if (v2) return v2;
+    }
+    return '';
+  }
+  function docxImgHtml(node, ctx) {
+    var rid = docxRid(node);
+    if (!rid || !ctx.rels || !ctx.rels[rid]) return '';
+    if (ctx.wanted.indexOf(rid) < 0) ctx.wanted.push(rid);
+    return '<img class="dv-wimg" data-rid="' + esc(rid) + '" alt="">';
+  }
+  function docxRunHtml(run, ctx) {
+    var out = '', hasImg = false, kids = run.childNodes;
+    function child(n) {
+      if (n.nodeType !== 1) return;
+      var ln = n.localName;
+      if (ln === 't') out += esc(n.textContent || '');
+      else if (ln === 'tab') out += '\u3000';
+      else if (ln === 'br' || ln === 'cr') out += '<br>';
+      else if (ln === 'noBreakHyphen') out += '-';
+      else if (ln === 'sym') {
+        var code = n.getAttribute('w:char') || n.getAttribute('char');
+        if (code) { var c = parseInt(code, 16); if (c > 0) out += esc(String.fromCharCode(c)); }
+      }
+      else if (ln === 'drawing' || ln === 'pict' || ln === 'object') {
+        var im = docxImgHtml(n, ctx);
+        if (im) { out += im; hasImg = true; }
+      }
+      else if (ln === 'AlternateContent') {
+        var pick = n.getElementsByTagNameNS('*', 'Choice')[0] || n.getElementsByTagNameNS('*', 'Fallback')[0];
+        if (pick) for (var k = 0; k < pick.childNodes.length; k++) child(pick.childNodes[k]);
+      }
+    }
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].nodeType === 1 && kids[i].localName === 'rPr') continue;
+      child(kids[i]);
+    }
+    if (!out) return '';
+    if (!hasImg) {
+      var rPr = run.getElementsByTagNameNS('*', 'rPr')[0];
+      if (rPr) {
+        var b = rPr.getElementsByTagNameNS('*', 'b')[0], it = rPr.getElementsByTagNameNS('*', 'i')[0], u = rPr.getElementsByTagNameNS('*', 'u')[0];
+        var off = function (el) { if (!el) return true; var v = el.getAttribute('w:val') || el.getAttribute('val'); return v === '0' || v === 'false' || v === 'none'; };
+        if (b && !off(b)) out = '<b>' + out + '</b>';
+        if (it && !off(it)) out = '<em>' + out + '</em>';
+        if (u && !off(u)) out = '<u>' + out + '</u>';
+      }
+    }
+    return out;
+  }
+  function docxParaHtml(p, ctx) {
+    var pPr = null, i;
+    for (i = 0; i < p.childNodes.length; i++) { if (p.childNodes[i].nodeType === 1 && p.childNodes[i].localName === 'pPr') { pPr = p.childNodes[i]; break; } }
+    var style = '', align = '', isList = false, lvl = 0, headingLvl = 0, indent = false;
+    if (pPr) {
+      style = wGet(pPr, 'pStyle');
+      align = wGet(pPr, 'jc');
+      if (pPr.getElementsByTagNameNS('*', 'numPr').length) {
+        isList = true;
+        var il = pPr.getElementsByTagNameNS('*', 'ilvl')[0];
+        if (il) lvl = parseInt(il.getAttribute('w:val') || il.getAttribute('val') || '0', 10) || 0;
+      }
+      var ol = pPr.getElementsByTagNameNS('*', 'outlineLvl')[0];
+      if (ol) { var lv = parseInt(ol.getAttribute('w:val') || ol.getAttribute('val') || '9', 10); if (lv >= 0 && lv <= 2) headingLvl = lv + 1; }
+      var ind = pPr.getElementsByTagNameNS('*', 'ind')[0];
+      if (ind) {
+        var flc = parseInt(ind.getAttribute('w:firstLineChars') || ind.getAttribute('firstLineChars') || '0', 10) || 0;
+        var fl = parseInt(ind.getAttribute('w:firstLine') || ind.getAttribute('firstLine') || '0', 10) || 0;
+        if (flc >= 100 || fl >= 300) indent = true;
+      }
+    }
+    var inner = '', hasImg = false;
+    function walk(node) {
+      var ch = node.childNodes;
+      for (var k = 0; k < ch.length; k++) {
+        var c = ch[k];
+        if (c.nodeType !== 1) continue;
+        var ln = c.localName;
+        if (ln === 'pPr') continue;
+        if (ln === 'r') {
+          var h = docxRunHtml(c, ctx);
+          if (h) { inner += h; if (h.indexOf('<img') >= 0) hasImg = true; }
+        } else if (ln === 'hyperlink' || ln === 'ins' || ln === 'smartTag' || ln === 'sdt' || ln === 'sdtContent' || ln === 'fldSimple' || ln === 'moveTo' || ln === 'customXml') {
+          walk(c);
+        }
+        /* 跳过 w:del / w:moveFrom / bookmarkStart / proofErr / commentReference */
+      }
+    }
+    walk(p);
+    if (!inner && !hasImg) return '';
+    var text = inner.replace(/<[^>]+>/g, '').replace(/\u3000/g, ' ').trim();
+    if (!text && !hasImg) return '';
+    /* 标题识别：outlineLvl / styles.xml 里的样式名（Heading N、标题 N、Title）→ 再看版式启发式。
+       不能拿数字样式 id 当标题（不少中文 Word 文档里 "2" 是 Body Text 正文样式）。 */
+    var stInfo = (style && ctx.styles && ctx.styles[style]) || null;
+    var stName = stInfo ? (stInfo.name || '') : '';
+    var tag = '';
+    var olv = headingLvl || (stInfo && stInfo.outline ? stInfo.outline : 0);
+    if (olv) tag = 'dv-h' + olv;
+    else if (/^(title|标题)$/i.test(stName) || /^(Title|标题)$/.test(style)) tag = 'dv-h1';
+    else if (/heading\s*(\d)/i.test(stName) || /heading\s*(\d)/i.test(style)) tag = 'dv-h' + Math.min(3, parseInt(RegExp.$1 || '1', 10) || 1);
+    else if (/标题\s*(\d)/.test(stName)) tag = 'dv-h' + Math.min(3, parseInt(RegExp.$1 || '1', 10) || 1);
+    else if (!hasImg && align === 'center' && text.length <= 32 && !/[。；，,、]$/.test(text)) tag = 'dv-h1';
+    else if (!hasImg && text.length <= 30 && !/[。；，,、]$/.test(text) && /^(?:[一二三四五六七八九十]{1,3}[、．.]|[（(][一二三四五六七八九十\d]{1,3}[)）]|\d{1,2}[、．.)）]\s*\D|第[一二三四五六七八九十\d]{1,3}[章节部分])/.test(text)) {
+      tag = /^[（(]/.test(text) ? 'dv-h3' : 'dv-h2';
+    }
+    var cls = tag ? tag : ('dv-p' + (isList ? ' dv-li l' + Math.min(3, lvl + 1) : ''));
+    var st = '';
+    if (align === 'center') st = ' style="text-align:center"';
+    else if (align === 'right' || align === 'end') st = ' style="text-align:right"';
+    else if (indent && !tag) st = ' style="text-indent:2em"';
+    return '<div class="' + cls + '"' + st + '>' + inner + '</div>';
+  }
+  function docxTableHtml(tbl, ctx) {
+    var trs = [];
+    (function collect(node) {
+      for (var i = 0; i < node.childNodes.length; i++) {
+        var c = node.childNodes[i];
+        if (c.nodeType !== 1) continue;
+        if (c.localName === 'tr') trs.push(c);
+        else if (c.localName === 'sdt' || c.localName === 'sdtContent' || c.localName === 'customXml') collect(c);
+      }
+    })(tbl);
+    if (!trs.length) return '';
+    var html = '<div class="dv-tbl-wrap"><table class="dv-tbl">';
+    for (var r = 0; r < trs.length; r++) {
+      var tr = trs[r], tcs = [];
+      for (var i = 0; i < tr.childNodes.length; i++) { if (tr.childNodes[i].nodeType === 1 && tr.childNodes[i].localName === 'tc') tcs.push(tr.childNodes[i]); }
+      if (!tcs.length) continue;
+      html += '<tr>';
+      for (var k = 0; k < tcs.length; k++) {
+        var tc = tcs[k], span = 1, cont = false, tcPr = null, j;
+        for (j = 0; j < tc.childNodes.length; j++) { if (tc.childNodes[j].nodeType === 1 && tc.childNodes[j].localName === 'tcPr') { tcPr = tc.childNodes[j]; break; } }
+        if (tcPr) {
+          var gs = tcPr.getElementsByTagNameNS('*', 'gridSpan')[0];
+          if (gs) span = Math.max(1, parseInt(gs.getAttribute('w:val') || gs.getAttribute('val') || '1', 10) || 1);
+          var vm = tcPr.getElementsByTagNameNS('*', 'vMerge')[0];
+          if (vm) { var vv = vm.getAttribute('w:val') || vm.getAttribute('val'); if (vv !== 'restart') cont = true; }
+        }
+        if (cont) continue;   /* 被上方合并掉的单元格不重复输出 */
+        var cell = '';
+        for (var c2 = 0; c2 < tc.childNodes.length; c2++) {
+          var cc = tc.childNodes[c2];
+          if (cc.nodeType !== 1) continue;
+          if (cc.localName === 'p') cell += docxParaHtml(cc, ctx);
+          else if (cc.localName === 'tbl') cell += docxTableHtml(cc, ctx);
+          else if (cc.localName === 'sdt' || cc.localName === 'sdtContent') {
+            for (var c3 = 0; c3 < cc.childNodes.length; c3++) {
+              var q = cc.childNodes[c3];
+              if (q.nodeType === 1 && q.localName === 'p') cell += docxParaHtml(q, ctx);
+            }
+          }
+        }
+        html += '<td' + (span > 1 ? ' colspan="' + span + '"' : '') + '>' + cell + '</td>';
+      }
+      html += '</tr>';
+    }
+    return html + '</table></div>';
+  }
+  function docxBlocksHtml(xml, ctx) {
+    var doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('bad-docx-xml');
+    var body = doc.getElementsByTagNameNS('*', 'body')[0] || doc.documentElement;
+    function walk(node) {
+      var html = '';
+      for (var i = 0; i < node.childNodes.length; i++) {
+        var c = node.childNodes[i];
+        if (c.nodeType !== 1) continue;
+        var ln = c.localName;
+        if (ln === 'p') html += docxParaHtml(c, ctx);
+        else if (ln === 'tbl') html += docxTableHtml(c, ctx);
+        else if (ln === 'sdt' || ln === 'sdtContent' || ln === 'customXml') html += walk(c);
+      }
+      return html;
+    }
+    return walk(body);
+  }
+  function parseDocxLegacy(xml) {
     var doc = new DOMParser().parseFromString(xml, 'application/xml');
     var ns = doc.getElementsByTagNameNS('*', 'p');
     var blocks = [];
@@ -331,17 +538,91 @@
       var ts = p.getElementsByTagNameNS('*', 't'), txt = '';
       for (var j = 0; j < ts.length; j++) txt += ts[j].textContent || '';
       txt = txt.trim();
-      if (!txt) { continue; }
-      var style = '';
-      var ps = p.getElementsByTagNameNS('*', 'pStyle')[0];
-      if (ps) style = ps.getAttribute('w:val') || ps.getAttribute('val') || '';
-      var tag = 'p';
-      if (/^Heading1$/i.test(style) || /^1$/.test(style)) tag = 'h1';
-      else if (/^Heading2$/i.test(style) || /^2$/.test(style)) tag = 'h2';
-      else if (/^Heading3$/i.test(style) || /^3$/.test(style)) tag = 'h3';
-      blocks.push('<div class="dv-' + tag + '">' + esc(txt) + '</div>');
+      if (!txt) continue;
+      var style = wGet(p, 'pStyle');
+      var cls = 'dv-p';
+      if (/^Heading1$/i.test(style) || /^1$/.test(style)) cls = 'dv-h1';
+      else if (/^Heading2$/i.test(style) || /^2$/.test(style)) cls = 'dv-h2';
+      else if (/^Heading3$/i.test(style) || /^3$/.test(style)) cls = 'dv-h3';
+      blocks.push('<div class="' + cls + '">' + esc(txt) + '</div>');
     }
     return blocks.join('');
+  }
+  function parseDocxStyles(xml) {
+    var out = {};
+    if (!xml) return out;
+    try {
+      var d = new DOMParser().parseFromString(xml, 'application/xml');
+      var ss = d.getElementsByTagNameNS('*', 'style');
+      for (var i = 0; i < ss.length; i++) {
+        var sid = ss[i].getAttribute('w:styleId') || ss[i].getAttribute('styleId') || '';
+        if (!sid) continue;
+        var info = { name: '', outline: 0 };
+        var ns = ss[i].getElementsByTagNameNS('*', 'name');
+        if (ns.length) info.name = ns[0].getAttribute('w:val') || ns[0].getAttribute('val') || '';
+        var pPr = ss[i].getElementsByTagNameNS('*', 'pPr')[0];
+        if (pPr) {
+          var ol = pPr.getElementsByTagNameNS('*', 'outlineLvl')[0];
+          if (ol) {
+            var lv = parseInt(ol.getAttribute('w:val') || ol.getAttribute('val') || '9', 10);
+            if (lv >= 0 && lv <= 2) info.outline = lv + 1;
+          }
+        }
+        if (!info.outline) {
+          var m = /heading\s*(\d)/i.exec(info.name) || /标题\s*(\d)/.exec(info.name);
+          if (m) info.outline = Math.min(3, parseInt(m[1], 10) || 1);
+          else if (/^(title|标题)$/i.test(info.name)) info.outline = 1;
+        }
+        out[sid] = info;
+      }
+    } catch (e) {}
+    return out;
+  }
+  function parseDocx(xml, zip) {
+    return Promise.resolve().then(function () {
+      var relsP = Promise.resolve({}), stylesP = Promise.resolve({});
+      if (zip) {
+        relsP = zip.getText('word/_rels/document.xml.rels').then(function (rx) {
+          var rels = {};
+          if (rx) {
+            try {
+              var rd = new DOMParser().parseFromString(rx, 'application/xml');
+              var rs = rd.getElementsByTagNameNS('*', 'Relationship');
+              for (var i = 0; i < rs.length; i++) {
+                var id = rs[i].getAttribute('Id'), tg = rs[i].getAttribute('Target'), ty = rs[i].getAttribute('Type') || '';
+                if (id && tg && /image/i.test(ty)) rels[id] = docxZipPath(tg);
+              }
+            } catch (e) {}
+          }
+          return rels;
+        }).catch(function () { return {}; });
+        stylesP = zip.getText('word/styles.xml').then(parseDocxStyles).catch(function () { return {}; });
+      }
+      return Promise.all([relsP, stylesP]).then(function (a) {
+        var rels = a[0];
+        var ctx = { rels: rels, styles: a[1], wanted: [] };
+        var html = docxBlocksHtml(xml, ctx);
+        if (!zip || !ctx.wanted.length) return html;
+        return Promise.all(ctx.wanted.map(function (rid) {
+          var path = rels[rid];
+          var ext = (path.match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+          var mime = DOCX_IMG_MIME[ext.toLowerCase()];
+          if (!mime) return null;
+          return zip.getBytes(path).then(function (bytes) {
+            if (!bytes || !bytes.byteLength) return null;
+            var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+            if (viewerState) (viewerState.blobUrls = viewerState.blobUrls || []).push(url);
+            return { rid: rid, url: url };
+          }).catch(function () { return null; });
+        })).then(function (list) {
+          var map = {};
+          list.forEach(function (x) { if (x) map[x.rid] = x.url; });
+          return html.replace(/data-rid="([^"]+)"/g, function (m, rid) {
+            return map[rid] ? 'src="' + map[rid] + '"' : 'data-missing="1"';
+          }).replace(/<img class="dv-wimg" data-missing="1" alt="">/g, '');
+        });
+      });
+    });
   }
   function parsePptx(zip) {
     var slides = zip.names.filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); })
@@ -368,7 +649,7 @@
       if (kind === 'pptx') return parsePptx(zip);
       return zip.getText('word/document.xml').then(function (xml) {
         if (!xml) throw new Error('no-document-xml');
-        return parseDocx(xml);
+        return parseDocx(xml, zip).catch(function () { return parseDocxLegacy(xml); });
       });
     });
   }
@@ -410,6 +691,7 @@
     if (viewerState && viewerState.token) viewerState.token++;
     if (viewerState && viewerState.doc) { try { viewerState.doc.destroy(); } catch (e) {} }
     if (viewerState && viewerState.url) { try { URL.revokeObjectURL(viewerState.url); } catch (e) {} }
+    if (viewerState && viewerState.blobUrls) { viewerState.blobUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); }
     viewerState = null;
     viewer.classList.remove('on');
     viewer.setAttribute('aria-hidden', 'true');
@@ -664,5 +946,9 @@
     });
   }
 
-  window.BioShelf = { init: init, openFolder: function (id) { view.folder = id; render(); } };
+  window.BioShelf = {
+    init: init, openFolder: function (id) { view.folder = id; render(); },
+    /* 解析器直通（供站内自检页 / 调试用，不影响正常流程） */
+    _parseDocx: parseDocx, _parseDocxLegacy: parseDocxLegacy, _unzip: unzip
+  };
 })();

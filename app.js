@@ -471,10 +471,19 @@
       n = Math.max(1, Math.min(book.pages, n | 0));
       var s = Math.floor((n - 1) / 2);
       if (s === spread) return;
+      var G4 = gl();
+      if (G4) {
+        /* 3D 摊开：等目标跨页两页贴图上屏后再同步计数器，避免「页码跳了、书还是旧页」 */
+        busy = true; setNav();
+        G4.show(s, function () {
+          spread = s; busy = false;
+          zoom = 1; panx = 0; pany = 0; applyZoom();
+          paintUI(); saveLast();
+        });
+        return;
+      }
       spread = s;
       zoom = 1; panx = 0; pany = 0; applyZoom();
-      var G4 = gl();
-      if (G4) { G4.show(s); paintUI(); saveLast(); return; }
       render();
     }
 
@@ -1459,6 +1468,78 @@
     });
   }
 
+  /* ---------------- 全屏 / 沉浸模式 ----------------
+     点任意页面上的「全屏」按钮：进入原生全屏（若支持）并给 body 加 .fs，
+     用 CSS 隐藏顶栏标签、面板大标题等一切与当前内容无关的东西；
+     右上角固定一颗「退出全屏」；浏览器原生退出（Esc/返回）时自动同步状态。 */
+  function initFullscreen() {
+    var fsLock = false;   /* 防止 requestFullscreen 被拒时状态错乱 */
+    function syncBtns() {
+      var on = document.body.classList.contains('fs');
+      var bs = $$('[data-fs]');
+      for (var i = 0; i < bs.length; i++) {
+        var b = bs[i];
+        if (b.id === 'fsExit') continue;
+        var lb = b.querySelector('.fs-label');
+        if (lb) lb.textContent = on ? '退出' : '全屏';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    }
+    function nativeOn() {
+      try {
+        var el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          var p = el.requestFullscreen({ navigationUI: 'hide' });
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (e) {}
+    }
+    function nativeOff() {
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          var p = document.exitFullscreen();
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (e) {}
+    }
+    function setFs(on) {
+      on = !!on;
+      document.body.classList.toggle('fs', on);
+      if (on) nativeOn(); else nativeOff();
+      syncBtns();
+    }
+    function toggle() { setFs(!document.body.classList.contains('fs')); }
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-fs]') : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggle();
+    }, true);
+    document.addEventListener('fullscreenchange', function () {
+      if (fsLock) return;
+      if (!document.fullscreenElement && document.body.classList.contains('fs')) {
+        /* 用户用系统手势 / Esc 退出了原生全屏 → 一并退出沉浸态 */
+        fsLock = true;
+        document.body.classList.remove('fs');
+        syncBtns();
+        fsLock = false;
+      }
+    });
+    /* 没有原生全屏（部分内置浏览器）时，按 Esc 退出沉浸态 */
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && document.body.classList.contains('fs')) {
+        var rd = $('#reader');
+        if (rd && rd.classList.contains('open')) return;
+        setFs(false);
+      }
+    });
+    syncBtns();
+    window.BioApp = window.BioApp || {};
+    window.BioApp.setFullscreen = setFs;
+    window.BioApp.isFullscreen = function () { return document.body.classList.contains('fs'); };
+  }
+
   function initNav() {
     var top = $('#top');
     if (top) top.style.boxShadow = 'none';
@@ -1489,6 +1570,7 @@
     LabCtl.init();
     ModelCtl.init();
     initStages();
+    initFullscreen();
     if (window.BioShelf) window.BioShelf.init();
     initExam();
     initCite();
