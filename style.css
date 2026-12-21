@@ -2400,6 +2400,7 @@ body[data-panel="1"] .stage3d::after{background:radial-gradient(120% 90% at 50% 
 }
 .wb.on{display:flex}
 .wb-card{
+  position:relative;
   width:min(1040px,96vw);height:min(680px,86vh);display:flex;flex-direction:column;overflow:hidden;
   background:linear-gradient(180deg,#f3f8f4,#e8f1ea);border-radius:20px;
   box-shadow:0 30px 80px rgba(4,20,12,.45),0 0 0 1px rgba(255,255,255,.5) inset;
