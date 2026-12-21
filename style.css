@@ -2064,32 +2064,19 @@ body.room .panel{background:var(--p-paper)}
 }
 .fs-btn-top:hover{border-color:var(--p-acc);color:var(--p-acc)}
 
-/* 退出全屏：只在 body.fs 时出现，固定在右上角，任何页面都在同一位置 */
-.fs-exit{
-  appearance:none;position:fixed;top:max(10px,env(safe-area-inset-top));right:12px;z-index:400;
-  display:none;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;
-  border:1px solid rgba(255,255,255,.28);background:rgba(12,22,17,.74);color:#f2fbf5;
-  font-family:var(--font);font-size:12.5px;letter-spacing:.04em;cursor:pointer;white-space:nowrap;
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 22px rgba(0,0,0,.28);
-}
-body.fs .fs-exit{display:inline-flex}
-.fs-exit:hover{background:rgba(12,22,17,.92)}
-
-/* 沉浸态：隐藏站点顶栏、面板标题、说明文字等一切与内容无关的东西 */
+/* 沉浸态：隐藏站点顶栏、面板标题、说明文字等一切与内容无关的东西；
+   不再另设悬浮「退出全屏」——各面板里的全屏按钮原地变成「退出全屏」 */
 body.fs #top{display:none}
 body.fs .track{top:0}
-body.fs .gl-fab,body.fs .gl-hintbar{display:none}
-body.fs .stage-tools{right:124px}
+body.fs .gl-home,body.fs .gl-menu,body.fs .gl-hintbar{display:none}
+body.fs .gl-fs{right:clamp(12px,2.4vw,28px)}
 body.fs .panel-exam .exam-wrap{padding-top:14px}
-body.fs .exam-head{border-bottom:0;padding-bottom:0;padding-right:112px;justify-content:flex-end}
+body.fs .exam-head{border-bottom:0;padding-bottom:0;justify-content:flex-end}
 body.fs .exam-head > div:first-child{display:none}
 body.fs .shelf-tip{display:none}
-body.fs .paper-fs{display:none}
 body.fs .panel-paper .panel-head{display:none}
 body.fs .panel-paper .paper-wrap{padding-top:14px}
 body.fs .paper-note{display:none}
-body.fs .reader .rd-top{display:none}
-body.fs .dv-top{padding-right:126px}
 
 /* 论文库右上角全屏按钮（固定于面板右上角，不随内容滚动） */
 .panel-paper{position:relative}
@@ -2130,9 +2117,82 @@ body.fs .dv-top{padding-right:126px}
 
 @media (max-width:760px){
   .fs-btn-top{display:none}
-  body.fs .stage-tools{right:118px}
-  body.fs .dv-top{padding-right:110px}
-  body.fs .exam-head{padding-right:98px}
   .paper-fs{top:14px;right:14px;height:32px;padding:0 12px;font-size:12px}
   .s-step{max-width:58vw}
+}
+
+/* ============================================================
+   v8 · 精简全屏 · 明亮的实验台 · 文档查看器改版
+   ============================================================ */
+/* 图标型全屏按钮：进入全屏后原地高亮（再点一次退出全屏），不再有悬浮退出按钮 */
+.st-btn[aria-pressed="true"]{background:#eafaf0;color:#0f3b25;border-color:#eafaf0}
+.dv-fs[aria-pressed="true"]{border-color:var(--p-acc);color:var(--p-acc)}
+.fs-btn-top[aria-pressed="true"]{border-color:var(--p-acc);color:var(--p-acc)}
+.glass, .gl-fs{top:clamp(12px,2.2vh,22px)}
+
+/* 实验室：底部实验切换与模型库同一套「‹ 名称 n/8 › + 全部实验 ▾」 */
+.lab-nav{bottom:max(24px,env(safe-area-inset-bottom))}
+.panel-lab .stage-foot{bottom:calc(max(24px,env(safe-area-inset-bottom)) + 62px)}
+.panel-lab .lab-tip{bottom:calc(max(24px,env(safe-area-inset-bottom)) + 118px)}
+#labList{
+  position:absolute;left:50%;bottom:88px;transform:translateX(-50%);z-index:8;display:none;
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(520px,calc(100vw - 28px));
+  max-height:min(340px,50vh);overflow-y:auto;padding:12px;border-radius:16px;
+  background:rgba(10,34,25,.94);border:1px solid rgba(190,240,210,.24);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 18px 44px rgba(0,0,0,.45);
+}
+#labList.open{display:grid}
+#labList .model-item{
+  appearance:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;
+  padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(190,240,210,.16);
+  cursor:pointer;transition:.16s;
+}
+#labList .model-item:hover{border-color:rgba(190,240,210,.5);background:rgba(255,255,255,.09)}
+#labList .model-item b{font-size:13px;font-weight:600;color:#eaf7ee;line-height:1.35}
+#labList .model-item small{font-size:10.5px;color:rgba(190,240,210,.62)}
+#labList .model-item.on{background:#eafaf0;border-color:#eafaf0}
+#labList .model-item.on b{color:#0f3b25}
+#labList .model-item.on small{color:#3d6a50}
+
+/* 文档查看器：页面默认整页落在可视区内（适宽），放大后再上下/左右滑动看局部 */
+.dv-body{display:block;overflow:auto;padding:12px 10px 24px;background:#e4efe6}
+.dv-body.dv-pdf .dv-page-wrap{
+  width:fit-content;max-width:none;margin:0 auto 14px;overflow:visible;
+  background:#fff;border:1px solid var(--p-rule);border-radius:3px;
+  box-shadow:0 8px 22px rgba(20,60,40,.14);
+}
+.dv-body.dv-pdf .dv-page{display:block;max-width:none}
+.dv-body.dv-image{display:block;text-align:center}
+.dv-body.dv-image .dv-img{display:block;margin:0 auto}
+.dv-body.dv-docx,.dv-body.dv-pptx,.dv-body.dv-text{padding:16px 10px 40px}
+.dv-body .dv-doc{
+  width:min(780px,100%);margin:0 auto;background:#fff;border:1px solid var(--p-rule);border-radius:4px;
+  padding:44px clamp(18px,5vw,60px) 60px;box-shadow:0 8px 24px rgba(20,60,40,.10);min-height:0;
+}
+.dv-body.dv-text .dv-doc{padding:36px clamp(16px,4vw,48px) 48px}
+.dv-doc{color:#1e2f26;font-size:15.4px;line-height:1.95}
+.dv-doc .dv-p{font-size:15.4px;line-height:1.95;margin:0 0 8px}
+.dv-doc h1,.dv-doc .dv-h1{font-family:var(--p-serif);font-weight:700;font-size:24px;line-height:1.45;color:#14261d;margin:6px 0 16px;text-align:center;letter-spacing:.04em}
+.dv-doc h2,.dv-doc .dv-h2{font-size:18px;font-weight:700;color:#14261d;margin:20px 0 8px;line-height:1.5}
+.dv-doc h3,.dv-doc .dv-h3{font-size:16px;font-weight:700;color:#14261d;margin:16px 0 6px}
+.dv-tbl td{border-color:#c9dccb}
+.dv-doc table.dv-tbl{font-size:13.6px}
+.dv-tools #docCounter{cursor:pointer;padding:6px 8px;border-radius:6px;user-select:none}
+.dv-tools #docCounter:hover{background:var(--p-paper-2);color:var(--p-ink)}
+#docHint{font-size:10.5px}
+/* 全屏：查看器顶栏正常留白；实验台暗角更轻，整体更亮 */
+body.fs .dv-top{padding-right:clamp(12px,2.4vw,24px)}
+body.fs .paper-fs{display:inline-flex}
+body.fs .gl-fs{display:inline-flex;right:clamp(12px,2.4vw,28px);top:clamp(12px,2.2vh,22px);z-index:20}
+body.fs .reader .rd-top{display:flex;padding-top:max(8px,env(safe-area-inset-top))}
+body[data-panel="1"] .stage3d::after{background:radial-gradient(120% 90% at 50% 48%,transparent 68%,rgba(2,14,10,.2) 100%)}
+@media (max-width:760px){
+  .dv-body{padding:8px 6px 18px}
+  .dv-body .dv-doc{padding:26px 16px 40px}
+  .dv-top{gap:6px;padding:8px 10px}
+  .dv-tools{gap:4px}
+  .dv-tools #docCounter{min-width:42px;padding:5px 4px}
+  #labList{bottom:80px;gap:6px;padding:10px}
+  .panel-lab .stage-foot{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px)}
+  .panel-lab .lab-tip{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 112px)}
 }

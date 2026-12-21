@@ -772,7 +772,8 @@
         viewerState.pages = [];
         for (var i = 1; i <= doc.numPages; i++) viewerState.pages.push(i);
         viewerState.cur = 0;
-        return buildPdfPages(token);
+        docHint.textContent = '上下滑动翻页 · ＋/− 缩放 · 点页码回到适宽';
+        return buildPdfPages(token, 0);
       });
     }).catch(function (e) {
       if (!viewerState) return;
@@ -781,18 +782,47 @@
     });
   }
 
-  function buildPdfPages(token) {
+  /* PDF 适宽：页面默认完整落在可视区内（宽页面/横向双栏卷也先看全貌），
+     放大后可以上下、左右两个方向滑动查看局部。 */
+  function pdfAvail() {
+    var cw = docBody.clientWidth || window.innerWidth || 800;
+    return Math.max(180, Math.min(cw - 20, 920));
+  }
+  function pdfRelTop(el) {
+    var br = docBody.getBoundingClientRect(), rr = el.getBoundingClientRect();
+    return rr.top - br.top + docBody.scrollTop;
+  }
+  function restorePdfPos(keep, cx) {
+    var st = viewerState; if (!st) return;
+    var cv = docBody.querySelector('.dv-page[data-page="' + (keep + 1) + '"]');
+    if (cv && cv.parentElement) docBody.scrollTop = Math.max(0, pdfRelTop(cv.parentElement) - 8);
+    if (cx != null) {
+      var sw = docBody.scrollWidth;
+      docBody.scrollLeft = sw > docBody.clientWidth + 2 ? Math.max(0, cx * sw - docBody.clientWidth / 2) : 0;
+    } else {
+      docBody.scrollLeft = 0;
+    }
+    if (st.pages && st.pages.length) {
+      st.cur = keep;
+      docCounter.textContent = (keep + 1) + ' / ' + st.pages.length;
+    }
+  }
+  function buildPdfPages(token, keep) {
     var st = viewerState;
     var wrap = docBody; wrap.innerHTML = '';
     var total = st.pages.length;
+    keep = Math.max(0, Math.min(total - 1, keep || 0));
+    st.cur = keep;
     docPrev.disabled = total < 2; docNext.disabled = total < 2;
-    docCounter.textContent = '1 / ' + total;
-    var avail = Math.max(260, Math.min(wrap.clientWidth - 28, 900));
+    docCounter.textContent = (keep + 1) + ' / ' + total;
+    var avail = pdfAvail();
+    st.avail = avail;
     st.perPage = [];
     function one(idx) {
       if (!viewerState || token !== viewerState.token) return Promise.resolve();
       if (idx >= total) return Promise.resolve();
       return st.doc.getPage(idx + 1).then(function (page) {
+        if (!viewerState || token !== viewerState.token) return;
         var vp1 = page.getViewport({ scale: 1 });
         var base = avail / vp1.width;
         var scale = base * st.zoom;
@@ -817,24 +847,24 @@
     i = Math.max(0, Math.min(st.pages.length - 1, i));
     st.cur = i;
     var cv = docBody.querySelector('.dv-page[data-page="' + (i + 1) + '"]');
-    if (cv) cv.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (cv && cv.parentElement) {
+      try { docBody.scrollTo({ top: Math.max(0, pdfRelTop(cv.parentElement) - 8), behavior: 'smooth' }); }
+      catch (e) { docBody.scrollTop = Math.max(0, pdfRelTop(cv.parentElement) - 8); }
+    }
     docCounter.textContent = (i + 1) + ' / ' + st.pages.length;
   }
 
-  function zoomBy(factor) {
+  function setZoom(z) {
     var st = viewerState; if (!st) return;
-    var z = Math.max(0.55, Math.min(3, st.zoom * factor));
+    z = Math.max(0.55, Math.min(3, Math.round(z * 100) / 100));
     if (z === st.zoom) return;
     st.zoom = z;
     if (st.kind === 'pdf' && st.doc) {
-      var token = ++st.token, keep = st.cur || 0, scroll = docBody.scrollTop / Math.max(1, docBody.scrollHeight);
-      buildPdfPages(token).then(function () {
+      var token = ++st.token, keep = st.cur || 0;
+      var cx = (docBody.scrollLeft + docBody.clientWidth / 2) / Math.max(1, docBody.scrollWidth);
+      buildPdfPages(token, keep).then(function () {
         if (!viewerState || token !== viewerState.token) return;
-        // 还原到当前页
-        var cv = docBody.querySelector('.dv-page[data-page="' + (keep + 1) + '"]');
-        if (cv) cv.parentElement.scrollIntoView({ block: 'start' });
-        else docBody.scrollTop = scroll * docBody.scrollHeight;
-        docCounter.textContent = (keep + 1) + ' / ' + st.pages.length;
+        restorePdfPos(keep, cx);
       });
     } else if (st.kind === 'image') {
       applyImgZoom();
@@ -842,6 +872,24 @@
       docBody.style.fontSize = (15 * z) + 'px';
     }
   }
+  function zoomBy(factor) { if (viewerState) setZoom(viewerState.zoom * factor); }
+
+  /* 容器宽度变了（旋转屏幕 / 切换全屏 / 电脑上拖窗口）→ 按新宽度重新适宽渲染，保持当前页与放大比例 */
+  var refitT = 0;
+  function refitPdf() {
+    var st = viewerState;
+    if (!st || st.kind !== 'pdf' || !st.doc || !viewer || !viewer.classList.contains('on')) return;
+    if (!st.pages || !st.pages.length) return;
+    var avail = pdfAvail();
+    if (st.avail && Math.abs(avail - st.avail) < 6) return;
+    var keep = st.cur || 0, token = ++st.token;
+    var cx = (docBody.scrollLeft + docBody.clientWidth / 2) / Math.max(1, docBody.scrollWidth);
+    buildPdfPages(token, keep).then(function () {
+      if (!viewerState || token !== viewerState.token) return;
+      restorePdfPos(keep, cx);
+    });
+  }
+  function queueRefit() { clearTimeout(refitT); refitT = setTimeout(refitPdf, 160); }
 
   /* ---------------- 上传 ---------------- */
   function ensureFolder() {
@@ -916,16 +964,17 @@
     document.getElementById('docZoomOut').addEventListener('click', function () { zoomBy(0.8); });
     docPrev.addEventListener('click', function () { if (viewerState) scrollToPage((viewerState.cur || 0) - 1); });
     docNext.addEventListener('click', function () { if (viewerState) scrollToPage((viewerState.cur || 0) + 1); });
-    // 滚动时更新页码
-    var st = null;
+    // 滚动时更新页码（用相对位置计算，放大后页面宽度不再固定）
+    var stT = null;
     docBody.addEventListener('scroll', function () {
       if (!viewerState || viewerState.kind !== 'pdf' || !viewerState.pages || !viewerState.pages.length) return;
-      clearTimeout(st);
-      st = setTimeout(function () {
+      clearTimeout(stT);
+      stT = setTimeout(function () {
         var views = docBody.querySelectorAll('.dv-page');
-        var top = docBody.scrollTop, cur = 0;
+        var br = docBody.getBoundingClientRect(), cur = 0;
         views.forEach(function (cv, i) {
-          if (cv.parentElement.offsetTop - 80 <= top) cur = i;
+          var pr = cv.parentElement.getBoundingClientRect();
+          if (pr.top - br.top <= 90) cur = i;
         });
         if (viewerState) {
           viewerState.cur = cur;
@@ -933,11 +982,18 @@
         }
       }, 90);
     });
-    // 双指缩放图片 / 文本
+    // 点页码回到适宽 / 100%
+    docCounter.addEventListener('click', function () { if (viewerState && viewerState.zoom !== 1) setZoom(1); });
+    // 电脑上 Ctrl + 滚轮缩放图片
     docBody.addEventListener('wheel', function (e) {
       if (!viewerState || (viewerState.kind !== 'image')) return;
       if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 0.9); }
     }, { passive: false });
+    // 窗口尺寸 / 全屏切换：PDF 重新适宽
+    window.addEventListener('resize', queueRefit);
+    window.addEventListener('orientationchange', queueRefit);
+    document.addEventListener('fullscreenchange', function () { setTimeout(refitPdf, 260); });
+    if (window.ResizeObserver) { try { new ResizeObserver(queueRefit).observe(docBody); } catch (e) {} }
 
     render();
     idbAll().then(function (rows) {

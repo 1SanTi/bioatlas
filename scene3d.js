@@ -35,6 +35,9 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+/* WebGL 上下文异常（显存紧张 / 切后台）时：阻止默认丢失并自动恢复，而不是留一块黑屏 */
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
+canvas.addEventListener('webglcontextrestored', () => { try { resize(); } catch (err) {} }, false);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0806);
@@ -645,14 +648,40 @@ function distLimits() {
 function zoomedIn() {
   return state === 'reader' && !!openB && zoomRatio() >= PAN_MIN;
 }
+/* 当前视口落在书页平面上的半宽 / 半深（世界单位）。
+   放大后用它把目标点夹在书页内：拖到页边不会拖出书外，避免画面变成一片黑（深色桌面）。 */
+function viewExtents() {
+  const d = Math.max(.4, goal.dist || 1);
+  const th = Math.tan(cam.fov * Math.PI / 360);
+  const asp = cam.aspect || (wrap.clientWidth / Math.max(1, wrap.clientHeight)) || 1.6;
+  const el = Math.max(.5, view.el || 1);
+  const hw = d * th * asp;
+  const hd = (d * th) / Math.max(.35, Math.sin(el));
+  const c = Math.abs(Math.cos(view.az || 0)), s = Math.abs(Math.sin(view.az || 0));
+  return { x: Math.min(W, hw * c + hd * s), z: Math.min(H / 2, hw * s + hd * c) };
+}
+function clampTarget() {
+  if (state !== 'reader' || !openB) return;
+  const ex = viewExtents();
+  const mx = Math.max(0, W - ex.x);
+  const mz = Math.max(0, H / 2 - ex.z);
+  goal.tx = clamp(goal.tx, -mx, mx);
+  goal.tz = clamp(goal.tz, -mz, mz);
+}
 function applyDist(d) {
   const lim = distLimits();
   const nd = clamp(d, lim[0], lim[1]);
   goal.dist = nd;
   lastInteract = performance.now();
-  /* 缩回「旋转区」（< PAN_MIN）时把平移归位，书页不会莫名偏移 */
-  if (state === 'reader' && openB && zoomRatio() <= PAN_MIN) {
-    const p = preset(viewMode); goal.tx = p.tx; goal.tz = p.tz;
+  if (state === 'reader' && openB) {
+    if (zoomRatio() >= PAN_MIN) {
+      /* 放大后强制俯视角度（≥ 约 56°）：不会贴地看出一片黑 */
+      goal.el = Math.max(goal.el, .98);
+    } else {
+      /* 缩回「旋转区」（< PAN_MIN）时把平移归位，书页不会莫名偏移 */
+      const p = preset(viewMode); goal.tx = p.tx; goal.tz = p.tz;
+    }
+    clampTarget();
   }
 }
 /* ---- 放大后自动换高清贴图 ---- */
@@ -680,10 +709,6 @@ function texOf(b, n) {
   const key = b.id + ':' + n;
   return (hiMode && hiCache.get(key)) || texCache.get(key) || paperTex;
 }
-function panLimits() {
-  const p = preset(viewMode), k = clamp(1 - goal.dist / p.dist, 0, 1);
-  return { x: 1.15 * k, z: .85 * k };
-}
 function panBy(dx, dy) {
   if (!openB) return;
   const h = wrap.clientHeight || 1;
@@ -693,9 +718,7 @@ function panBy(dx, dy) {
   const fx = -Math.sin(az), fz = -Math.cos(az);
   goal.tx += (-dx * rx + dy * fx) * k;
   goal.tz += (-dx * rz + dy * fz) * k;
-  const p = preset(viewMode), lim = panLimits();
-  goal.tx = clamp(goal.tx, p.tx - lim.x, p.tx + lim.x);
-  goal.tz = clamp(goal.tz, p.tz - lim.z, p.tz + lim.z);
+  clampTarget();
   lastInteract = performance.now();
 }
 
@@ -922,15 +945,28 @@ let lastPct = -1, lastDbg = 0;
 function resize() {
   const w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
+  /* 高分屏 / 大窗口：限制像素比，画布最长边控制在 ~2600，避免超出 GPU 纹理上限或显存吃紧导致黑屏 */
+  const pr = Math.min(window.devicePixelRatio || 1, 2, 2600 / Math.max(w, h));
+  renderer.setPixelRatio(Math.max(1, pr));
   renderer.setSize(w, h, false);
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
+  if (state === 'reader' && openB && zoomRatio() < 1.02) {
+    /* 窗口尺寸/方向变化时，未放大状态下重新适配整跨页 */
+    Object.assign(goal, preset(viewMode));
+  }
+  clampTarget();
 }
 function frame(now) {
   requestAnimationFrame(frame);
   if (!visible) return;
   const t = now / 1000;
   stepTweens(now);
+  /* 放大阅读：始终俯视并把视口夹在书页内（拖到边缘/窗口变化都不会看到一片黑） */
+  if (state === 'reader' && openB && !busy && zoomedIn()) {
+    if (goal.el < .96) goal.el = .96;
+    clampTarget();
+  }
   const r = wrap.getBoundingClientRect();
 
   if (state === 'start' || state === 'reader') {

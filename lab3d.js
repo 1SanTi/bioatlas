@@ -21,17 +21,17 @@ function boot() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.16;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0e1f19);
-  scene.fog = new THREE.Fog(0x0e1f19, 9, 17);
+  scene.background = new THREE.Color(0x24493d);
+  scene.fog = new THREE.Fog(0x24493d, 14, 30);
 
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 60);
 
-  /* ---------- 灯光 ---------- */
-  scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x2b241c, 0.95));
-  const key = new THREE.DirectionalLight(0xfff1dc, 2.1);
+  /* ---------- 灯光（明亮实验室：主光 + 天光 + 补光，暗部不发黑） ---------- */
+  scene.add(new THREE.HemisphereLight(0xeef6ff, 0x4a4030, 1.55));
+  const key = new THREE.DirectionalLight(0xfff4e2, 2.6);
   key.position.set(4.5, 7.5, 4.5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -39,33 +39,36 @@ function boot() {
   key.shadow.camera.top = 5; key.shadow.camera.bottom = -5;
   key.shadow.bias = -0.0006;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x8fb6ff, 0.55);
+  const fill = new THREE.DirectionalLight(0xbcd4ff, 0.95);
   fill.position.set(-5, 3, -2);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(0x9ff2c2, 0.5);
+  const rim = new THREE.DirectionalLight(0xc9ffe2, 0.8);
   rim.position.set(0, 2.5, -6);
   scene.add(rim);
+  const top = new THREE.DirectionalLight(0xffffff, 0.55);
+  top.position.set(0, 6, 1.5);
+  scene.add(top);
 
   /* ---------- 实验台 ---------- */
   const bench = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x5b3f28, roughness: 0.72, metalness: 0.04 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7d5a36, roughness: 0.72, metalness: 0.04 });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(12, 0.32, 8), wood);
   slab.position.y = -0.17; slab.receiveShadow = true; bench.add(slab);
   const matTop = new THREE.Mesh(
     new THREE.BoxGeometry(8.4, 0.035, 5.2),
-    new THREE.MeshStandardMaterial({ color: 0x1d2e27, roughness: 0.9, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ color: 0x2f5445, roughness: 0.9, metalness: 0.05 })
   );
   matTop.position.y = 0.005; matTop.receiveShadow = true; bench.add(matTop);
   const matEdge = new THREE.Mesh(
     new THREE.BoxGeometry(8.44, 0.012, 5.24),
-    new THREE.MeshStandardMaterial({ color: 0x2f5a48, roughness: 0.6, metalness: 0.2 })
+    new THREE.MeshStandardMaterial({ color: 0x3f725d, roughness: 0.6, metalness: 0.2 })
   );
   matEdge.position.y = 0.012; matEdge.receiveShadow = true; bench.add(matEdge);
   scene.add(bench);
 
   /* 台面刻度线（装饰） */
-  const grid = new THREE.GridHelper(5, 10, 0x3f8a6c, 0x21483a);
-  grid.position.y = 0.03; grid.material.opacity = 0.25; grid.material.transparent = true;
+  const grid = new THREE.GridHelper(5, 10, 0x6fb392, 0x3a6a55);
+  grid.position.y = 0.03; grid.material.opacity = 0.32; grid.material.transparent = true;
   bench.add(grid);
 
   /* ---------- 材质库 ---------- */

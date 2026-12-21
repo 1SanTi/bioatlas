@@ -972,8 +972,29 @@
   /* ---------------- 3D 虚拟实验室 ---------------- */
   var LabCtl = (function () {
     var list = $('#labList'), detail = $('#labDetail'), chip = $('#labStepChip'),
-        load = $('#labLoad'), tip = $('#labTip');
-    var cur = 0, mod = null, active = false;
+        load = $('#labLoad'), tip = $('#labTip'),
+        nowEl = $('#labNow'), subEl = $('#labNowSub'), pick = $('#labPick'),
+        prevBtn = $('#labPrev'), nextBtn = $('#labNext');
+    var cur = 0, mod = null, active = false, open = false;
+
+    function exps() { return D.experiments || []; }
+    function closeList() {
+      open = false;
+      if (list) list.classList.remove('open');
+      if (pick) pick.setAttribute('aria-expanded', 'false');
+    }
+    function renderList() {
+      if (!list) return;
+      list.innerHTML = exps().map(function (e, i) {
+        return '<button type="button" role="option" class="model-item' + (i === cur ? ' on' : '') + '" data-i="' + i + '" aria-selected="' + (i === cur ? 'true' : 'false') + '">' +
+          '<b>' + e.name + '</b><small>' + (e.chapter || e.category || '') + '</small></button>';
+      }).join('');
+    }
+    function paintNav() {
+      var arr = exps(), e = arr[cur]; if (!e) return;
+      if (nowEl) nowEl.textContent = e.name;
+      if (subEl) subEl.textContent = (cur + 1) + ' / ' + arr.length;
+    }
 
     function paint(i) {
       var e = (D.experiments || [])[i]; if (!e) return;
@@ -1018,7 +1039,7 @@
         chip.textContent = '步骤 1 / ' + (e.steps || []).length + ' · ' + first.replace(/^\s*\d+\.\s*/, '').split('：')[0].slice(0, 20);
       }
       if (mod) { mod.setExperiment(e.id); mod.focusAt(0); }
-      if (list) $$('.lab-item', list).forEach(function (x, j) { x.classList.toggle('active', j === i); });
+      renderList(); paintNav(); closeList();
     }
 
     function bindButtons() {
@@ -1044,24 +1065,36 @@
     }
 
     function init() {
-      if (!list || !D.experiments) return;
-      list.innerHTML = D.experiments.map(function (e, i) {
-        return '<div class="lab-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' +
-          '<span class="li-ic">' + (e.icon || '🧪') + '</span>' +
-          '<span><span class="li-t">' + e.name + '</span><span class="li-c">' + (e.category || '') + '</span></span>' +
-          '</div>';
-      }).join('');
-      list.addEventListener('click', function (e) {
-        var it = e.target.closest('.lab-item'); if (!it) return;
+      if (!detail || !exps().length) return;
+      renderList(); paintNav();
+      if (list) list.addEventListener('click', function (e) {
+        var it = e.target.closest('.model-item'); if (!it) return;
         paint(parseInt(it.getAttribute('data-i'), 10));
       });
+      if (pick) pick.addEventListener('click', function (e) {
+        e.stopPropagation();
+        open = !open;
+        if (list) list.classList.toggle('open', open);
+        pick.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && list) {
+          var sel = $('.model-item.on', list);
+          if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest' }); } catch (err) {} }
+        }
+      });
+      document.addEventListener('pointerdown', function (e) {
+        if (!open || !list) return;
+        if (e.target.closest && (e.target.closest('#labList') || e.target.closest('#labPick'))) return;
+        closeList();
+      });
+      if (prevBtn) prevBtn.addEventListener('click', function () { var n = exps().length; if (n) paint((cur - 1 + n) % n); });
+      if (nextBtn) nextBtn.addEventListener('click', function () { var n = exps().length; if (n) paint((cur + 1) % n); });
       paint(cur);
       whenReady('BioLab3D', attach);
     }
 
     return {
       init: init,
-      show: function (i) { paint(i); },
+      show: function (i) { var n = exps().length; if (n) paint(((i | 0) % n + n) % n); },
       setActive: function (on) { active = !!on; if (mod) { mod.setActive(active); if (active) mod.resize(); } }
     };
   })();
@@ -1469,9 +1502,10 @@
   }
 
   /* ---------------- 全屏 / 沉浸模式 ----------------
-     点任意页面上的「全屏」按钮：进入原生全屏（若支持）并给 body 加 .fs，
-     用 CSS 隐藏顶栏标签、面板大标题等一切与当前内容无关的东西；
-     右上角固定一颗「退出全屏」；浏览器原生退出（Esc/返回）时自动同步状态。 */
+     点页面内的「全屏」按钮：进入原生全屏（若支持）并给 body 加 .fs，
+     用 CSS 隐藏站点顶栏标签、面板大标题等与当前内容无关的东西；
+     同一个按钮原地切换回「退出全屏」，不再另设悬浮退出按钮。
+     浏览器原生退出（Esc/返回）时自动同步状态。 */
   function initFullscreen() {
     var fsLock = false;   /* 防止 requestFullscreen 被拒时状态错乱 */
     function syncBtns() {
@@ -1479,9 +1513,14 @@
       var bs = $$('[data-fs]');
       for (var i = 0; i < bs.length; i++) {
         var b = bs[i];
-        if (b.id === 'fsExit') continue;
         var lb = b.querySelector('.fs-label');
-        if (lb) lb.textContent = on ? '退出' : '全屏';
+        if (lb) lb.textContent = on ? (b.getAttribute('data-fs-off') || '退出全屏') : '全屏';
+        else {
+          var tip = on ? '退出全屏' : '全屏';
+          b.setAttribute('title', tip);
+          b.setAttribute('aria-label', tip);
+          b.classList.toggle('on', on);
+        }
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       }
     }
