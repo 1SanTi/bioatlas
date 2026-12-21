@@ -159,7 +159,7 @@ function addProp(mesh, x, z, ry) {
 const W = 1, H = 1.413;
 const texCache = new Map(), texBusy = new Map();      /* 低清 */
 const hiCache = new Map(), hiBusy = new Map();        /* 高清 */
-const MAXTEX = 10, MAXHI = 4;
+const MAXTEX = 14, MAXHI = 4;
 const LOW_H = 1400, HI_H = 3072;
 let hiMode = false, hiAskK = -1;
 
@@ -169,7 +169,7 @@ function liveKeys() {
   const b = openB && openB.userData.book;
   if (b) { s.add(b.id + ':' + (2 * openSpread + 1)); s.add(b.id + ':' + (2 * openSpread + 2)); }
   /* 书桌上合着的教材封面也正在显示，不能被 LRU 淘汰（淘汰即 dispose，封面会变白） */
-  closed.forEach((g) => { const ub = g.userData && g.userData.book; if (ub) s.add(ub.id + ':1'); });
+  closed.forEach((g) => { const ub = g.userData && g.userData.book; if (ub) { s.add(ub.id + ':cover'); s.add(ub.id + ':1'); } });
   return s;
 }
 function evictMap(map, max) {
@@ -252,6 +252,36 @@ function loadPageTex(book, n, hi) {
   busyMap.set(key, p); return p;
 }
 function pageTex(book, n) { return loadPageTex(book, n, false); }
+/* 书桌封面贴图：360px 小图（约 30KB），弱网也能秒开；不再用整页 300dpi 大图当封面 */
+function coverSrc(b) { return 'assets/thumbs-hd/' + b.id + '.webp'; }
+function coverTex(book) {
+  const key = book.id + ':cover';
+  if (texCache.has(key)) { touchMap(texCache, key); return Promise.resolve(texCache.get(key)); }
+  if (texBusy.has(key)) return texBusy.get(key);
+  const p = new Promise((res) => {
+    const im = new Image();
+    let done = false;
+    const finish = (t) => { if (done) return; done = true; texBusy.delete(key); res(t); };
+    im.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = im.naturalWidth; c.height = im.naturalHeight;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(im, 0, 0);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        t.userData.key = key;
+        texCache.set(key, t); evictMap(texCache, MAXTEX);
+        finish(t);
+      } catch (e) { finish(paperTex); }
+    };
+    im.onerror = () => { finish(paperTex); };
+    im.src = coverSrc(book);
+  });
+  texBusy.set(key, p); return p;
+}
 function pageTexHi(book, n) { return loadPageTex(book, n, true); }
 function pageMat() { return new THREE.MeshStandardMaterial({ map: paperTex, roughness: .92 }); }
 function setMap(mat, tex) { mat.map = tex; mat.needsUpdate = true; }
@@ -313,7 +343,7 @@ function makeClosed(b) {
     book: b, pivot: pivot, face: face, first: first, lift: 0, cover: 0, tilt: 0,
     hov: false, phase: Math.random() * 6.28, home: new THREE.Vector3(), yaw: 0, sink: 0
   };
-  pageTex(b, 1).then((t) => setMap(face.material, t));
+  coverTex(b).then((t) => setMap(face.material, t));
   g.scale.setScalar(1.14);
   scene.add(g);
   closed.push(g);
@@ -329,7 +359,7 @@ function refreshClosedCovers() {
     const u = g.userData, b = u && u.book;
     if (!b || !u.face || u.face.material.map !== paperTex) return;
     pending++;
-    pageTex(b, 1).then((t) => {
+    coverTex(b).then((t) => {
       if (t && t !== paperTex && u.face.material.map === paperTex) setMap(u.face.material, t);
     });
   });
