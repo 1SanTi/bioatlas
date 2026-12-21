@@ -1330,6 +1330,8 @@
       var glOk = !!(window.Bio3D && window.Bio3D.ok);
       document.body.classList.toggle('gl-clean', k === 0 && glOk);
       document.body.classList.remove('nav-open');
+      if (k !== 1) { document.body.classList.remove('drawer-lab'); var ld = $('#labDrawer'); if (ld) ld.classList.remove('open'); }
+      if (k !== 2) { document.body.classList.remove('drawer-model'); var md = $('#modelDrawer'); if (md) md.classList.remove('open'); }
       /* 3D 书桌面板若把 #glWrap 关掉（panel(true)），阅读器切平面时也要保证 glWrap 的显示由 Bio3D 自己控制 */
       var gm = $('#glMenu'); if (gm) gm.setAttribute('aria-expanded', 'false');
       if (tabs) $$('.nav-btn', tabs).forEach(function (b, j) { b.classList.toggle('on', j === k); });
@@ -1352,7 +1354,7 @@
       function down(e) {
         /* 书桌面板里横向拖动是「挪桌子」，不切板块 */
         if (e.target.closest('.scene')) return;
-        if (e.target.closest('.rd-book,.lab-detail,.lab-list,.lab-stage,.lab-tools,.model-card,.model-stage,.model-side,.model-part,.model-list,.quiz-card,.cite-card,.exam-side,.paper-note,.sc-card,input,select,button,.book3d')) return;
+        if (e.target.closest('.rd-book,.stage3d,.lab-detail,.lab-list,.lab-stage,.lab-tools,.model-card,.model-stage,.model-side,.model-part,.model-list,.shelf,.s-chipbar,.s-drawer,.stage-head,.stage-tools,.stage-foot,.exam-wrap,.doc-viewer,.quiz-card,.cite-card,.exam-side,.paper-note,.sc-card,input,select,button,.book3d')) return;
         var p = e.touches ? e.touches[0] : e;
         x0 = p.clientX; y0 = p.clientY; dx = dy = 0; drag = true;
       }
@@ -1402,6 +1404,41 @@
     return { init: init, go: go };
   })();
 
+  /* ---------------- 3D 舞台：说明抽屉 / 随堂检测折叠 ---------------- */
+  function initStages() {
+    function fold(btnId, panelId, cls) {
+      var b = $('#' + btnId), p = $('#' + panelId);
+      if (!b || !p) return;
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var on = p.classList.toggle('open');
+        b.setAttribute('aria-expanded', on ? 'true' : 'false');
+        if (on) document.body.classList.add(cls); else document.body.classList.remove(cls);
+      });
+    }
+    fold('labInfoBtn', 'labDrawer', 'drawer-lab');
+    fold('modelInfoBtn', 'modelDrawer', 'drawer-model');
+    ['labDrawerX', 'modelDrawerX'].forEach(function (id) {
+      var x = $('#' + id);
+      if (x) x.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var dr = x.closest('.s-drawer'); if (!dr) return;
+        dr.classList.remove('open');
+        var btn = dr.id === 'labDrawer' ? $('#labInfoBtn') : $('#modelInfoBtn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        document.body.classList.remove('drawer-lab', 'drawer-model');
+      });
+    });
+    var qt = $('#quizToggle'), ex = $('#examExtra');
+    if (qt && ex) {
+      qt.addEventListener('click', function () {
+        var on = ex.classList.toggle('open');
+        qt.setAttribute('aria-expanded', on ? 'true' : 'false');
+        if (on) setTimeout(function () { try { ex.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }, 80);
+      });
+    }
+  }
+
   function initNav() {
     var top = $('#top');
     if (top) top.style.boxShadow = 'none';
@@ -1431,6 +1468,8 @@
     renderSections();
     LabCtl.init();
     ModelCtl.init();
+    initStages();
+    if (window.BioShelf) window.BioShelf.init();
     initExam();
     initCite();
     initSearch();

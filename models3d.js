@@ -41,19 +41,19 @@ function boot() {
   const fill = new THREE.DirectionalLight(0x8fb7ff, 0.7);
   fill.position.set(-5, 2.5, -4);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xaef5c9, 0.85);
+  const rim = new THREE.DirectionalLight(0xf2e3c0, 0.85);
   rim.position.set(0, 3, -6);
   scene.add(rim);
 
   const stage = new THREE.Group(); scene.add(stage);
   const pedestal = new THREE.Mesh(
     new THREE.CylinderGeometry(1.9, 2.05, 0.16, 64),
-    new THREE.MeshStandardMaterial({ color: 0x1a2622, roughness: 0.55, metalness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: 0x241f16, roughness: 0.55, metalness: 0.32 })
   );
   pedestal.position.y = -0.1; pedestal.receiveShadow = true; stage.add(pedestal);
   const rimRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.93, 0.028, 12, 72),
-    new THREE.MeshBasicMaterial({ color: 0x6fe0a6 })
+    new THREE.MeshBasicMaterial({ color: 0xb89a63 })
   );
   rimRing.rotation.x = Math.PI / 2; rimRing.position.y = -0.018; stage.add(rimRing);
   const innerRing = new THREE.Mesh(
@@ -521,7 +521,7 @@ function boot() {
   function showPartInfo(i) {
     if (!currentModel || !infoBox) return;
     const p = currentModel.parts[i];
-    if (!p) { infoBox.innerHTML = '<span class="mi-empty">点击标注或右侧部位查看结构说明</span>'; return; }
+    if (!p) { infoBox.innerHTML = '<span class="mi-empty">点击模型上的标注，或打开右上角「模型说明」查看各部位结构</span>'; return; }
     infoBox.innerHTML = '<b>' + p.loc + '</b><p>' + p.desc + '</p>';
     focusLabel = i;
     labelEls.forEach(function (el, j) { el.classList.toggle('on', j === i); });
@@ -660,7 +660,7 @@ function boot() {
       const p = d.curve.getPointAt(d.t);
       d.m.position.copy(p);
     });
-    if (rimRing) rimRing.material.color.setHSL(0.42 + Math.sin(t * 0.5) * 0.03, 0.62, 0.62);
+    if (rimRing) rimRing.material.color.setHSL(0.11 + Math.sin(t * 0.5) * 0.012, 0.34, 0.55);
     renderer.render(scene, camera);
     // 更新标签屏幕坐标
     for (let i = 0; i < labelEls.length; i++) {

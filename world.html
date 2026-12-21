@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1a17">
-<title>3D 书桌 · 活页课本 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=34">
+<meta name="theme-color" content="#f4f1e8">
+<title>教具工作台 — 生命经纬 BioAtlas</title>
+<link rel="stylesheet" href="style.css?v=36">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
 
-<header class="top">
+<header class="top" id="top">
   <a class="brand" href="index.html">
     <span class="brand-mark">生</span>
-    <span class="brand-text"><b>生命经纬</b><small>BIOATLAS · 生物学科</small></span>
+    <span class="brand-text"><b>生命经纬</b><small>教具图录 · BIOATLAS</small></span>
   </a>
   <nav class="nav" id="navTabs">
-    <button class="nav-btn on" data-panel="0" type="button">3D 教材</button>
+    <button class="nav-btn on" data-panel="0" type="button">教材书桌</button>
     <button class="nav-btn" data-panel="1" type="button">虚拟实验室</button>
-    <button class="nav-btn" data-panel="2" type="button">生物模型</button>
+    <button class="nav-btn" data-panel="2" type="button">模型库</button>
     <button class="nav-btn" data-panel="3" type="button">考试中心</button>
     <button class="nav-btn" data-panel="4" type="button">论文库</button>
   </nav>
@@ -45,129 +45,167 @@
     </div>
   </section>
 
-  <!-- 1 · 3D 虚拟实验室 -->
+  <!-- 1 · 虚拟实验室：整屏 3D 实验台 -->
   <section class="panel panel-lab" data-i="1">
-    <div class="panel-head">
-      <span class="eyebrow">VIRTUAL LAB</span>
-      <h2>3D 虚拟实验室</h2>
-      <p>在立体实验台上摆放真实器材，按教材步骤完成探究。点选器材查看说明，点击高亮步骤可定位对应器材。</p>
-    </div>
-    <div class="lab-layout">
-      <aside class="lab-list" id="labList"></aside>
-      <div class="lab-stage-wrap">
-        <div class="lab-stage">
-          <canvas id="labCanvas"></canvas>
-          <div class="lab-tip" id="labTip"></div>
-          <div class="lab-hud">
-            <span class="lab-chip" id="labStepChip">载入实验…</span>
-            <div class="lab-tools">
-              <button id="labFocusPrev" type="button" title="上一步">‹</button>
-              <button id="labFocusNext" type="button" title="下一步">›</button>
-              <button id="labAuto" type="button" title="自动旋转">⟳</button>
-              <button id="labReset" type="button" title="重置视角">⤾</button>
-            </div>
-          </div>
-          <div class="stage-load" id="labLoad">正在搭建 3D 实验台…</div>
+    <div class="stage3d" id="labStage">
+      <canvas id="labCanvas"></canvas>
+      <div class="stage-head">
+        <span class="s-kicker">LAB · 三维实验台</span>
+        <h2>虚拟实验室</h2>
+      </div>
+      <div class="stage-tools">
+        <button id="labInfoBtn" type="button" class="st-btn" aria-expanded="false" aria-controls="labDrawer">实验说明</button>
+        <button id="labAuto" type="button" class="st-btn st-ico" title="自动旋转" aria-label="自动旋转">⟳</button>
+        <button id="labReset" type="button" class="st-btn st-ico" title="重置视角" aria-label="重置视角">⟲</button>
+      </div>
+      <div class="stage-foot">
+        <span class="s-step" id="labStepChip">载入实验…</span>
+        <div class="s-stepnav">
+          <button id="labFocusPrev" type="button" aria-label="上一步">‹ 上一步</button>
+          <button id="labFocusNext" type="button" aria-label="下一步">下一步 ›</button>
         </div>
       </div>
-      <div class="lab-detail" id="labDetail"></div>
-    </div>
-  </section>
-
-  <!-- 2 · 生物模型库 -->
-  <section class="panel panel-models" data-i="2">
-    <div class="panel-head">
-      <span class="eyebrow">BIOLOGY MODELS</span>
-      <h2>生物模型库</h2>
-      <p>依据教材内容程序化重建的 10 个立体模型。拖动旋转、双指缩放，点击标注或部位查看结构功能。</p>
-    </div>
-    <div class="model-layout">
-      <div class="model-stage-wrap">
-        <div class="model-stage">
-          <canvas id="modelCanvas"></canvas>
-          <div class="model-labels" id="modelLabels"></div>
-          <div class="model-hud">
-            <div class="model-cats" id="modelCats"></div>
-            <div class="lab-tools">
-              <button id="modelAuto" type="button" title="自动旋转">⟳</button>
-              <button id="modelReset" type="button" title="重置视角">⤾</button>
-            </div>
-          </div>
-          <div class="stage-load" id="modelLoad">正在构建 3D 模型…</div>
-        </div>
-        <div class="model-part" id="modelPartInfo"></div>
-      </div>
-      <aside class="model-side">
-        <div class="model-list" id="modelList"></div>
+      <div class="s-chipbar" id="labList" role="tablist" aria-label="选择实验"></div>
+      <div class="lab-tip" id="labTip"></div>
+      <div class="stage-load" id="labLoad">正在搭建 3D 实验台…</div>
+      <aside class="s-drawer" id="labDrawer" aria-label="实验说明">
+        <button class="s-drawer-x" id="labDrawerX" type="button" aria-label="收起说明">✕</button>
+        <div class="lab-detail" id="labDetail"></div>
       </aside>
     </div>
   </section>
 
-  <!-- 3 · 考试中心 -->
-  <section class="panel panel-exam" data-i="3">
-    <div class="panel-head">
-      <span class="eyebrow">EXAMINATION</span>
-      <h2>考试中心</h2>
-      <p>从命题蓝图到随堂检测，把「教—学—评」连成一条线。</p>
+  <!-- 2 · 模型库：整屏 3D 展台 -->
+  <section class="panel panel-models" data-i="2">
+    <div class="stage3d stage-models" id="modelStage">
+      <canvas id="modelCanvas"></canvas>
+      <div class="model-labels" id="modelLabels"></div>
+      <div class="stage-head">
+        <span class="s-kicker">MODELS · 立体结构模型</span>
+        <h2>生物模型库</h2>
+      </div>
+      <div class="stage-tools">
+        <button id="modelInfoBtn" type="button" class="st-btn" aria-expanded="false" aria-controls="modelDrawer">模型说明</button>
+        <button id="modelAuto" type="button" class="st-btn st-ico" title="自动旋转" aria-label="自动旋转">⟳</button>
+        <button id="modelReset" type="button" class="st-btn st-ico" title="重置视角" aria-label="重置视角">⟲</button>
+      </div>
+      <div class="model-part" id="modelPartInfo"></div>
+      <div class="s-chips">
+        <div class="s-chipbar cats" id="modelCats" aria-label="模型分类"></div>
+        <div class="s-chipbar" id="modelList" aria-label="选择模型"></div>
+      </div>
+      <div class="stage-load" id="modelLoad">正在构建 3D 模型…</div>
+      <aside class="s-drawer model-side" id="modelDrawer" aria-label="模型说明">
+        <button class="s-drawer-x" id="modelDrawerX" type="button" aria-label="收起说明">✕</button>
+      </aside>
     </div>
-    <div class="exam-layout">
-      <div class="quiz-card" id="quizCard">
-        <div class="quiz-head">
-          <div>
-            <span class="quiz-tag">随堂检测 · 互动演示</span>
-            <h3 id="quizTitle">正在载入题目…</h3>
-          </div>
-          <span class="quiz-score" id="quizScore">0 / 0</span>
+  </section>
+
+  <!-- 3 · 考试中心：资料书架 -->
+  <section class="panel panel-exam" data-i="3">
+    <div class="exam-wrap" id="examWrap">
+      <div class="exam-head">
+        <div>
+          <span class="s-kicker dark">SHELF · 资料与试卷</span>
+          <h2>考试中心</h2>
+          <p>资料按文件夹陈列在书架上：命题设计、课堂资料与您上传的文档。点开文件夹取阅；上传的 PDF、Word、PPT 与图片可直接在站内打开阅读。</p>
         </div>
-        <div class="quiz-bar"><i id="quizBar"></i></div>
-        <div class="quiz-body" id="quizBody"></div>
-        <div class="quiz-foot">
-          <button type="button" class="btn-ghost" id="quizPrev">上一题</button>
-          <span class="quiz-dots" id="quizDots"></span>
-          <button type="button" class="btn-solid" id="quizNext">下一题</button>
-          <button type="button" class="btn-ghost" id="quizReset">重做</button>
+        <div class="exam-actions">
+          <button type="button" class="btn-paper" id="shelfUploadBtn">＋ 上传资料</button>
+          <input type="file" id="shelfUpload" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.jpg,.jpeg,.png,.webp" hidden>
         </div>
       </div>
-      <div class="exam-side">
-        <div class="blueprint" id="blueprint">
-          <h3>命题蓝图 <small>示例 · 七上第一单元</small></h3>
-          <div class="bp-rows" id="bpRows"></div>
-          <p class="bp-note">按课标学业质量要求，以「理解 / 应用 / 探究」三层认知水平分配分值。</p>
+
+      <div class="shelf-crumb" id="shelfCrumb"></div>
+      <div class="shelf" id="shelf"></div>
+
+      <div class="exam-more">
+        <button type="button" class="exam-toggle" id="quizToggle" aria-expanded="false" aria-controls="examExtra">随堂检测 · 命题蓝图 <span>›</span></button>
+        <div class="exam-extra" id="examExtra">
+          <div class="exam-layout">
+            <div class="quiz-card" id="quizCard">
+              <div class="quiz-head">
+                <div>
+                  <span class="quiz-tag">随堂检测 · 互动演示</span>
+                  <h3 id="quizTitle">正在载入题目…</h3>
+                </div>
+                <span class="quiz-score" id="quizScore">0 / 0</span>
+              </div>
+              <div class="quiz-bar"><i id="quizBar"></i></div>
+              <div class="quiz-body" id="quizBody"></div>
+              <div class="quiz-foot">
+                <button type="button" class="btn-paper ghost" id="quizPrev">上一题</button>
+                <span class="quiz-dots" id="quizDots"></span>
+                <button type="button" class="btn-paper" id="quizNext">下一题</button>
+                <button type="button" class="btn-paper ghost" id="quizReset">重做</button>
+              </div>
+            </div>
+            <div class="exam-side">
+              <div class="blueprint" id="blueprint">
+                <h3>命题蓝图 <small>示例 · 七上第一单元</small></h3>
+                <div class="bp-rows" id="bpRows"></div>
+                <p class="bp-note">按课标学业质量要求，以「理解 / 应用 / 探究」三层认知水平分配分值。</p>
+              </div>
+              <div class="sc-grid" id="secExam"></div>
+            </div>
+          </div>
         </div>
-        <div class="sc-grid" id="secExam"></div>
+      </div>
+    </div>
+
+    <!-- 文档查看器 -->
+    <div class="doc-viewer" id="docViewer" aria-hidden="true">
+      <header class="dv-top">
+        <button type="button" class="dv-back" id="docClose">‹ 返回书架</button>
+        <b id="docTitle"></b>
+        <span class="dv-tools">
+          <button type="button" id="docZoomOut" aria-label="缩小">−</button>
+          <span id="docCounter">—</span>
+          <button type="button" id="docZoomIn" aria-label="放大">＋</button>
+          <a id="docDownload" class="dv-dl" download>保存</a>
+        </span>
+      </header>
+      <div class="dv-body" id="docBody"></div>
+      <footer class="dv-foot" id="docFoot">
+        <button type="button" id="docPrev">‹ 上一页</button>
+        <span id="docHint">上下滑动翻阅 · 双指或 ＋/− 缩放</span>
+        <button type="button" id="docNext">下一页 ›</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- 4 · 论文库 -->
+  <section class="panel panel-paper" data-i="4">
+    <div class="paper-wrap">
+      <div class="panel-head">
+        <span class="s-kicker dark">RESEARCH · 教研支撑</span>
+        <h2>论文支撑素材库</h2>
+        <p>教学设计背后的文献、案例与规范格式。</p>
+      </div>
+      <div class="paper-layout">
+        <div class="sc-grid wide" id="secPaper"></div>
+        <div class="cite-card">
+          <h3>参考文献生成器 <small>GB/T 7714</small></h3>
+          <div class="cite-fields">
+            <input id="citeAuthor" placeholder="作者（张三）">
+            <input id="citeTitle" placeholder="篇名">
+            <input id="citeJournal" placeholder="期刊 / 出版社">
+            <input id="citeYear" placeholder="年份（2025）">
+            <button type="button" class="btn-paper" id="citeBuild">生成引用</button>
+          </div>
+          <div class="cite-out" id="citeOut">填写上方信息后点击「生成引用」，可一键复制。</div>
+          <div class="cite-actions">
+            <button type="button" class="btn-paper ghost" id="citeCopy">复制引用</button>
+          </div>
+        </div>
+        <div class="paper-note">
+          <b>使用说明</b>
+          <p>论文库当前为演示内容：文献条目与参考文献格式均为站内示例，教师可按实际教研主题替换。教材页面版权归人民教育出版社所有，仅用于课堂教学演示。</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- 4 · 论文支撑 -->
-  <section class="panel panel-paper" data-i="4">
-    <div class="panel-head">
-      <span class="eyebrow">RESEARCH</span>
-      <h2>论文支撑素材库</h2>
-      <p>教学设计背后的文献、案例与规范格式。</p>
-    </div>
-    <div class="paper-layout">
-      <div class="sc-grid wide" id="secPaper"></div>
-      <div class="cite-card">
-        <h3>参考文献生成器 <small>GB/T 7714</small></h3>
-        <div class="cite-fields">
-          <input id="citeAuthor" placeholder="作者（张三）">
-          <input id="citeTitle" placeholder="篇名">
-          <input id="citeJournal" placeholder="期刊 / 出版社">
-          <input id="citeYear" placeholder="年份（2025）">
-          <button type="button" class="btn-solid" id="citeBuild">生成引用</button>
-        </div>
-        <div class="cite-out" id="citeOut">填写上方信息后点击「生成引用」，可一键复制。</div>
-        <div class="cite-actions">
-          <button type="button" class="btn-ghost" id="citeCopy">复制引用</button>
-        </div>
-      </div>
-      <div class="paper-note">
-        <b>使用说明</b>
-        <p>论文库与考试中心当前为演示内容：题目、蓝图与参考文献格式均为站内示例，教师可按本班学情替换。教材页面版权归人民教育出版社所有，仅用于课堂教学演示。</p>
-      </div>
-    </div>
-  </section>
 </main>
 
 <!-- 3D 教材（three.js）画布 -->
@@ -238,16 +276,12 @@
   </aside>
 </div>
 
-<footer class="foot">
-  <span>生命经纬 BioAtlas · 中学生物教学演示</span>
-  <span>教材页面为教学演示用途，版权归人民教育出版社所有，商用需取得授权。</span>
-</footer>
-
 <script src="data.js?v=8"></script>
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
+<script src="shelf.js?v=1"></script>
 <script type="module" src="scene3d.js?v=14"></script>
-<script type="module" src="lab3d.js?v=1"></script>
-<script type="module" src="models3d.js?v=1"></script>
+<script type="module" src="lab3d.js?v=2"></script>
+<script type="module" src="models3d.js?v=2"></script>
 
 </body>
 </html>
