@@ -12,13 +12,17 @@ if (canvas) boot();
 
 function boot() {
   let renderer;
+  const HIGH_DPR = (window.devicePixelRatio || 1) >= 1.5;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !HIGH_DPR, powerPreference: 'high-performance', stencil: false });
   } catch (e) { return; }
   api.ok = true;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(1.2);
+  /* 清晰度上限：高分屏默认略降/像素总量设上限，并随帧率自适应升降（流畅优先） */
+  let prCap = HIGH_DPR ? 1.25 : 1.5, lastPR = 0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.16;
@@ -76,9 +80,9 @@ function boot() {
     dark: () => new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.46, metalness: 0.55 }),
     steel: () => new THREE.MeshStandardMaterial({ color: 0x9ba4ab, roughness: 0.3, metalness: 0.85 }),
     brass: () => new THREE.MeshStandardMaterial({ color: 0xc6a458, roughness: 0.38, metalness: 0.8 }),
-    glass: () => new THREE.MeshPhysicalMaterial({
-      color: 0xcfe9f2, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.34,
-      transmission: 0.55, thickness: 0.25, side: THREE.DoubleSide, depthWrite: false, clearcoat: 0.6
+    glass: () => new THREE.MeshStandardMaterial({
+      color: 0xcfe9f2, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.42,
+      side: THREE.DoubleSide, depthWrite: false
     }),
     white: () => new THREE.MeshStandardMaterial({ color: 0xf3f1e9, roughness: 0.85 }),
     wood: () => new THREE.MeshStandardMaterial({ color: 0xa8763f, roughness: 0.7 }),
@@ -152,8 +156,8 @@ function boot() {
     const rim = add(g, new THREE.TorusGeometry(r, 0.016, 10, 40), M.glass(), 0, h, 0);
     rim.rotation.x = Math.PI / 2;
     // 液体
-    const liq = add(g, new THREE.CylinderGeometry(r * 0.93, r * 0.93, h * 0.5, 36), new THREE.MeshPhysicalMaterial({
-      color: 0x49a8d8, roughness: 0.1, transparent: true, opacity: 0.62, transmission: 0.2, depthWrite: false
+    const liq = add(g, new THREE.CylinderGeometry(r * 0.93, r * 0.93, h * 0.5, 36), new THREE.MeshStandardMaterial({
+      color: 0x49a8d8, roughness: 0.1, transparent: true, opacity: 0.62, depthWrite: false
     }), 0, h * 0.27, 0);
     liq.castShadow = false;
     // 刻度
@@ -177,7 +181,7 @@ function boot() {
       add(g, new THREE.CylinderGeometry(0.07, 0.07, 0.62, 20, 1, true), M.glass(), x, 0.36, 0);
       add(g, new THREE.SphereGeometry(0.07, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.glass(), x, 0.05, 0);
       const col = [0x63b7e2, 0xe8b64a, 0x7ed08f, 0xe07b6a][i];
-      add(g, new THREE.CylinderGeometry(0.055, 0.055, 0.2 + i * 0.03, 16), new THREE.MeshPhysicalMaterial({ color: col, transparent: true, opacity: 0.7, roughness: 0.15 }), x, 0.18 + i * 0.015, 0);
+      add(g, new THREE.CylinderGeometry(0.055, 0.055, 0.2 + i * 0.03, 16), new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.7, roughness: 0.15 }), x, 0.18 + i * 0.015, 0);
     });
     g.userData = { name: '试管与试管架', desc: '少量液体的反应容器。加热时用试管夹夹在距管口约 1/3 处，管口不要对着人。' };
     return g;
@@ -188,7 +192,7 @@ function boot() {
     const pts = [];
     [[0.001, 0], [0.2, 0], [0.22, 0.04], [0.22, 0.12], [0.14, 0.24], [0.11, 0.34], [0.09, 0.42], [0.1, 0.46]].forEach(function (p) { pts.push(new THREE.Vector2(p[0], p[1])); });
     const body = add(g, new THREE.LatheGeometry(pts, 32), M.amber(), 0, 0, 0);
-    body.material = new THREE.MeshPhysicalMaterial({ color: 0x7d4318, roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.92 });
+    body.material = new THREE.MeshStandardMaterial({ color: 0x7d4318, roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.92 });
     // 灯帽/灯芯
     add(g, new THREE.CylinderGeometry(0.075, 0.075, 0.1, 20), M.brass(), 0, 0.5, 0);
     add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.09, 20), M.white(), 0, 0.58, 0);
@@ -225,7 +229,7 @@ function boot() {
 
   function makeSlide() {
     const g = new THREE.Group();
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0xbfe1ee, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.42, transmission: 0.4, thickness: 0.06, depthWrite: false });
+    const glass = new THREE.MeshStandardMaterial({ color: 0xbfe1ee, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.46, depthWrite: false });
     add(g, new THREE.BoxGeometry(1.0, 0.024, 0.36), glass, 0, 0.012, 0);
     add(g, new THREE.BoxGeometry(0.16, 0.03, 0.28), new THREE.MeshStandardMaterial({ color: 0xd3c8e6, roughness: 0.6, transparent: true, opacity: 0.85 }), -0.1, 0.03, 0);
     g.userData = { name: '载玻片', desc: '放置标本的长方形薄玻璃片；中央滴清水或生理盐水，盖盖玻片时一侧先接触液滴缓缓放下。' };
@@ -234,7 +238,7 @@ function boot() {
 
   function makeCoverslip() {
     const g = new THREE.Group();
-    add(g, new THREE.BoxGeometry(0.32, 0.014, 0.32), new THREE.MeshPhysicalMaterial({ color: 0xd8f0f7, roughness: 0.04, transparent: true, opacity: 0.5, transmission: 0.5, depthWrite: false }), 0, 0.01, 0);
+    add(g, new THREE.BoxGeometry(0.32, 0.014, 0.32), new THREE.MeshStandardMaterial({ color: 0xd8f0f7, roughness: 0.04, transparent: true, opacity: 0.52, depthWrite: false }), 0, 0.01, 0);
     g.userData = { name: '盖玻片', desc: '极薄的方形玻璃片，盖在液滴上；要避免产生气泡。' };
     return g;
   }
@@ -289,7 +293,7 @@ function boot() {
     const g = new THREE.Group();
     const ring = add(g, new THREE.TorusGeometry(0.26, 0.035, 14, 36), M.brass(), 0, 0.3, 0);
     ring.rotation.set(Math.PI / 2 - 0.35, 0, 0);
-    const lens = add(g, new THREE.CylinderGeometry(0.25, 0.25, 0.02, 32), new THREE.MeshPhysicalMaterial({ color: 0xd9f2ff, roughness: 0.03, transparent: true, opacity: 0.36, transmission: 0.6, depthWrite: false }), 0, 0.3, 0);
+    const lens = add(g, new THREE.CylinderGeometry(0.25, 0.25, 0.02, 32), new THREE.MeshStandardMaterial({ color: 0xd9f2ff, roughness: 0.03, transparent: true, opacity: 0.42, depthWrite: false }), 0, 0.3, 0);
     lens.rotation.set(-0.35, 0, 0);
     const h = add(g, new THREE.CylinderGeometry(0.04, 0.045, 0.62, 16), M.wood(), 0, -0.02, 0.28);
     h.rotation.x = 0.55;
@@ -348,7 +352,7 @@ function boot() {
 
   function makeFish() {
     const g = new THREE.Group();
-    const body = add(g, new THREE.SphereGeometry(0.3, 24, 16), new THREE.MeshPhysicalMaterial({ color: 0xe0a25a, roughness: 0.35, metalness: 0.25, transparent: true, opacity: 0.92 }), 0, 0.08, 0);
+    const body = add(g, new THREE.SphereGeometry(0.3, 24, 16), new THREE.MeshStandardMaterial({ color: 0xe0a25a, roughness: 0.35, metalness: 0.25, transparent: true, opacity: 0.92 }), 0, 0.08, 0);
     body.scale.set(1.5, 0.55, 0.55);
     const tail = add(g, new THREE.ConeGeometry(0.18, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xe07b45, roughness: 0.5, side: THREE.DoubleSide }), 0.62, 0.08, 0);
     tail.rotation.z = -Math.PI / 2; tail.scale.z = 0.3;
@@ -437,9 +441,18 @@ function boot() {
   const ndc = new THREE.Vector2();
   let W = 1, H = 1;
 
+  function applyPR() {
+    if (!renderer) return;
+    const dpr = window.devicePixelRatio || 1;
+    let pr = Math.min(dpr, prCap);
+    if (W * H * pr * pr > 2.1e6) pr = Math.sqrt(2.1e6 / Math.max(1, W * H));
+    pr = Math.max(0.7, Math.round(pr * 100) / 100);
+    if (pr !== lastPR) { lastPR = pr; renderer.setPixelRatio(pr); }
+  }
   function resize() {
     if (!stageWrap) return;
     W = stageWrap.clientWidth || 640; H = stageWrap.clientHeight || 420;
+    applyPR();
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.fov = W / H < 1 ? 46 : 36;
@@ -482,6 +495,7 @@ function boot() {
     }
     focusIndex = -1;
     api.experiment = id;
+    renderer.shadowMap.needsUpdate = true;   // 场景变了才重算阴影（其余时间复用）
   }
 
   function showTip(g) {
@@ -586,10 +600,21 @@ function boot() {
 
   /* ---------- 渲染循环 ---------- */
   const clock = new THREE.Clock();
+  let perfAcc = 0, perfN = 0;
   function frame() {
     requestAnimationFrame(frame);
     if (!active || !ready) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    /* 帧率自适应：连续掉帧就临时降低渲染分辨率，流畅后再慢慢升回 */
+    if (dt > 0.004 && document.visibilityState === 'visible') {
+      perfAcc += dt; perfN++;
+      if (perfN >= 24) {
+        const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
+        const CAP = HIGH_DPR ? 1.25 : 1.5;
+        if (avg > 0.027 && prCap > 0.72) { prCap = Math.max(0.72, prCap - 0.14); applyPR(); }
+        else if (avg < 0.019 && prCap < CAP) { prCap = Math.min(CAP, prCap + 0.07); applyPR(); }
+      }
+    }
     if (autoRot && performance.now() - lastTouch > 2600 && pointers.size === 0) goal.az += dt * 0.12;
     view.az += (goal.az - view.az) * Math.min(1, dt * 7);
     view.pol += (goal.pol - view.pol) * Math.min(1, dt * 7);

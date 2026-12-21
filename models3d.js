@@ -14,14 +14,17 @@ if (canvas) boot();
 
 function boot() {
   let renderer;
+  const HIGH_DPR = (window.devicePixelRatio || 1) >= 1.5;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance', alpha: true });
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !HIGH_DPR, powerPreference: 'high-performance', alpha: true, stencil: false });
   } catch (e) { return; }
   api.ok = true;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  let prCap = HIGH_DPR ? 1.25 : 1.5, lastPR = 0;
+  renderer.setPixelRatio(1.2);
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -64,7 +67,12 @@ function boot() {
 
   /* ---------- 建模工具 ---------- */
   const S = (o) => new THREE.MeshStandardMaterial(o);
-  const P = (o) => new THREE.MeshPhysicalMaterial(o);
+  const P = (o) => {
+    // 去掉 transmission（透射会额外整场景再渲一遍，手机上很卡），用半透明近似玻璃质感
+    const c = Object.assign({}, o); delete c.transmission; delete c.thickness; delete c.clearcoat; delete c.attenuationColor; delete c.attenuationDistance;
+    if (c.opacity != null && c.transparent) c.opacity = Math.min(0.85, c.opacity + 0.08);
+    return new THREE.MeshStandardMaterial(c);
+  };
   const add = (p, geo, mat, x, y, z, rx, ry, rz) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x || 0, y || 0, z || 0);
@@ -504,9 +512,18 @@ function boot() {
   let stageWrap = canvas.parentElement, W = 1, H = 1;
   let focusLabel = -1;
 
+  function applyPR() {
+    if (!renderer) return;
+    const dpr = window.devicePixelRatio || 1;
+    let pr = Math.min(dpr, prCap);
+    if (W * H * pr * pr > 1.9e6) pr = Math.sqrt(1.9e6 / Math.max(1, W * H));
+    pr = Math.max(0.7, Math.round(pr * 100) / 100);
+    if (pr !== lastPR) { lastPR = pr; renderer.setPixelRatio(pr); }
+  }
   function resize() {
     if (!stageWrap) return;
     W = stageWrap.clientWidth || 600; H = stageWrap.clientHeight || 420;
+    applyPR();
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.fov = W / H < 1 ? 42 : 34;
@@ -541,6 +558,7 @@ function boot() {
     const center = box.getCenter(new THREE.Vector3());
     g.position.set(-center.x, -box.min.y + 0.16, -center.z);
     stage.add(g); currentGroup = g;
+    renderer.shadowMap.needsUpdate = true;
     currentModel = { id: meta.id, name: meta.name, parts: parts };
     dots = g.userData._dots || null;
     // 底座自适应
@@ -639,10 +657,20 @@ function boot() {
   /* ---------- 渲染 ---------- */
   const clock = new THREE.Clock();
   const v = new THREE.Vector3();
+  let perfAcc = 0, perfN = 0;
   function frame() {
     requestAnimationFrame(frame);
     if (!active || !ready) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (dt > 0.004 && document.visibilityState === 'visible') {
+      perfAcc += dt; perfN++;
+      if (perfN >= 24) {
+        const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
+        const CAP = HIGH_DPR ? 1.25 : 1.5;
+        if (avg > 0.027 && prCap > 0.72) { prCap = Math.max(0.72, prCap - 0.14); applyPR(); }
+        else if (avg < 0.019 && prCap < CAP) { prCap = Math.min(CAP, prCap + 0.07); applyPR(); }
+      }
+    }
     if (autoRot && performance.now() - lastTouch > 3200 && pointers.size === 0) goal.az += dt * 0.16;
     view.az += (goal.az - view.az) * Math.min(1, dt * 7);
     view.pol += (goal.pol - view.pol) * Math.min(1, dt * 7);

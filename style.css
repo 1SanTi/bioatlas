@@ -2578,3 +2578,19 @@ body[data-panel="1"] .stage3d::after{background:radial-gradient(120% 90% at 50% 
 @media (max-width:760px){
   .wb-card.big{width:100vw;height:100vh;height:100dvh;border-radius:0}
 }
+
+/* ---------- v13：缩放进度条 / 计数精简 ---------- */
+.dv-zoom{display:flex;align-items:center;gap:8px;flex:none}
+.dv-range{-webkit-appearance:none;appearance:none;width:clamp(90px,14vw,160px);height:24px;background:transparent;cursor:pointer;touch-action:none}
+.dv-range::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:var(--p-rule-2)}
+.dv-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:#fff;border:2px solid var(--p-acc);box-shadow:0 1px 4px rgba(21,128,61,.3)}
+.dv-range::-moz-range-track{height:4px;border-radius:3px;background:var(--p-rule-2)}
+.dv-range::-moz-range-progress{height:4px;border-radius:3px;background:var(--p-acc)}
+.dv-range::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:#fff;border:2px solid var(--p-acc)}
+.dv-zpct{flex:none;min-width:50px;height:30px;padding:0 7px;border:1px solid var(--p-rule-2);border-radius:8px;background:#fff;font:600 11.5px/1 var(--p-mono),ui-monospace,monospace;color:var(--p-acc);cursor:pointer;text-align:center}
+.dv-zpct:hover{border-color:var(--p-acc)}
+.dv-tools #docCounter{min-width:42px}
+body.fs .dv-tools{padding-right:0}
+@media (max-width:980px){ .dv-range{width:96px} }
+@media (max-width:760px){ .dv-range{width:78px} .dv-zpct{min-width:42px;height:28px;padding:0 5px;font-size:10.5px} .dv-tools #docCounter{min-width:34px;font-size:10px} }
+@media (max-width:560px){ .dv-range{width:60px} }

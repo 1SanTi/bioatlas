@@ -33,7 +33,7 @@ if (renderer) boot();
 function boot() {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 /* WebGL 上下文异常（显存紧张 / 切后台）时：阻止默认丢失并自动恢复，而不是留一块黑屏 */
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
@@ -97,7 +97,7 @@ scene.add(new THREE.HemisphereLight(0xfff1dc, 0x1a100a, .5));
 const key = new THREE.DirectionalLight(0xfff0d8, .7);
 key.position.set(2.6, 7, 4.2);
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
+key.shadow.mapSize.set(1024, 1024);
 key.shadow.camera.left = key.shadow.camera.bottom = -7;
 key.shadow.camera.right = key.shadow.camera.top = 7;
 key.shadow.bias = -0.0004;
@@ -106,7 +106,7 @@ scene.add(key);
 const lamp = new THREE.SpotLight(0xffd9a0, 40, 22, .7, .95, 1.4);
 lamp.position.set(-1.2, 8.5, 2.4);
 lamp.castShadow = true;
-lamp.shadow.mapSize.set(2048, 2048);
+lamp.shadow.mapSize.set(1024, 1024);
 lamp.shadow.bias = -0.0004;
 lamp.shadow.normalBias = .02;
 scene.add(lamp);
@@ -945,8 +945,8 @@ let lastPct = -1, lastDbg = 0;
 function resize() {
   const w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
-  /* 高分屏 / 大窗口：限制像素比，画布最长边控制在 ~2600，避免超出 GPU 纹理上限或显存吃紧导致黑屏 */
-  const pr = Math.min(window.devicePixelRatio || 1, 2, 2600 / Math.max(w, h));
+  /* 高分屏 / 大窗口：限制像素比与像素总量，避免显存吃紧或掉帧 */
+  const pr = Math.min(window.devicePixelRatio || 1, 2, 2200 / Math.max(w, h), Math.sqrt(2.6e6 / Math.max(1, w * h)));
   renderer.setPixelRatio(Math.max(1, pr));
   renderer.setSize(w, h, false);
   cam.aspect = w / h;
@@ -962,6 +962,9 @@ function frame(now) {
   if (!visible) return;
   const t = now / 1000;
   stepTweens(now);
+  /* 阅读状态静止时复用阴影贴图，省掉每帧的阴影通道 */
+  renderer.shadowMap.autoUpdate = !(state === 'reader' && !busy);
+  if (state === 'reader' && !busy && renderer.shadowMap.needsUpdate === false) { /* keep frozen */ }
   /* 放大阅读：始终俯视并把视口夹在书页内（拖到边缘/窗口变化都不会看到一片黑） */
   if (state === 'reader' && openB && !busy && zoomedIn()) {
     if (goal.el < .96) goal.el = .96;
