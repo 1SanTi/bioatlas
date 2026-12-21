@@ -10,9 +10,9 @@
 
   var DB_NAME = 'bioatlas-shelf', STORE = 'files';
   var FOLDERS = [
-    { id: 'papers', name: '命题设计 · 试卷', desc: '学考模拟卷、双向细目表与命题终稿' },
-    { id: 'class', name: '课堂资料', desc: '导学案、课堂活动单与复习提纲' },
-    { id: 'mine',  name: '我的上传', desc: '您上传的 PDF、Word、PPT 与图片' }
+    { id: 'papers', name: '命题设计 · 试卷', desc: '模拟卷与命题终稿' },
+    { id: 'class', name: '课堂资料', desc: '导学案与复习提纲' },
+    { id: 'mine',  name: '我的上传', desc: '您上传的文档' }
   ];
   var BUILTIN = [
     {
@@ -137,7 +137,7 @@
           '</div>' +
         '</div>';
       }).join('') +
-      '<div class="shelf-tip"><b>上传资料</b><p>点右上角「＋ 上传资料」，或把 PDF、Word（.docx）、PPT（.pptx）、TXT、Markdown 与图片直接拖到这个书架上。文件保存在本机浏览器里，不会上传到服务器。</p></div>';
+      '<div class="shelf-tip"><b>上传资料</b><p>点右上角「＋ 上传资料」，支持 PDF、Word、PPT、TXT 与图片，上传后可直接在站内打开。文件只保存在本机浏览器。</p></div>';
     } else {
       var files = allFiles(view.folder);
       root.className = 'bk-shelf bk-shelf-files';
@@ -151,8 +151,7 @@
           '</div>' +
           (f.builtin ? '' : '<button type="button" class="doc-del" data-del="' + esc(f.id) + '" aria-label="删除">删除</button>') +
         '</div>';
-      }).join('') : '<div class="shelf-empty"><b>这个文件夹还是空的</b><p>点右上角「＋ 上传资料」，把您的试卷、教案或课件放进来。</p></div>') +
-      '<div class="shelf-drop">把文件拖到这里上传</div>';
+      }).join('') : '<div class="shelf-empty"><b>这个文件夹还是空的</b><p>点右上角「＋ 上传资料」，把您的试卷、教案或课件放进来。</p></div>');
     }
     buildThumbs();
   }

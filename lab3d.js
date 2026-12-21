@@ -24,8 +24,8 @@ function boot() {
   renderer.toneMappingExposure = 1.02;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x15130e);
-  scene.fog = new THREE.Fog(0x15130e, 9, 17);
+  scene.background = new THREE.Color(0x0e1f19);
+  scene.fog = new THREE.Fog(0x0e1f19, 9, 17);
 
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 60);
 
@@ -42,7 +42,7 @@ function boot() {
   const fill = new THREE.DirectionalLight(0x8fb6ff, 0.55);
   fill.position.set(-5, 3, -2);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xf2e3c0, 0.5);
+  const rim = new THREE.DirectionalLight(0x9ff2c2, 0.5);
   rim.position.set(0, 2.5, -6);
   scene.add(rim);
 
@@ -64,7 +64,7 @@ function boot() {
   scene.add(bench);
 
   /* 台面刻度线（装饰） */
-  const grid = new THREE.GridHelper(5, 10, 0x57503d, 0x39342a);
+  const grid = new THREE.GridHelper(5, 10, 0x3f8a6c, 0x21483a);
   grid.position.y = 0.03; grid.material.opacity = 0.25; grid.material.transparent = true;
   bench.add(grid);
 
@@ -472,7 +472,7 @@ function boot() {
     });
     // 选择环
     if (!selRing) {
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xd9c08a, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x9be8b8, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
       selRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 48), ringMat);
       selRing.rotation.x = -Math.PI / 2; selRing.position.y = 0.035; selRing.visible = false;
       scene.add(selRing);

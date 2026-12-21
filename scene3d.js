@@ -454,8 +454,12 @@ function paintSpread(k) {
   const tl = texCache.get(b.id + ':' + l), tr = texCache.get(b.id + ':' + r);
   if (tl) setMap(u.lm, tl);   /* 已在缓存就同步上屏，不等异步 */
   if (tr) setMap(u.rm, tr);
+  const waiting = !(tl && tr);
+  if (waiting && api.onWait) api.onWait(true);
   Promise.all([pageTex(b, l), pageTex(b, r)]).then((ts) => {
-    if (openSpread !== k || !openB || hiMode) return;   /* 高清已上屏时不被低清覆盖 */
+    if (openSpread !== k || !openB) { if (waiting && api.onWait) api.onWait(false); return; }
+    if (waiting && api.onWait) api.onWait(false);
+    if (hiMode) return;   /* 高清已上屏时不被低清覆盖 */
     setMap(u.lm, ts[0]);
     setMap(u.rm, ts[1]);
   });
@@ -537,9 +541,12 @@ function flip(dir, cb) {
       if (!openB) { busy = false; return; }
       const uu = openB.userData;
       const lk = b.id + ':' + (2 * destK + 1), rk = b.id + ':' + (2 * destK + 2);
+      const ntl = texCache.get(lk), ntr = texCache.get(rk);
       const hasHi = hiCache.has(lk) && hiCache.has(rk);
-      setMap(uu.lm, hasHi && zoomRatio() >= HI_MIN ? hiCache.get(lk) : (texCache.get(lk) || paperTex));
-      setMap(uu.rm, hasHi && zoomRatio() >= HI_MIN ? hiCache.get(rk) : (texCache.get(rk) || paperTex));
+      if (hasHi && zoomRatio() >= HI_MIN) { setMap(uu.lm, hiCache.get(lk)); setMap(uu.rm, hiCache.get(rk)); }
+      else if (ntl && ntr) { setMap(uu.lm, ntl); setMap(uu.rm, ntr); }
+      /* 贴图还没到：先不动书页（保留刚翻过去的纸面），绝不换成空白纸；到了再补上并收起加载提示 */
+      const waiting = !(ntl && ntr);
       openSpread = destK;
       hideSheet();
       redrawInk();
@@ -548,11 +555,16 @@ function flip(dir, cb) {
       if (zoomRatio() >= HI_MIN) requestHi(destK);
       preloadNext(b, destK);
       if (cb) cb(destK);
-      /* 贴图若在翻页结束后才到：补上，不留纸面 */
-      if (!texCache.has(lk) || !texCache.has(rk)) {
+      if (waiting) {
+        if (api.onWait) api.onWait(true);
         all.then(() => {
-          if (!openB || openSpread !== destK) return;
-          if (!hiMode) { setMap(uu.lm, texCache.get(lk) || paperTex); setMap(uu.rm, texCache.get(rk) || paperTex); }
+          if (!openB || openSpread !== destK) { if (api.onWait) api.onWait(false); return; }
+          if (!hiMode) {
+            const nl = texCache.get(lk), nr = texCache.get(rk);
+            if (nl) setMap(uu.lm, nl);
+            if (nr) setMap(uu.rm, nr);
+          }
+          if (api.onWait) api.onWait(false);
         });
       }
     });
@@ -987,10 +999,29 @@ api.enter = function (book, k, mode) {
   api.pages[book.id] = Math.ceil(book.pages / 2);
   state = 'reader';
   closed.forEach((g) => { g.visible = false; });
-  setOpen(book); paintSpread(k);
+  k = clamp(k | 0, 0, Math.ceil(book.pages / 2) - 1);
+  setOpen(book);
   openB.position.set(0, 0, 0); openB.rotation.y = 0;
   Object.assign(view, preset(mode)); Object.assign(goal, preset(mode));
   applyMode(mode);
+  /* 先把目标跨页两页贴图载进来再上屏：直接进阅读器时不会先闪一页空白纸 */
+  const l = 2 * k + 1, r = 2 * k + 2;
+  const u = openB.userData;
+  const tl = texCache.get(book.id + ':' + l), tr = texCache.get(book.id + ':' + r);
+  if (tl) setMap(u.lm, tl);
+  if (tr) setMap(u.rm, tr);
+  openSpread = k; hiMode = false; hiAskK = -1;
+  const waiting = !(tl && tr);
+  if (waiting && api.onWait) api.onWait(true);
+  Promise.all([pageTex(book, l), pageTex(book, r)]).then((ts) => {
+    if (waiting && api.onWait) api.onWait(false);
+    if (!openB || openB.userData.book !== book || openSpread !== k) return;
+    if (hiMode) return;
+    setMap(u.lm, ts[0]); setMap(u.rm, ts[1]);
+  });
+  preloadNext(book, k);
+  if (zoomRatio() >= HI_MIN) requestHi(k);
+  redrawInk();
 };
 api.show = function (k) { if (!openB) return; hideSheet(); paintSpread(k); };
 api.setMode = function (mode) { applyMode(mode); };

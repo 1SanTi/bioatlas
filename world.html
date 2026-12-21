@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f4f1e8">
+<meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=38">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
@@ -90,10 +90,13 @@
         <button id="modelReset" type="button" class="st-btn st-ico" title="重置视角" aria-label="重置视角">⟲</button>
       </div>
       <div class="model-part" id="modelPartInfo"></div>
-      <div class="s-chips">
-        <div class="s-chipbar cats" id="modelCats" aria-label="模型分类"></div>
-        <div class="s-chipbar" id="modelList" aria-label="选择模型"></div>
+      <div class="model-nav" id="modelNav">
+        <button type="button" class="mn-arrow" id="modelPrev" aria-label="上一个模型">‹</button>
+        <span class="mn-now"><b id="modelNow">动物细胞</b><small id="modelNowSub">1 / 10</small></span>
+        <button type="button" class="mn-arrow" id="modelNext" aria-label="下一个模型">›</button>
+        <button type="button" class="mn-pick" id="modelPick" aria-expanded="false" aria-controls="modelList">全部模型 ▾</button>
       </div>
+      <div class="model-list" id="modelList" role="listbox" aria-label="选择模型"></div>
       <div class="stage-load" id="modelLoad">正在构建 3D 模型…</div>
       <aside class="s-drawer model-side" id="modelDrawer" aria-label="模型说明">
         <button class="s-drawer-x" id="modelDrawerX" type="button" aria-label="收起说明">✕</button>
@@ -108,7 +111,7 @@
         <div>
           <span class="s-kicker dark">SHELF · 资料与试卷</span>
           <h2>考试中心</h2>
-          <p>资料按文件夹陈列在书架上：命题设计、课堂资料与您上传的文档。点开文件夹取阅；上传的 PDF、Word、PPT 与图片可直接在站内打开阅读。</p>
+          <p>试卷、课堂资料与自上传文档，按文件夹收纳在书架上，点开即可阅读。</p>
         </div>
         <div class="exam-actions">
           <button type="button" class="btn-paper" id="shelfUploadBtn">＋ 上传资料</button>
@@ -118,39 +121,6 @@
 
       <div class="shelf-crumb" id="shelfCrumb"></div>
       <div class="shelf" id="shelf"></div>
-
-      <div class="exam-more">
-        <button type="button" class="exam-toggle" id="quizToggle" aria-expanded="false" aria-controls="examExtra">随堂检测 · 命题蓝图 <span>›</span></button>
-        <div class="exam-extra" id="examExtra">
-          <div class="exam-layout">
-            <div class="quiz-card" id="quizCard">
-              <div class="quiz-head">
-                <div>
-                  <span class="quiz-tag">随堂检测 · 互动演示</span>
-                  <h3 id="quizTitle">正在载入题目…</h3>
-                </div>
-                <span class="quiz-score" id="quizScore">0 / 0</span>
-              </div>
-              <div class="quiz-bar"><i id="quizBar"></i></div>
-              <div class="quiz-body" id="quizBody"></div>
-              <div class="quiz-foot">
-                <button type="button" class="btn-paper ghost" id="quizPrev">上一题</button>
-                <span class="quiz-dots" id="quizDots"></span>
-                <button type="button" class="btn-paper" id="quizNext">下一题</button>
-                <button type="button" class="btn-paper ghost" id="quizReset">重做</button>
-              </div>
-            </div>
-            <div class="exam-side">
-              <div class="blueprint" id="blueprint">
-                <h3>命题蓝图 <small>示例 · 七上第一单元</small></h3>
-                <div class="bp-rows" id="bpRows"></div>
-                <p class="bp-note">按课标学业质量要求，以「理解 / 应用 / 探究」三层认知水平分配分值。</p>
-              </div>
-              <div class="sc-grid" id="secExam"></div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- 文档查看器 -->
@@ -263,12 +233,15 @@
     <input id="rdRange" type="range" min="1" max="146" value="1" aria-label="页数">
     <select id="rdChapter" aria-label="章节"></select>
   </div>
-  <div class="ink-bar" id="inkBar" role="toolbar" aria-label="笔记工具">
-    <button id="inkPen" type="button" class="ink-tool on">✎ 笔</button>
-    <button id="inkEraser" type="button" class="ink-tool">◻ 橡皮</button>
-    <button id="inkUndo" type="button" class="ink-tool">↶ 撤销</button>
-    <button id="inkClear" type="button" class="ink-tool">清空本页</button>
-    <button id="inkClose" type="button" class="ink-tool done">完成</button>
+  <div class="ink-bar pot" id="inkBar" role="toolbar" aria-label="笔记工具">
+    <div class="ink-tools" id="inkTools">
+      <button id="inkPen" type="button" class="ink-tool on">✎ 笔</button>
+      <button id="inkEraser" type="button" class="ink-tool">◻ 橡皮</button>
+      <button id="inkUndo" type="button" class="ink-tool">↶ 撤销</button>
+      <button id="inkClear" type="button" class="ink-tool">清空本页</button>
+      <button id="inkClose" type="button" class="ink-tool done">完成</button>
+    </div>
+    <button id="inkPot" type="button" class="ink-pot" aria-label="笔筒：展开或收起笔记工具" aria-expanded="false" title="笔筒">✎</button>
   </div>
   <aside class="rd-toc" id="rdTocPanel">
     <div class="toc-head"><b>目录</b><button id="rdTocClose" type="button" aria-label="关闭目录">✕</button></div>
@@ -277,11 +250,11 @@
 </div>
 
 <script src="data.js?v=8"></script>
-<script src="app.js?v=36"></script>
-<script src="shelf.js?v=1"></script>
-<script type="module" src="scene3d.js?v=14"></script>
-<script type="module" src="lab3d.js?v=2"></script>
-<script type="module" src="models3d.js?v=2"></script>
+<script src="app.js?v=38"></script>
+<script src="shelf.js?v=2"></script>
+<script type="module" src="scene3d.js?v=15"></script>
+<script type="module" src="lab3d.js?v=4"></script>
+<script type="module" src="models3d.js?v=4"></script>
 
 </body>
 </html>
