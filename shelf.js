@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var DB_NAME = 'bioatlas-shelf', STORE = 'files', NOTE_STORE = 'notes';
+  var DB_NAME = 'bioatlas-shelf', STORE = 'files', NOTE_STORE = 'notes', FOLDER_STORE = 'folders';
   var FOLDERS = [
     { id: 'papers', name: '命题设计 · 试卷', desc: '模拟卷与命题终稿' },
     { id: 'class', name: '课堂资料', desc: '导学案与复习提纲' },
@@ -29,11 +29,12 @@
     if (dbp) return dbp;
     dbp = new Promise(function (res, rej) {
       if (!window.indexedDB) { rej(new Error('no-idb')); return; }
-      var r = indexedDB.open(DB_NAME, 2);
+      var r = indexedDB.open(DB_NAME, 3);
       r.onupgradeneeded = function () {
         var d = r.result;
         if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
         if (!d.objectStoreNames.contains(NOTE_STORE)) d.createObjectStore(NOTE_STORE, { keyPath: 'id' });
+        if (!d.objectStoreNames.contains(FOLDER_STORE)) d.createObjectStore(FOLDER_STORE, { keyPath: 'id' });
       };
       r.onsuccess = function () { res(r.result); };
       r.onerror = function () { rej(r.error); };
@@ -108,6 +109,60 @@
     }).catch(function () {});
   }
 
+  /* ---------------- 文件夹管理（新建 / 重命名 / 删除 / 移动 / 排序） ----------------
+     内置三个文件夹（papers / class / mine）可改名、可隐藏（删除），排列顺序与改名存在 folders 仓库；
+     用户新建的文件夹同样存在 folders 仓库（{ id, name, desc, order }）。'mine' 作为默认收纳夹不可删除。 */
+  function rebuildFolders() {
+    var list = FOLDERS.map(function (f, i) {
+      var o = folderRecs[f.id] || {};
+      return {
+        id: f.id, builtin: true,
+        name: o.name || f.name,
+        desc: o.desc != null ? o.desc : f.desc,
+        hidden: !!o.hidden,
+        order: f.id === 'mine' ? 1000 : (o.order != null ? o.order : i)
+      };
+    });
+    Object.keys(folderRecs).forEach(function (id) {
+      var o = folderRecs[id];
+      if (o.builtin) return;
+      list.push({ id: id, builtin: false, name: o.name || '未命名文件夹', desc: o.desc || '', hidden: false, order: o.order != null ? o.order : 200 });
+    });
+    list.sort(function (a, b) { return a.order - b.order; });
+    folders = list;
+  }
+  function folderLoad() {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        if (!d.objectStoreNames.contains(FOLDER_STORE)) { res([]); return; }
+        var r = d.transaction(FOLDER_STORE, 'readonly').objectStore(FOLDER_STORE).getAll();
+        r.onsuccess = function () { res(r.result || []); };
+        r.onerror = function () { rej(r.error); };
+      });
+    }).then(function (recs) {
+      folderRecs = {};
+      recs.forEach(function (r) { folderRecs[r.id] = r; });
+      rebuildFolders();
+    }).catch(function () { rebuildFolders(); });
+  }
+  function foldersVisible() { return folders.filter(function (f) { return !f.hidden; }); }
+  function folderById(id) { return folders.filter(function (f) { return f.id === id; })[0] || null; }
+  function folderSave(patch) {
+    var rec = Object.assign({}, folderRecs[patch.id] || {}, patch);
+    if (FOLDERS.some(function (f) { return f.id === patch.id; })) rec.builtin = true;
+    folderRecs[patch.id] = rec;
+    rebuildFolders();
+    return tx('readwrite', function (s) { s.put(rec); }, FOLDER_STORE).catch(function () {});
+  }
+  function folderNameOk(name, exceptId) {
+    name = (name || '').trim().replace(/\s+/g, ' ');
+    if (!name) return { ok: false, msg: '文件夹名称不能为空' };
+    if (name.length > 24) return { ok: false, msg: '名称最多 24 个字' };
+    if (foldersVisible().some(function (f) { return f.id !== exceptId && f.name === name; })) return { ok: false, msg: '已有同名文件夹，换个名字吧' };
+    return { ok: true, name: name };
+  }
+  function folderNameOf(id) { var f = folderById(id); return f ? f.name : '我的上传'; }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -140,6 +195,10 @@
   var root, crumb, shelf, viewer, docBody, docTitle, docCounter, docDownload, docFoot, docPrev, docNext, docHint, docZoomRange, docZoomLabel;
   var docInk, docPen, dpTray, dpPot, docInkBtn, dpUndo, dpClear, dpColors, dpSizes;
   var uploads = [];
+  var folders = [];                  // 生效的文件夹列表（内置 + 自定义，已应用改名/排序/隐藏）
+  var folderRecs = {};               // 覆盖记录（来自 IndexedDB folders 仓库）
+  var cardMenu, smMask, smDialog, smTitle, smSub, smInput, smErr, smList, smCancel, smOk, shelfToastEl;
+  var dlg = null, toastT = 0, menuTarget = null;
   var view = { folder: null };       // null = 根目录
   var viewerState = null;
   var thumbCache = {};
@@ -158,7 +217,7 @@
   function renderCrumb() {
     if (!crumb) return;
     if (!view.folder) { crumb.innerHTML = '<b>书架</b>'; return; }
-    var f = FOLDERS.filter(function (x) { return x.id === view.folder; })[0];
+    var f = folderById(view.folder);
     crumb.innerHTML = '<button type="button" class="crumb-back" id="shelfBack">‹ 书架</button><span class="crumb-sep">/</span><b>' + esc(f ? f.name : '') + '</b>' +
       '<span class="crumb-count">' + allFiles(view.folder).length + ' 份文件</span>';
     var b = document.getElementById('shelfBack');
@@ -167,38 +226,40 @@
 
   function render() {
     if (!root) return;
+    if (view.folder && !foldersVisible().some(function (f) { return f.id === view.folder; })) view.folder = null;
     renderCrumb();
     if (!view.folder) {
       root.className = 'bk-shelf bk-shelf-root';
-      root.innerHTML = FOLDERS.map(function (f) {
+      root.innerHTML = foldersVisible().map(function (f, idx) {
         var files = allFiles(f.id);
         var kinds = {};
         files.forEach(function (x) { kinds[x.kind] = 1; });
         var labels = Object.keys(kinds).map(function (k) { return TYPE_LABEL[k] || k; }).slice(0, 3);
-        return '<div class="folder-card" data-f="' + f.id + '" role="button" tabindex="0">' +
+        return '<div class="folder-card" data-f="' + esc(f.id) + '" role="button" tabindex="0" style="--i:' + idx + '">' +
+          '<button type="button" class="card-more" data-more="f:' + esc(f.id) + '" aria-label="文件夹操作" title="更多操作">⋯</button>' +
           '<div class="folder-art">' +
             '<i class="fp fp1"></i><i class="fp fp2"></i><i class="fp fp3"></i>' +
             '<span class="f-body"><em>' + esc(labels.join(' · ') || 'EMPTY') + '</em></span>' +
           '</div>' +
           '<div class="folder-meta"><b>' + esc(f.name) + '</b>' +
-            '<span>' + esc(f.desc) + '</span>' +
+            '<span>' + esc(f.desc || '—') + '</span>' +
             '<small>' + files.length + ' 份文件</small>' +
           '</div>' +
         '</div>';
       }).join('') +
-      '<div class="shelf-tip"><b>上传资料</b><p>点右上角「＋ 上传资料」，支持 PDF、Word、PPT、TXT 与图片，上传后可直接在站内打开。文件只保存在本机浏览器。</p></div>';
+      '<div class="shelf-tip"><b>整理资料</b><p>点右上角「＋ 新建文件夹」建立自己的分类；卡片右上角「⋯」可重命名、移动、删除。文件只保存在本机浏览器。</p></div>';
     } else {
       var files = allFiles(view.folder);
       root.className = 'bk-shelf bk-shelf-files';
-      root.innerHTML = (files.length ? files.map(function (f) {
+      root.innerHTML = (files.length ? files.map(function (f, i) {
         var meta = fmtSize(f.size) + (f.pages ? ' · ' + f.pages + ' 页' : '') + (f.added ? ' · ' + new Date(f.added).toLocaleDateString('zh-CN') : '');
-        return '<div class="doc-card" data-id="' + esc(f.id) + '" role="button" tabindex="0">' +
+        return '<div class="doc-card" data-id="' + esc(f.id) + '" role="button" tabindex="0" style="--i:' + i + '">' +
           '<div class="doc-thumb" data-thumb="' + esc(f.id) + '"><span class="doc-badge">' + (TYPE_LABEL[f.kind] || 'FILE') + '</span></div>' +
           '<div class="doc-meta"><b title="' + esc(f.name) + '">' + esc(f.name) + '</b>' +
             '<span>' + esc(meta) + '</span>' +
             '<small' + (f.note ? ' title="' + esc(f.note) + '"' : '') + '>' + (f.note ? esc(f.note) : '') + '</small>' +
           '</div>' +
-          (f.builtin ? '' : '<button type="button" class="doc-del" data-del="' + esc(f.id) + '" aria-label="删除">删除</button>') +
+          (f.builtin ? '' : '<button type="button" class="card-more" data-more="d:' + esc(f.id) + '" aria-label="文件操作" title="更多操作">⋯</button>') +
         '</div>';
       }).join('') : '<div class="shelf-empty"><b>这个文件夹还是空的</b><p>点右上角「＋ 上传资料」，把您的试卷、教案或课件放进来。</p></div>');
     }
@@ -210,30 +271,23 @@
     root.__bound = true;
     root.addEventListener('click', function (e) {
       if (e.target.closest('.crumb-back')) return;
-      var del = e.target.closest('.doc-del');
-      if (del) {
-        e.stopPropagation();
-        var id = del.getAttribute('data-del');
-        idbDel(id).then(function () {
-          uploads = uploads.filter(function (x) { return x.id !== id; });
-          delete thumbCache[id];
-          render();
-        });
-        return;
-      }
+      var more = e.target.closest('.card-more');
+      if (more) { e.stopPropagation(); openCardMenu(more); return; }
       var fc = e.target.closest('.folder-card');
-      if (fc) { view.folder = fc.getAttribute('data-f'); render(); return; }
+      if (fc) { view.folder = fc.getAttribute('data-f'); closeCardMenu(); render(); return; }
       var dc = e.target.closest('.doc-card');
       if (dc) {
         var id2 = dc.getAttribute('data-id');
         var f = findFile(id2);
-        if (f) openViewer(f);
+        if (f) { closeCardMenu(); openViewer(f); }
       }
     });
     root.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      var more = e.target.closest('.card-more');
+      if (more) { e.preventDefault(); openCardMenu(more); return; }
       var t = e.target.closest('.folder-card,.doc-card');
-      if (t) { e.preventDefault(); t.click(); }
+      if (t && e.target === t) { e.preventDefault(); t.click(); }
     });
   }
 
@@ -241,8 +295,281 @@
 
   function findFile(id) {
     var all = [];
-    FOLDERS.forEach(function (f) { all = all.concat(allFiles(f.id)); });
+    foldersVisible().forEach(function (f) { all = all.concat(allFiles(f.id)); });
     return all.filter(function (x) { return x.id === id; })[0];
+  }
+
+  /* ---------------- 卡片「⋯」菜单 / 弹窗 / 提示 ---------------- */
+  function closeCardMenu() {
+    if (!cardMenu) return;
+    cardMenu.classList.remove('on');
+    cardMenu.setAttribute('hidden', '');
+    cardMenu.innerHTML = '';
+    menuTarget = null;
+  }
+  function openCardMenu(btn) {
+    if (!cardMenu) return;
+    var key = btn.getAttribute('data-more') || '';
+    if (menuTarget === key && cardMenu.classList.contains('on')) { closeCardMenu(); return; }
+    var kind = key.charAt(0), id = key.slice(2), items = [];
+    if (kind === 'f') {
+      var f = folderById(id); if (!f) return;
+      var vis = foldersVisible();
+      var pos = -1; vis.forEach(function (x, i) { if (x.id === id) pos = i; });
+      items.push({ act: 'f-rename', label: '重命名', icon: '✎' });
+      if (pos > 0 && f.id !== 'mine') items.push({ act: 'f-up', label: '前移', icon: '↑' });
+      if (pos >= 0 && pos < vis.length - 1 && vis[pos + 1].id !== 'mine') items.push({ act: 'f-down', label: '后移', icon: '↓' });
+      items.push({ sep: true });
+      items.push({ act: 'f-del', label: '删除文件夹', icon: '🗑', danger: true, disabled: f.id === 'mine', hint: f.id === 'mine' ? '默认收纳夹不能删除' : '' });
+    } else if (kind === 'd') {
+      var file = findFile(id); if (!file || file.builtin) return;
+      items.push({ act: 'd-rename', label: '重命名', icon: '✎' });
+      if (foldersVisible().length > 1) items.push({ act: 'd-move', label: '移动到…', icon: '⇄' });
+      items.push({ sep: true });
+      items.push({ act: 'd-del', label: '删除文件', icon: '🗑', danger: true });
+    } else return;
+    menuTarget = key;
+    cardMenu.innerHTML = items.map(function (it) {
+      if (it.sep) return '<div class="cm-sep"></div>';
+      return '<button type="button" class="cm-item' + (it.danger ? ' danger' : '') + '" data-act="' + it.act + '"' +
+        (it.disabled ? ' disabled' : '') + (it.hint ? ' title="' + esc(it.hint) + '"' : '') + '>' +
+        '<i>' + it.icon + '</i>' + esc(it.label) + '</button>';
+    }).join('');
+    cardMenu.removeAttribute('hidden');
+    var br = btn.getBoundingClientRect();
+    var mw = 172, mh = cardMenu.offsetHeight || 160;
+    var x = br.right - mw, y = br.bottom + 6;
+    if (x < 8) x = 8;
+    if (x + mw > window.innerWidth - 8) x = window.innerWidth - mw - 8;
+    if (y + mh > window.innerHeight - 10) y = Math.max(8, br.top - mh - 6);
+    cardMenu.style.left = Math.round(x) + 'px'; cardMenu.style.top = Math.round(y) + 'px';
+    void cardMenu.offsetWidth;
+    cardMenu.classList.add('on');
+  }
+  function menuAction(act) {
+    var key = menuTarget; closeCardMenu();
+    if (!key || !act) return;
+    var id = key.slice(2);
+    if (act === 'f-rename') renameFolder(id);
+    else if (act === 'f-del') deleteFolder(id);
+    else if (act === 'f-up' || act === 'f-down') moveFolder(id, act === 'f-up' ? -1 : 1);
+    else if (act === 'd-rename') renameFile(id);
+    else if (act === 'd-del') deleteFile(id);
+    else if (act === 'd-move') moveFile(id);
+  }
+  function createFolder() {
+    openDialog({
+      mode: 'prompt', title: '新建文件夹', sub: '给分类起个名字，比如「期中复习」「实验专题」。',
+      value: '', placeholder: '文件夹名称', okText: '创建',
+      validate: function (v) { return folderNameOk(v, null); },
+      onOk: function (v) {
+        var r = folderNameOk(v, null); if (!r.ok) return false;
+        var order = 200;
+        Object.keys(folderRecs).forEach(function (k) { var o = folderRecs[k]; if (!o.builtin && o.order >= order) order = o.order + 1; });
+        var nid = 'f-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+        folderSave({ id: nid, name: r.name, desc: '自定义文件夹', order: order });
+        render();
+        toast('已新建文件夹「' + r.name + '」');
+        return true;
+      }
+    });
+  }
+  function renameFolder(id) {
+    var f = folderById(id); if (!f) return;
+    openDialog({
+      mode: 'prompt', title: '重命名文件夹', sub: '只改名字，里面的文件不受影响。',
+      value: f.name, okText: '保存',
+      validate: function (v) { return folderNameOk(v, id); },
+      onOk: function (v) {
+        var r = folderNameOk(v, id); if (!r.ok) return false;
+        folderSave({ id: id, name: r.name });
+        render();
+        toast('已重命名为「' + r.name + '」');
+        return true;
+      }
+    });
+  }
+  function moveFolder(id, dir) {
+    var vis = foldersVisible();
+    var i = -1; vis.forEach(function (f, k) { if (f.id === id) i = k; });
+    if (i < 0) return;
+    var j = i + dir;
+    if (j < 0 || j >= vis.length || vis[j].id === 'mine' || vis[i].id === 'mine') return;
+    var a = vis[i], b = vis[j];
+    var ao = a.order, bo = b.order;
+    if (ao === bo) { ao = bo + (dir > 0 ? -0.5 : 0.5); bo = bo + (dir > 0 ? 0.5 : -0.5); }
+    folderSave({ id: a.id, order: bo });
+    folderSave({ id: b.id, order: ao });
+    render();
+  }
+  function deleteFolder(id) {
+    var f = folderById(id); if (!f) return;
+    if (f.id === 'mine') { toast('「我的上传」是默认收纳夹，不能删除'); return; }
+    var inside = uploads.filter(function (x) { return x.folder === id; });
+    var hasBuiltin = BUILTIN.some(function (x) { return x.folder === id; });
+    var sub = inside.length
+      ? '里面有 ' + inside.length + ' 份文件，删除后这些文件会移到「我的上传」，不会丢失。'
+      : '删除后无法恢复。';
+    if (hasBuiltin) sub += ' 内置示例会一并隐藏。';
+    openDialog({
+      mode: 'confirm', title: '删除文件夹「' + f.name + '」？', sub: sub, okText: '删除', danger: true,
+      onOk: function () {
+        var jobs = inside.map(function (rec) { rec.folder = 'mine'; return idbPut(rec); });
+        Promise.all(jobs).then(function () {
+          if (f.builtin) return folderSave({ id: id, hidden: true });
+          delete folderRecs[id];
+          rebuildFolders();
+          return tx('readwrite', function (s) { s.delete(id); }, FOLDER_STORE).catch(function () {});
+        }).then(function () {
+          if (view.folder === id) view.folder = null;
+          render();
+          toast('已删除文件夹「' + f.name + '」');
+        });
+        return true;
+      }
+    });
+  }
+  function renameFile(id) {
+    var rec = uploads.filter(function (x) { return x.id === id; })[0]; if (!rec) return;
+    var ext = extOf(rec.name);
+    openDialog({
+      mode: 'prompt', title: '重命名文件', sub: '只改显示名称，文件内容不变。',
+      value: rec.name, okText: '保存', selectStem: !!ext,
+      validate: function (v) {
+        v = (v || '').trim();
+        if (!v) return { ok: false, msg: '文件名不能为空' };
+        if (v.length > 80) return { ok: false, msg: '文件名最多 80 个字' };
+        return { ok: true, name: v };
+      },
+      onOk: function (v) {
+        v = (v || '').trim();
+        if (!v) return false;
+        if (ext && extOf(v) !== ext) v += '.' + ext;
+        rec.name = v;
+        idbPut(rec);
+        render();
+        toast('已重命名');
+        return true;
+      }
+    });
+  }
+  function deleteFile(id) {
+    var rec = uploads.filter(function (x) { return x.id === id; })[0]; if (!rec) return;
+    openDialog({
+      mode: 'confirm', title: '删除文件「' + rec.name + '」？', sub: '删除后笔记与文件一起移除，无法恢复。',
+      okText: '删除', danger: true,
+      onOk: function () {
+        var card = root.querySelector('.doc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+        if (card) {
+          card.classList.add('removing');
+          setTimeout(function () { finish(); }, 190);
+        } else finish();
+        function finish() {
+          idbDel(id).then(function () {
+            uploads = uploads.filter(function (x) { return x.id !== id; });
+            delete thumbCache[id];
+            render();
+            toast('已删除文件');
+          });
+        }
+        return true;
+      }
+    });
+  }
+  function moveFile(id) {
+    var rec = uploads.filter(function (x) { return x.id === id; })[0]; if (!rec) return;
+    var opts = foldersVisible().map(function (f) { return { value: f.id, label: f.name, current: f.id === rec.folder }; });
+    openDialog({
+      mode: 'pick', title: '移动文件到…', sub: rec.name, options: opts, okText: '移动到这里',
+      onOk: function (v) {
+        if (!v || v === rec.folder) { toast('文件已经在这个文件夹里了'); return false; }
+        rec.folder = v;
+        idbPut(rec);
+        render();
+        toast('已移到「' + folderNameOf(v) + '」');
+        return true;
+      }
+    });
+  }
+
+  function openDialog(o) {
+    if (!smMask) return;
+    dlg = { onOk: o.onOk, validate: o.validate || null, mode: o.mode, sub: o.sub || '', pickVal: null };
+    smTitle.textContent = o.title || '';
+    smSub.textContent = o.sub || '';
+    smSub.style.display = o.sub ? '' : 'none';
+    if (smErr) smErr.textContent = '';
+    smOk.textContent = o.okText || '确定';
+    smOk.classList.toggle('danger', !!o.danger);
+    smCancel.textContent = '取消';
+    smDialog.className = 'sm-dialog sm-' + o.mode + (o.danger ? ' danger' : '');
+    if (o.mode === 'prompt') {
+      smInput.style.display = '';
+      smInput.value = o.value || '';
+      smInput.placeholder = o.placeholder || '';
+      smList.style.display = 'none'; smList.innerHTML = '';
+      smOk.disabled = false;
+    } else if (o.mode === 'pick') {
+      smInput.style.display = 'none';
+      smList.style.display = '';
+      smList.innerHTML = (o.options || []).map(function (op) {
+        return '<button type="button" class="sm-opt' + (op.current ? ' cur' : '') + '" data-val="' + esc(op.value) + '">' +
+          '<span>' + esc(op.label) + '</span>' + (op.current ? '<em>当前</em>' : '') + '</button>';
+      }).join('');
+      smOk.disabled = true;
+    } else {
+      smInput.style.display = 'none';
+      smList.style.display = 'none'; smList.innerHTML = '';
+      smOk.disabled = false;
+    }
+    smMask.removeAttribute('hidden');
+    void smMask.offsetWidth;
+    smMask.classList.add('on');
+    if (o.mode === 'prompt') {
+      setTimeout(function () {
+        try {
+          if (smInput.focus) smInput.focus();
+          if (o.selectStem) { var dot = smInput.value.lastIndexOf('.'); smInput.setSelectionRange(0, dot > 0 ? dot : smInput.value.length); }
+          else smInput.select();
+        } catch (e) {}
+      }, 60);
+    }
+  }
+  function closeDialog() {
+    if (!smMask) return;
+    smMask.classList.remove('on');
+    smMask.setAttribute('hidden', '');
+    dlg = null;
+  }
+  function dialogShake(msg) {
+    if (msg && smErr) smErr.textContent = msg;
+    if (!smDialog) return;
+    smDialog.classList.remove('shake'); void smDialog.offsetWidth; smDialog.classList.add('shake');
+  }
+  function dialogOk() {
+    if (!dlg) return;
+    if (dlg.mode === 'prompt') {
+      var v = smInput.value;
+      if (dlg.validate) {
+        var r = dlg.validate(v);
+        if (!r.ok) { dialogShake(r.msg || '请检查输入'); return; }
+      }
+      if (dlg.onOk && dlg.onOk(v) === false) return;
+      closeDialog();
+    } else if (dlg.mode === 'pick') {
+      if (!dlg.pickVal) { dialogShake('请先选择目标文件夹'); return; }
+      if (dlg.onOk && dlg.onOk(dlg.pickVal) === false) return;
+      closeDialog();
+    } else {
+      var fn = dlg.onOk; closeDialog(); if (fn) fn();
+    }
+  }
+  function toast(msg) {
+    if (!shelfToastEl) return;
+    shelfToastEl.textContent = msg;
+    shelfToastEl.classList.add('on');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { if (shelfToastEl) shelfToastEl.classList.remove('on'); }, 1900);
   }
 
   /* ---------------- 缩略图 ---------------- */
@@ -1354,6 +1681,31 @@
       docCounterSet(keep, st.pages.length);
     }
   }
+  /* 分层分辨率：同一时刻当前页高清、相邻页中等、其余页低清，避免高倍率下画出几千万像素的画布；
+     放大后滚动/双指松手时会按「当前页 → 邻页 → 其余」渐进补清晰，远处的页降回低清释放内存。 */
+  var PDF_TIER = {
+    hi:  { w: 2400, h: 3400, a: 6.2e6 },
+    mid: { w: 1300, h: 1900, a: 2.4e6 },
+    low: { w: 900,  h: 1300, a: 1.15e6 }
+  };
+  function pdfTierFor(i, cur, z) {
+    var d = Math.abs(i - cur);
+    if (z <= 1.2) return d <= 1 ? 'hi' : 'mid';
+    return d === 0 ? 'hi' : (d === 1 ? 'mid' : 'low');
+  }
+  function pdfDrawPage(pg, baseScale, cssW, cssH, tier) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cap = PDF_TIER[tier] || PDF_TIER.mid;
+    var s = Math.min(dpr, cap.w / cssW, cap.h / cssH, Math.sqrt(cap.a / (cssW * cssH)));
+    s = Math.max(0.3, s);
+    var cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(cssW * s));
+    cv.height = Math.max(1, Math.round(cssH * s));
+    cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
+    cv.className = 'dv-page';
+    var vp = pg.getViewport({ scale: baseScale * s });
+    return { cv: cv, task: pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }) };
+  }
   /* 先把所有页离屏渲染进 DocumentFragment，全部画完再一次性换进 docBody：
      渲染过程中旧内容或「正在载入」占位一直在，不会出现一页页空白或跳动。 */
   function buildPdfPages(token, keep) {
@@ -1376,18 +1728,17 @@
         if (!viewerState || token !== viewerState.token) return false;
         st.pageObjs[idx + 1] = page;
         var vp1 = page.getViewport({ scale: 1 });
-        var base = avail / vp1.width;
-        var scale = base * st.zoom;
-        var vp = page.getViewport({ scale: scale });
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        var cv = document.createElement('canvas');
-        cv.width = Math.round(vp.width * dpr); cv.height = Math.round(vp.height * dpr);
-        cv.style.width = Math.round(vp.width) + 'px';
-        cv.style.height = Math.round(vp.height) + 'px';
-        cv.className = 'dv-page'; cv.setAttribute('data-page', String(idx + 1));
-        var holder = document.createElement('div'); holder.className = 'dv-page-wrap'; holder.style.setProperty('--i', String(Math.min(idx, 6))); holder.appendChild(cv);
-        var rp = page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null });
-        return rp.promise.then(function () {
+        var base = (avail / vp1.width) * st.zoom;
+        var vp = page.getViewport({ scale: base });
+        var cssW = Math.round(vp.width), cssH = Math.round(vp.height);
+        var tier = pdfTierFor(idx, keep, st.zoom);
+        var d = pdfDrawPage(page, base, cssW, cssH, tier);
+        d.cv.setAttribute('data-page', String(idx + 1));
+        var holder = document.createElement('div'); holder.className = 'dv-page-wrap';
+        holder.style.setProperty('--i', String(Math.min(idx, 6)));
+        holder.dataset.tier = tier; holder.dataset.z = String(st.zoom);
+        holder.appendChild(d.cv);
+        return d.task.promise.then(function () {
           frag.appendChild(holder);
           return one(idx + 1);
         });
@@ -1430,19 +1781,29 @@
     if (docZoomRange && document.activeElement !== docZoomRange) docZoomRange.value = zoomZToPos(z);
     if (docZoomLabel) docZoomLabel.textContent = Math.round(z * 100) + '%';
   }
-  function setZoom(z) {
+  /* 缩放后把视口中心（或双指中点）下的同一点留在原处：anchor = {x, y, fx, fy} */
+  function applyZoomAnchor(anchor) {
+    var st = viewerState; if (!st || !anchor) return;
+    var sw = docBody.scrollWidth, sh = docBody.scrollHeight;
+    var maxL = Math.max(0, sw - docBody.clientWidth), maxT = Math.max(0, sh - docBody.clientHeight);
+    docBody.scrollLeft = Math.max(0, Math.min(maxL, anchor.fx * sw - anchor.x));
+    docBody.scrollTop = Math.max(0, Math.min(maxT, anchor.fy * sh - anchor.y));
+  }
+  function setZoom(z, immediate) {
     var st = viewerState; if (!st) return;
     z = Math.max(DOC_ZOOM_MIN, Math.min(DOC_ZOOM_MAX, Math.round(z * 100) / 100));
-    if (Math.abs(z - st.zoom) < 0.004) { zoomUi(st.zoom); return; }
+    if (Math.abs(z - st.zoom) < 0.004) { zoomUi(st.zoom); st._anchor = null; return; }
     st.zoom = z;
     zoomUi(z);
     if (st.kind === 'pdf' && st.doc) {
-      clearTimeout(zoomT);
+      clearTimeout(zoomT); zoomT = 0;
+      if (immediate) { renderPdfZoom(); return; }
       zoomT = setTimeout(function () { if (viewerState && viewerState.kind === 'pdf') renderPdfZoom(); }, 50);
     } else if (st.kind === 'image') {
       applyImgZoom();
       docCounterType('image');
       paintInkAll();
+      applyZoomAnchor(st._anchor); st._anchor = null;
     } else if (st.kind === 'docx' || st.kind === 'pptx' || st.kind === 'text') {
       // Word / PPT / 文本：字号按比例放大，同时在超大倍率时放宽阅读栏宽
       docBody.style.fontSize = (15 * z) + 'px';
@@ -1450,12 +1811,14 @@
       if (art) art.style.maxWidth = z > 1.2 ? 'none' : '';
       docCounterType(st.kind);
       paintInkAll();
+      applyZoomAnchor(st._anchor); st._anchor = null;
     }
   }
   function zoomBy(factor) { if (viewerState) setZoom(viewerState.zoom * factor); }
 
-  /* PDF 原位渐进缩放：先把各页画布按新倍率临时拉伸（即时反馈），
-     再按「当前页 → 邻近页 → 其余」逐页重绘并原位替换，不整本重排、不闪白；拖滑条/双指时响应很快。 */
+  /* PDF 原位渐进缩放（分层分辨率）：先把各页画布按新倍率临时拉伸（即时反馈），
+     再按「当前页 → 邻近页 → 其余」逐页重绘并原位替换，不整本重排、不闪白；
+     当前页高清、邻页中等、远处低清，高倍率下也不会一次画出几千万像素。 */
   function renderPdfZoom() {
     var st = viewerState;
     if (!st || st.kind !== 'pdf' || !st.doc || !st.pages || !st.pages.length) return;
@@ -1463,11 +1826,13 @@
     var total = st.pages.length;
     if (wraps.length !== total) { buildPdfPages(++st.token, st.cur || 0); return; }
     var token = ++st.token, z = st.zoom, avail = st.avail || pdfAvail();
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var keep = Math.max(0, Math.min(total - 1, st.cur || 0));
-    var keepCanvas = wraps[keep] && wraps[keep].querySelector('.dv-page');
-    var relTop = keepCanvas ? (keepCanvas.getBoundingClientRect().top - docBody.getBoundingClientRect().top) : 0;
-    var cx = (docBody.scrollLeft + docBody.clientWidth / 2) / Math.max(1, docBody.scrollWidth);
+    var anchor = st._anchor; st._anchor = null;
+    var oldSW = Math.max(1, docBody.scrollWidth), oldSH = Math.max(1, docBody.scrollHeight);
+    var ax = anchor && anchor.x != null ? anchor.x : docBody.clientWidth / 2;
+    var ay = anchor && anchor.y != null ? anchor.y : docBody.clientHeight / 2;
+    var fx = anchor && anchor.fx != null ? anchor.fx : (docBody.scrollLeft + ax) / oldSW;
+    var fy = anchor && anchor.fy != null ? anchor.fy : (docBody.scrollTop + ay) / oldSH;
     var jobs = [];
     wraps.forEach(function (holder, i) { jobs[i] = { holder: holder, old: holder.querySelector('.dv-page') }; });
     if (!st.pageObjs) st.pageObjs = {};
@@ -1483,8 +1848,9 @@
         if (!viewerState || token !== viewerState.token) return null;
         var j = jobs[idx]; if (!j || !j.old) return null;
         var vp1 = pg.getViewport({ scale: 1 });
-        var vp = pg.getViewport({ scale: (avail / vp1.width) * z });
-        j.pg = pg; j.vp = vp;
+        var base = (avail / vp1.width) * z;
+        var vp = pg.getViewport({ scale: base });
+        j.pg = pg; j.base = base;
         j.w = Math.round(vp.width); j.h = Math.round(vp.height);
         j.old.style.width = j.w + 'px'; j.old.style.height = j.h + 'px';
         j.old.style.opacity = '.8';
@@ -1493,13 +1859,11 @@
     })(k)));
     Promise.all(layout).then(function () {
       if (!viewerState || token !== viewerState.token) return;
-      // 拉伸后保持当前页相对位置与横向中心
-      if (keepCanvas && keepCanvas.parentNode) {
-        var relAfter = keepCanvas.getBoundingClientRect().top - docBody.getBoundingClientRect().top;
-        docBody.scrollTop = Math.max(0, docBody.scrollTop + (relAfter - relTop));
-      }
-      var sw = docBody.scrollWidth;
-      docBody.scrollLeft = sw > docBody.clientWidth + 2 ? Math.max(0, cx * sw - docBody.clientWidth / 2) : 0;
+      // 拉伸后把手指/视口中心下的同一点留在原处
+      var sw = docBody.scrollWidth, sh = docBody.scrollHeight;
+      var maxL = Math.max(0, sw - docBody.clientWidth), maxT = Math.max(0, sh - docBody.clientHeight);
+      docBody.scrollLeft = Math.max(0, Math.min(maxL, fx * sw - ax));
+      docBody.scrollTop = Math.max(0, Math.min(maxT, fy * sh - ay));
       paintInkAll();
       var order = [keep];
       for (var d = 1; d < total; d++) {
@@ -1511,22 +1875,70 @@
         chain = chain.then(function () {
           if (!viewerState || token !== viewerState.token) return;
           var j = jobs[idx]; if (!j || !j.old || !j.pg) return;
-          var cv = document.createElement('canvas');
-          cv.width = Math.round(j.vp.width * dpr); cv.height = Math.round(j.vp.height * dpr);
-          cv.style.width = j.w + 'px'; cv.style.height = j.h + 'px';
-          cv.className = 'dv-page'; cv.setAttribute('data-page', String(idx + 1));
-          var rp = j.pg.render({ canvasContext: cv.getContext('2d'), viewport: j.vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null });
-          return rp.promise.then(function () {
+          var tier = pdfTierFor(idx, keep, z);
+          var dr = pdfDrawPage(j.pg, j.base, j.w, j.h, tier);
+          dr.cv.setAttribute('data-page', String(idx + 1));
+          return dr.task.promise.then(function () {
             if (!viewerState || token !== viewerState.token) return;
-            if (j.old && j.old.parentNode) j.old.parentNode.replaceChild(cv, j.old);
-            j.old = cv;
+            if (j.old && j.old.parentNode) j.old.parentNode.replaceChild(dr.cv, j.old);
+            j.old = dr.cv;
+            j.holder.dataset.tier = tier; j.holder.dataset.z = String(z);
           }).catch(function () {});
         });
       });
       chain.then(function () {
         if (!viewerState || token !== viewerState.token) return;
         paintInkAll();
+        pdfTierRefresh();
       });
+    });
+  }
+  /* 滚动停下后：当前页/邻页补到应有分辨率，远处的页降回低清释放内存 */
+  function pdfTierRefresh() {
+    var st = viewerState;
+    if (!st || st.kind !== 'pdf' || !st.doc || !st.pages || !st.pages.length) return;
+    if (st._tierBusy) { st._tierAgain = true; return; }
+    var z = st.zoom, cur = st.cur || 0;
+    var wraps = Array.prototype.slice.call(docBody.querySelectorAll('.dv-page-wrap'));
+    if (wraps.length !== st.pages.length) return;
+    var jobs = [];
+    for (var i = 0; i < wraps.length; i++) {
+      var want = pdfTierFor(i, cur, z);
+      if (wraps[i].dataset.tier !== want || Math.abs((+wraps[i].dataset.z || 1) - z) > 0.02) jobs.push({ i: i, tier: want, holder: wraps[i] });
+    }
+    if (!jobs.length) return;
+    jobs.sort(function (a, b) { return Math.abs(a.i - cur) - Math.abs(b.i - cur); });
+    st._tierBusy = true;
+    var token = (st.tierToken = (st.tierToken || 0) + 1);
+    var avail = st.avail || pdfAvail();
+    if (!st.pageObjs) st.pageObjs = {};
+    var chain = Promise.resolve();
+    jobs.forEach(function (job) {
+      chain = chain.then(function () {
+        if (!viewerState || token !== viewerState.tierToken) return;
+        var old = job.holder.querySelector('.dv-page'); if (!old) return;
+        var cssW = parseFloat(old.style.width) || old.clientWidth, cssH = parseFloat(old.style.height) || old.clientHeight;
+        if (!cssW || !cssH) return;
+        var gp = st.pageObjs[job.i + 1] ? Promise.resolve(st.pageObjs[job.i + 1]) : st.doc.getPage(job.i + 1).then(function (p) { st.pageObjs[job.i + 1] = p; return p; });
+        return gp.then(function (pg) {
+          if (!viewerState || token !== viewerState.tierToken) return;
+          var vp1 = pg.getViewport({ scale: 1 });
+          var base = (avail / vp1.width) * z;
+          var dr = pdfDrawPage(pg, base, cssW, cssH, job.tier);
+          dr.cv.setAttribute('data-page', String(job.i + 1));
+          return dr.task.promise.then(function () {
+            if (!viewerState || token !== viewerState.tierToken) return;
+            if (old.parentNode === job.holder) job.holder.replaceChild(dr.cv, old);
+            job.holder.dataset.tier = job.tier; job.holder.dataset.z = String(z);
+            if (viewerState && (inkOn() || (viewerState.strokes && viewerState.strokes.length))) queueInkRedraw();
+          }).catch(function () {});
+        });
+      });
+    });
+    chain.then(function () {
+      st._tierBusy = false;
+      if (!viewerState || token !== viewerState.tierToken) return;
+      if (st._tierAgain) { st._tierAgain = false; pdfTierRefresh(); }
     });
   }
 
@@ -1955,8 +2367,7 @@
     wb.cur_stroke = null; wb.sm = null; wb.ptrId = null;
     wb.view._user = false;
     wbEl.classList.add('on'); wbEl.setAttribute('aria-hidden', 'false');
-    wbEl.classList.remove('wb-big'); if (wbCard) wbCard.classList.remove('big');
-    if (wbFull) { wbFull.setAttribute('aria-label', '白板全屏'); wbFull.setAttribute('title', '全屏白板'); wbFull.setAttribute('aria-pressed', 'false'); }
+    wbSetFull(true);
     if (wbPen) wbPen.classList.remove('open');
     if (wbPot) wbPot.setAttribute('aria-expanded', 'false');
     wbLoad();
@@ -2071,6 +2482,50 @@
         upInput.value = '';
       });
     }
+    // 新建文件夹 + 卡片「⋯」菜单 + 弹窗 + 提示
+    var nfBtn = document.getElementById('shelfNewFolderBtn');
+    if (nfBtn) nfBtn.addEventListener('click', createFolder);
+    cardMenu = document.getElementById('cardMenu');
+    smMask = document.getElementById('smMask');
+    smDialog = document.getElementById('smDialog');
+    smTitle = document.getElementById('smTitle'); smSub = document.getElementById('smSub');
+    smInput = document.getElementById('smInput'); smErr = document.getElementById('smErr');
+    smList = document.getElementById('smList');
+    smCancel = document.getElementById('smCancel'); smOk = document.getElementById('smOk');
+    shelfToastEl = document.getElementById('shelfToast');
+    if (cardMenu) {
+      cardMenu.addEventListener('click', function (e) {
+        var b = e.target.closest('.cm-item');
+        if (!b || b.disabled) return;
+        e.stopPropagation();
+        menuAction(b.getAttribute('data-act'));
+      });
+      document.addEventListener('click', function (e) {
+        if (!cardMenu.classList.contains('on')) return;
+        if (e.target.closest('#cardMenu') || e.target.closest('.card-more')) return;
+        closeCardMenu();
+      }, true);
+      window.addEventListener('scroll', closeCardMenu, true);
+      window.addEventListener('resize', closeCardMenu);
+    }
+    if (smMask) {
+      smOk.addEventListener('click', dialogOk);
+      smCancel.addEventListener('click', closeDialog);
+      smMask.addEventListener('click', function (e) { if (e.target === smMask) closeDialog(); });
+      smInput.addEventListener('input', function () { smErr.textContent = ''; });
+      smInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); dialogOk(); } });
+      smList.addEventListener('click', function (e) {
+        var b = e.target.closest('.sm-opt'); if (!b) return;
+        smList.querySelectorAll('.sm-opt').forEach(function (x) { x.classList.remove('sel'); });
+        b.classList.add('sel');
+        if (dlg) dlg.pickVal = b.getAttribute('data-val');
+        smErr.textContent = '';
+        smOk.disabled = false;
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { if (dlg) closeDialog(); else closeCardMenu(); }
+      });
+    }
     // 拖拽上传
     var panel = root.closest('.panel');
     if (panel) {
@@ -2162,6 +2617,7 @@
         if (viewerState) {
           viewerState.cur = cur;
           docCounterSet(cur, viewerState.pages.length);
+          pdfTierRefresh();
         }
       }, 90);
     });
@@ -2173,6 +2629,7 @@
       if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 0.9); }
     }, { passive: false });
     // 预览模式双指捏合缩放（笔记模式下双指用于滑动，不触发缩放）
+    // 捏合过程只做 transform（GPU 合成，不重排不重绘），松手后一次性按新倍率原位重绘。
     var pinch = null;
     function touchDist(t) {
       var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
@@ -2182,11 +2639,25 @@
       if (!pinch) return;
       var p = pinch; pinch = null;
       docBody.style.transform = ''; docBody.style.transformOrigin = '';
-      if (viewerState && p.scale !== 1) setZoom(p.z0 * p.scale);
+      docBody.classList.remove('pinching');
+      if (viewerState && Math.abs(p.scale - 1) > 0.01) {
+        viewerState._anchor = { x: p.mx, y: p.my, fx: p.fx, fy: p.fy };
+        setZoom(p.z0 * p.scale, true);
+      }
     }
     docBody.addEventListener('touchstart', function (e) {
       if (inkOn() || !viewerState || e.touches.length !== 2) return;
-      pinch = { d0: touchDist(e.touches), z0: viewerState.zoom, scale: 1 };
+      var br = docBody.getBoundingClientRect();
+      var mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - br.left;
+      var my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - br.top;
+      mx = Math.max(0, Math.min(docBody.clientWidth, mx));
+      my = Math.max(0, Math.min(docBody.clientHeight, my));
+      pinch = {
+        d0: touchDist(e.touches), z0: viewerState.zoom, scale: 1, mx: mx, my: my,
+        fx: (docBody.scrollLeft + mx) / Math.max(1, docBody.scrollWidth),
+        fy: (docBody.scrollTop + my) / Math.max(1, docBody.scrollHeight)
+      };
+      docBody.classList.add('pinching');
     }, { passive: true });
     docBody.addEventListener('touchmove', function (e) {
       if (!pinch || e.touches.length !== 2 || inkOn()) return;
@@ -2198,6 +2669,11 @@
       var br = docBody.getBoundingClientRect();
       var mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - br.left;
       var my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - br.top;
+      mx = Math.max(0, Math.min(docBody.clientWidth, mx));
+      my = Math.max(0, Math.min(docBody.clientHeight, my));
+      pinch.mx = mx; pinch.my = my;
+      pinch.fx = (docBody.scrollLeft + mx) / Math.max(1, docBody.scrollWidth);
+      pinch.fy = (docBody.scrollTop + my) / Math.max(1, docBody.scrollHeight);
       docBody.style.transformOrigin = mx.toFixed(0) + 'px ' + my.toFixed(0) + 'px';
       docBody.style.transform = 'scale(' + pinch.scale.toFixed(3) + ')';
     }, { passive: false });
@@ -2292,7 +2768,9 @@
       } catch (e) {}
     }
 
+    rebuildFolders();
     render();
+    folderLoad().then(function () { render(); });
     idbAll().then(function (rows) {
       uploads = rows || [];
       render();

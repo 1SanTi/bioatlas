@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="style.css?v=48">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
@@ -113,6 +113,7 @@
           <p>试卷、课堂资料与自上传文档，按文件夹收纳在书架上，点开即可阅读。</p>
         </div>
         <div class="exam-actions">
+          <button type="button" class="btn-paper ghost" id="shelfNewFolderBtn" title="新建文件夹">＋ 新建文件夹</button>
           <button type="button" class="btn-paper" id="shelfUploadBtn">＋ 上传资料</button>
           <input type="file" id="shelfUpload" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.jpg,.jpeg,.png,.webp" hidden>
         </div>
@@ -347,9 +348,26 @@
   </div>
 </div>
 
+<!-- 卡片「⋯」菜单 / 轻弹窗 / 提示 -->
+<div class="card-menu" id="cardMenu" role="menu" hidden></div>
+<div class="sm-mask" id="smMask" hidden>
+  <div class="sm-dialog" id="smDialog" role="dialog" aria-modal="true" aria-labelledby="smTitle">
+    <h3 id="smTitle"></h3>
+    <p id="smSub"></p>
+    <input type="text" id="smInput" class="sm-input" maxlength="80" autocomplete="off" spellcheck="false">
+    <div class="sm-err" id="smErr"></div>
+    <div class="sm-list" id="smList"></div>
+    <div class="sm-actions">
+      <button type="button" class="sm-btn ghost" id="smCancel">取消</button>
+      <button type="button" class="sm-btn primary" id="smOk">确定</button>
+    </div>
+  </div>
+</div>
+<div class="shelf-toast" id="shelfToast" role="status"></div>
+
 <script src="data.js?v=8"></script>
 <script src="app.js?v=41"></script>
-<script src="shelf.js?v=10"></script>
+<script src="shelf.js?v=11"></script>
 <script type="module" src="scene3d.js?v=20"></script>
 <script type="module" src="lab3d.js?v=7"></script>
 <script type="module" src="models3d.js?v=5"></script>
