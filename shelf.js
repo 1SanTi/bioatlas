@@ -2143,13 +2143,14 @@
     var s = wb.cur_stroke, cv = wbCanvas;
     if (!s || !cv || !wb._w) return;
     var n = s.pts.length / 2, w = wb._w, h = wb._h;
-    if (s.m === 'marker' || wb._liveStroke !== s || wb._drawnPts >= n || wbK() !== wb._k) { wbPaint(); return; }
-    var ctx = wbCanvas.getContext('2d'), pts = s.pts;
+    if (wb._liveStroke !== s || wb._drawnPts >= n || wb._drawnPts < 1 || wbK() !== wb._k) { wbPaint(); return; }
+    var ctx = cv.getContext('2d'), pts = s.pts, mk = s.m === 'marker';
     ctx.save();
+    ctx.setTransform(wb._k, 0, 0, wb._k, 0, 0);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = s.c || '#1f2937';
-    ctx.lineWidth = Math.max(1, (s.w || 0.0038) * w);
-    ctx.globalAlpha = 1;
+    ctx.lineWidth = Math.max(1, (s.w || 0.0038) * w * (mk ? 3.4 : 1));
+    ctx.globalAlpha = mk ? 0.3 : 1;
     for (var i = Math.max(1, wb._drawnPts); i < n; i++) {
       var x = pts[i * 2] * w, y = pts[i * 2 + 1] * h;
       ctx.beginPath();
@@ -2330,7 +2331,8 @@
       pts: [p.u, p.v]
     };
     wb.sm = { sx: p.x, sy: p.y, lx: p.x, ly: p.y };
-    wbPaint();
+    /* 落笔瞬间不整页重绘（大画布会推迟笔迹出现）；画布上已有内容保持，新笔画接入增量绘制 */
+    wb._liveStroke = wb.cur_stroke; wb._drawnPts = 1;
   }
   function wbMove(e) {
     var pt = wb.ptrs[e.pointerId];
@@ -2362,20 +2364,25 @@
       return;
     }
     if (wb.gesture !== 'draw' || e.pointerId !== wb.ptrId) return;
+    var sm = wb.sm; if (!sm) return;
     var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    var r = wbSheet.getBoundingClientRect(), rw = r.width || 1, rh = r.height || 1;
+    var step = 0.9 * 0.9;
     for (var k2 = 0; k2 < evs.length; k2++) {
-      var p = wbRel(evs[k2]);
-      if (wb.sm && wb.sm.erasing) { wbEraseAt(p.u, p.v); continue; }
+      var ex = evs[k2].clientX, ey = evs[k2].clientY;
+      if (sm.erasing) {
+        wbEraseAt(Math.max(0, Math.min(1, (ex - r.left) / rw)), Math.max(0, Math.min(1, (ey - r.top) / rh)));
+        continue;
+      }
       if (!wb.cur_stroke) continue;
-      var sm = wb.sm;
-      sm.sx = sm.lx + (p.x - sm.lx) * 0.62; sm.sy = sm.ly + (p.y - sm.ly) * 0.62;
+      /* 平滑系数 0.8：笔尖紧跟手指，只滤掉高频抖动 */
+      sm.sx = sm.lx + (ex - sm.lx) * 0.8; sm.sy = sm.ly + (ey - sm.ly) * 0.8;
       var dx = sm.sx - sm.lx, dy = sm.sy - sm.ly;
-      if (dx * dx + dy * dy < 1.4) continue;
+      if (dx * dx + dy * dy < step) continue;
       sm.lx = sm.sx; sm.ly = sm.sy;
-      var r = wbSheet.getBoundingClientRect();
       wb.cur_stroke.pts.push(
-        Math.max(0, Math.min(1, (sm.sx - r.left) / (r.width || 1))),
-        Math.max(0, Math.min(1, (sm.sy - r.top) / (r.height || 1)))
+        Math.max(0, Math.min(1, (sm.sx - r.left) / rw)),
+        Math.max(0, Math.min(1, (sm.sy - r.top) / rh))
       );
     }
     wbLivePaint();
@@ -2697,10 +2704,18 @@
     });
     // 点页码回到适宽 / 100%
     docCounter.addEventListener('click', function () { if (viewerState && viewerState.zoom !== 1) setZoom(1); });
-    // 电脑上 Ctrl + 滚轮缩放图片
+    // 电脑上 Ctrl/⌘ + 滚轮：以鼠标所在位置为锚点缩放（PDF / 图片 / Word / PPT / 文本通用）
     docBody.addEventListener('wheel', function (e) {
-      if (!viewerState || (viewerState.kind !== 'image')) return;
-      if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 0.9); }
+      if (!viewerState) return;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        var br = docBody.getBoundingClientRect();
+        var ax = Math.max(0, Math.min(docBody.clientWidth, e.clientX - br.left));
+        var ay = Math.max(0, Math.min(docBody.clientHeight, e.clientY - br.top));
+        var z = viewerState.zoom * (e.deltaY < 0 ? 1.12 : 0.9);
+        viewerState._anchor = { x: ax, y: ay };
+        setZoom(z, viewerState.kind === 'pdf');
+      }
     }, { passive: false });
     // 预览模式双指捏合缩放（笔记模式下双指用于滑动，不触发缩放）
     // 捏合过程只做 transform（GPU 合成，不重排不重绘），松手后一次性按新倍率原位重绘。
@@ -2728,26 +2743,31 @@
       my = Math.max(0, Math.min(docBody.clientHeight, my));
       pinch = {
         d0: touchDist(e.touches), z0: viewerState.zoom, scale: 1, mx: mx, my: my,
+        left: br.left, top: br.top,
+        cw: docBody.clientWidth, ch: docBody.clientHeight,
+        sl: docBody.scrollLeft, st: docBody.scrollTop,
+        sw: Math.max(1, docBody.scrollWidth), sh: Math.max(1, docBody.scrollHeight),
         fx: (docBody.scrollLeft + mx) / Math.max(1, docBody.scrollWidth),
         fy: (docBody.scrollTop + my) / Math.max(1, docBody.scrollHeight)
       };
       docBody.classList.add('pinching');
-    }, { passive: true });
+    }, { passive: false });
     docBody.addEventListener('touchmove', function (e) {
       if (!pinch || e.touches.length !== 2 || inkOn()) return;
+      if (e.cancelable) e.preventDefault();
       var d = touchDist(e.touches);
       var want = pinch.z0 * (d / pinch.d0);
       want = Math.max(DOC_ZOOM_MIN, Math.min(DOC_ZOOM_MAX, want));
       pinch.scale = want / pinch.z0;
-      if (e.cancelable) e.preventDefault();
-      var br = docBody.getBoundingClientRect();
-      var mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - br.left;
-      var my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - br.top;
-      mx = Math.max(0, Math.min(docBody.clientWidth, mx));
-      my = Math.max(0, Math.min(docBody.clientHeight, my));
+      /* 变换期间 docBody 自身被 scale，getBoundingClientRect 会漂移；
+         用捏合开始时的视口矩形来算手指中点，保证缩放围绕手指中点进行 */
+      var mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - pinch.left;
+      var my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - pinch.top;
+      mx = Math.max(0, Math.min(pinch.cw, mx));
+      my = Math.max(0, Math.min(pinch.ch, my));
       pinch.mx = mx; pinch.my = my;
-      pinch.fx = (docBody.scrollLeft + mx) / Math.max(1, docBody.scrollWidth);
-      pinch.fy = (docBody.scrollTop + my) / Math.max(1, docBody.scrollHeight);
+      pinch.fx = (pinch.sl + mx) / pinch.sw;
+      pinch.fy = (pinch.st + my) / pinch.sh;
       docBody.style.transformOrigin = mx.toFixed(0) + 'px ' + my.toFixed(0) + 'px';
       docBody.style.transform = 'scale(' + pinch.scale.toFixed(3) + ')';
     }, { passive: false });

@@ -1057,6 +1057,45 @@
         nowEl = $('#labNow'), subEl = $('#labNowSub'), pick = $('#labPick'),
         prevBtn = $('#labPrev'), nextBtn = $('#labNext');
     var cur = 0, mod = null, active = false, open = false;
+    var demo = false, demoT = 0, demoStep = 0;
+    function stepCount() { var e = (D.experiments || [])[cur]; return ((e && e.steps) || []).length || 1; }
+    function stepUI(k) {
+      var lis = $('.ld-steps li', detail);
+      lis.forEach(function (x, i) { x.classList.toggle('on', i === k); });
+      demoStep = k;
+      if (chip) {
+        var li = lis[k], txt = li ? li.textContent : ('');
+        chip.textContent = '步骤 ' + (k + 1) + ' / ' + (lis.length || 1) + (txt ? ' · ' + txt.replace(/^\s*\d+\.\s*/, '').split('：')[0].slice(0, 20) : '');
+      }
+    }
+    function stopDemoTimer() { if (demoT) { clearInterval(demoT); demoT = 0; } }
+    function startDemoTimer() {
+      stopDemoTimer();
+      if (!demo || !active || !mod) return;
+      demoT = setInterval(function () {
+        if (!demo || !active || !mod) return;
+        if (document.body.dataset.panel !== '1') return;
+        goStep(demoStep + 1);
+      }, 3600);
+    }
+    function goStep(k) {
+      var n = stepCount(); k = ((k % n) + n) % n;
+      stepUI(k);
+      if (mod) mod.focusAt(k);
+      if (demo) startDemoTimer();
+    }
+    function setDemo(on) {
+      demo = !!on;
+      var b = $('#labDemo');
+      if (b) {
+        b.classList.toggle('on', demo);
+        b.setAttribute('aria-label', demo ? '暂停自动演示' : '自动演示');
+        b.setAttribute('title', demo ? '暂停自动演示' : '自动演示');
+        b.textContent = demo ? '❚❚' : '▶';
+      }
+      if (demo) { goStep(active ? demoStep : 0); startDemoTimer(); }
+      else { stopDemoTimer(); if (mod && mod.clearFocus) mod.clearFocus(); }
+    }
 
     function exps() { return D.experiments || []; }
     function closeList() {
@@ -1107,31 +1146,25 @@
 
       $$('.ld-steps li', detail).forEach(function (li) {
         li.addEventListener('click', function () {
-          $$('.ld-steps li', detail).forEach(function (x) { x.classList.remove('cur'); });
-          li.classList.add('cur');
-          var k = parseInt(li.getAttribute('data-k'), 10);
-          if (mod) mod.focusAt(k);
-          var total = $$('.ld-steps li', detail).length;
-          if (chip) chip.textContent = '步骤 ' + (k + 1) + ' / ' + total + ' · ' + li.textContent.replace(/^\s*\d+\.\s*/, '').split('：')[0].slice(0, 20);
+          goStep(parseInt(li.getAttribute('data-k'), 10));
         });
       });
-      if (chip) {
-        var first = (e.steps || [])[0] || '';
-        chip.textContent = '步骤 1 / ' + (e.steps || []).length + ' · ' + first.replace(/^\s*\d+\.\s*/, '').split('：')[0].slice(0, 20);
-      }
+      stepUI(0);
       if (mod) { mod.setExperiment(e.id); mod.focusAt(0); }
+      if (demo) startDemoTimer();
       renderList(); paintNav(); closeList();
     }
 
     function bindButtons() {
-      var prev = $('#labFocusPrev'), next = $('#labFocusNext'), auto = $('#labAuto'), reset = $('#labReset');
-      if (prev) prev.addEventListener('click', function () { if (mod) mod.focusPrev(); });
-      if (next) next.addEventListener('click', function () { if (mod) mod.focusNext(); });
+      var prev = $('#labFocusPrev'), next = $('#labFocusNext'), auto = $('#labAuto'), reset = $('#labReset'), demoBtn = $('#labDemo');
+      if (prev) prev.addEventListener('click', function () { if (mod) goStep(demoStep - 1); });
+      if (next) next.addEventListener('click', function () { if (mod) goStep(demoStep + 1); });
       if (auto) auto.addEventListener('click', function () {
         if (!mod) return;
         var on = !mod.autoRotate(); mod.setAutoRotate(on); auto.classList.toggle('on', on);
       });
       if (reset) reset.addEventListener('click', function () { if (mod) mod.resetView(); });
+      if (demoBtn) demoBtn.addEventListener('click', function () { setDemo(!demo); });
     }
 
     function attach(m) {
@@ -1176,7 +1209,11 @@
     return {
       init: init,
       show: function (i) { var n = exps().length; if (n) paint(((i | 0) % n + n) % n); },
-      setActive: function (on) { active = !!on; if (mod) { mod.setActive(active); if (active) mod.resize(); } }
+      setActive: function (on) {
+        active = !!on;
+        if (mod) { mod.setActive(active); if (active) mod.resize(); }
+        if (active && demo) startDemoTimer(); else stopDemoTimer();
+      }
     };
   })();
 

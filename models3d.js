@@ -1,6 +1,6 @@
 /* ============================================================
    models3d.js — 生物模型库（three.js 程序化建模 + 标注）
-   10 个教材核心模型：动物细胞 / 植物细胞 / 叶片 / 花 / 消化 / 循环 / 神经元 / 细菌 / 病毒 / DNA
+   15 个教材核心模型：动物细胞 / 植物细胞 / 叶片 / 花 / 消化 / 循环 / 神经元 / 细菌 / 病毒 / DNA / 草履虫 / 衣藻 / 酵母菌 / 水绵 / 变形虫
    ============================================================ */
 import * as THREE from './vendor/three.module.js';
 
@@ -484,6 +484,191 @@ function boot() {
     ];
   };
 
+
+  /* ---------- 新增：按教材图示建模的微生物 / 单细胞生物（七上 第二单元 多种多样的生物） ---------- */
+
+  BUILDERS['paramecium'] = function (g) {
+    /* 草履虫：像一只倒置的草鞋，前端钝圆、后端稍尖，全身长满纤毛；
+       体侧有口沟，体内有食物泡、前后两个伸缩泡和大核、小核。 */
+    const body = add(g, new THREE.SphereGeometry(1, 44, 30), P({ color: 0x9fd9c9, roughness: 0.18, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
+    body.scale.set(1.28, 0.55, 0.46); body.rotation.z = 0.1;
+    const inner = add(g, new THREE.SphereGeometry(1, 32, 22), P({ color: 0xe6f4ec, roughness: 0.3, transparent: true, opacity: 0.16, depthWrite: false }));
+    inner.scale.set(1.2, 0.49, 0.38); inner.rotation.z = 0.1;
+    // 纤毛：沿体缘密排
+    const cilMat = S({ color: 0xd9f2e8, roughness: 0.45 });
+    for (let i = 0; i < 56; i++) {
+      const t = i / 56 * Math.PI * 2;
+      const x = Math.cos(t) * 1.31, y = Math.sin(t) * 0.57, z = Math.sin(t * 3) * 0.3;
+      const c = add(g, new THREE.CylinderGeometry(0.014, 0.022, 0.17, 5), cilMat, x * 1.03, y * 1.03, z * 1.02);
+      c.rotation.z = -t + Math.PI / 2; c.lookAt(new THREE.Vector3(x * 3, y * 3, z * 3));
+      c.rotateX(Math.PI / 2);
+    }
+    // 口沟：体侧的一条凹槽
+    const groove = add(g, new THREE.CapsuleGeometry(0.085, 0.42, 6, 14), S({ color: 0x6fae9c, roughness: 0.5 }), 0.18, -0.16, 0.36);
+    groove.rotation.z = 1.12; groove.rotation.x = 0.35;
+    // 食物泡
+    const fv = [0.42, 0.02, 0.22], fv2 = [0.7, -0.06, 0.12], fv3 = [-0.25, -0.16, 0.28], fv4 = [-0.62, 0.1, 0.2];
+    [fv, fv2, fv3, fv4].forEach(function (p, i) {
+      add(g, new THREE.SphereGeometry(0.075 + (i % 2) * 0.02, 14, 10), S({ color: 0xd9a441, roughness: 0.55 }), p[0], p[1], p[2]);
+    });
+    // 伸缩泡：前后各一个（花环状）
+    [[-0.82, 0.14], [0.66, 0.16]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(0.1, 16, 12), S({ color: 0x86d7ee, roughness: 0.25, transparent: true, opacity: 0.85 }), p[0], p[1], 0.1);
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * Math.PI * 2;
+        add(g, new THREE.SphereGeometry(0.045, 10, 8), S({ color: 0x6fc3e0, roughness: 0.3 }), p[0] + Math.cos(a) * 0.13, p[1] + Math.sin(a) * 0.11, 0.1);
+      }
+    });
+    // 大核、小核
+    const mac = add(g, new THREE.SphereGeometry(0.3, 24, 18), S({ color: 0x8a63d2, roughness: 0.35 }), -0.02, 0.06, 0);
+    mac.scale.set(1.05, 0.62, 0.5);
+    add(g, new THREE.SphereGeometry(0.085, 14, 10), S({ color: 0x6a45b0, roughness: 0.4 }), 0.3, 0.12, 0.12);
+    return [
+      { loc: '纤毛', desc: '草履虫体表密布纤毛，靠纤毛的摆动在水中旋转前进。', p: [1.42, 0.4, 0.15] },
+      { loc: '表膜', desc: '身体最外层的膜，能控制物质进出，草履虫靠它进行呼吸。', p: [-1.0, 0.56, 0.2] },
+      { loc: '口沟', desc: '体侧凹陷形成的口沟，食物（细菌、单细胞藻类）由此进入体内形成食物泡。', p: [0.36, -0.34, 0.5] },
+      { loc: '食物泡', desc: '食物在食物泡中被消化吸收，残渣由胞肛排出。', p: [0.76, -0.12, 0.3] },
+      { loc: '伸缩泡', desc: '体内前后各有一个伸缩泡，能把体内多余的水分和废物排到体外。', p: [-0.86, 0.34, 0.2] },
+      { loc: '大核（小核）', desc: '大核控制营养代谢，小核控制生殖，是草履虫的细胞核。', p: [-0.04, 0.36, 0.25] }
+    ];
+  };
+
+  BUILDERS['chlamydomonas'] = function (g) {
+    /* 衣藻：单细胞绿藻，卵形，前端有两根鞭毛，杯状叶绿体里有一块眼点（感光）和淀粉核。 */
+    const wall = add(g, new THREE.SphereGeometry(1, 36, 26), P({ color: 0xcfe8d2, roughness: 0.16, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
+    wall.scale.set(0.6, 0.8, 0.58);
+    const cyto = add(g, new THREE.SphereGeometry(1, 28, 20), P({ color: 0xf2e4c6, roughness: 0.3, transparent: true, opacity: 0.14, depthWrite: false }));
+    cyto.scale.set(0.56, 0.76, 0.54);
+    // 杯状叶绿体：开口朝上的绿色杯
+    const cup = add(g, new THREE.SphereGeometry(0.5, 40, 26, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.66), S({ color: 0x2f9e5b, roughness: 0.5, side: THREE.DoubleSide }), 0, -0.12, 0);
+    cup.scale.set(1, 1.34, 0.9);
+    const cupIn = add(g, new THREE.SphereGeometry(0.45, 32, 22, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.62), S({ color: 0x4bb86b, roughness: 0.5, side: THREE.DoubleSide }), 0, -0.1, 0);
+    cupIn.scale.set(1, 1.3, 0.86);
+    // 细胞核
+    add(g, new THREE.SphereGeometry(0.16, 20, 16), S({ color: 0x8a63d2, roughness: 0.35 }), 0, 0.04, 0.06);
+    // 眼点
+    add(g, new THREE.SphereGeometry(0.075, 16, 12), S({ color: 0xe2483a, roughness: 0.35, emissive: 0x5a120c, emissiveIntensity: 0.5 }), 0.38, 0.3, 0.3);
+    // 淀粉核
+    add(g, new THREE.SphereGeometry(0.1, 16, 12), S({ color: 0xf3e2a9, roughness: 0.5 }), 0.05, -0.52, 0.05);
+    // 两根鞭毛
+    [-1, 1].forEach(function (side) {
+      const pts = [];
+      for (let i = 0; i <= 26; i++) {
+        const t = i / 26;
+        pts.push([side * (0.1 + t * 0.34 + Math.sin(t * 6) * 0.08), 0.72 + t * 0.95, Math.sin(t * 7 + side) * 0.12]);
+      }
+      tube(g, pts, 0.022, S({ color: 0xe8f4ec, roughness: 0.4 }), 60);
+    });
+    return [
+      { loc: '鞭毛', desc: '前端的两根鞭毛摆动，使衣藻能在水中游动。', p: [0.5, 1.55, 0.1] },
+      { loc: '眼点', desc: '叶绿体前端的一颗红色小点，能感受光线强弱，使衣藻向光亮处游动。', p: [0.46, 0.38, 0.34] },
+      { loc: '叶绿体', desc: '杯状叶绿体，是衣藻进行光合作用的场所。', p: [-0.42, -0.36, 0.3] },
+      { loc: '细胞核', desc: '位于杯状叶绿体的开口处，内含遗传物质。', p: [0.06, 0.3, 0.2] },
+      { loc: '细胞壁', desc: '最外层的细胞壁，起保护和支持作用。', p: [-0.56, 0.44, 0.2] }
+    ];
+  };
+
+  BUILDERS['yeast'] = function (g) {
+    /* 酵母菌：单细胞真菌，卵圆形；有细胞壁、细胞膜、细胞核和液泡，环境适宜时会长出芽体进行出芽生殖。 */
+    const wall = add(g, new THREE.SphereGeometry(1, 36, 26), P({ color: 0xdcb96e, roughness: 0.3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }));
+    wall.scale.set(0.62, 0.78, 0.62);
+    const mem = add(g, new THREE.SphereGeometry(1, 28, 20), P({ color: 0xf2d79a, roughness: 0.25, transparent: true, opacity: 0.22, depthWrite: false }));
+    mem.scale.set(0.58, 0.74, 0.58);
+    // 细胞核
+    add(g, new THREE.SphereGeometry(0.2, 22, 16), S({ color: 0x8a63d2, roughness: 0.35 }), -0.12, 0.08, 0.02);
+    // 液泡
+    add(g, new THREE.SphereGeometry(0.26, 22, 16), P({ color: 0x8fd3ee, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false }), 0.18, -0.16, 0.1);
+    // 营养颗粒
+    [[-0.3, -0.3, 0.15], [-0.24, 0.38, 0.2], [0.3, 0.26, 0.2], [0.04, -0.48, 0.1], [0.32, -0.44, 0.12]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(0.055, 12, 8), S({ color: 0xf3e2a9, roughness: 0.5 }), p[0], p[1], p[2]);
+    });
+    // 芽体（出芽生殖）
+    const bud = add(g, new THREE.SphereGeometry(1, 26, 18), P({ color: 0xdcb96e, roughness: 0.3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 0.66, 0.46, 0.05);
+    bud.scale.set(0.3, 0.36, 0.3);
+    add(g, new THREE.SphereGeometry(0.11, 14, 10), S({ color: 0x8a63d2, roughness: 0.35 }), 0.68, 0.48, 0.06);
+    // 芽颈
+    add(g, new THREE.CylinderGeometry(0.14, 0.18, 0.16, 18), S({ color: 0xd7b56a, roughness: 0.4 }), 0.44, 0.33, 0.03, 0, 0, -0.72);
+    return [
+      { loc: '细胞壁', desc: '酵母菌最外层的细胞壁，起保护和支持作用。', p: [-0.62, 0.5, 0.2] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧，控制物质进出细胞。', p: [0.5, -0.3, 0.36] },
+      { loc: '细胞核', desc: '酵母菌是单细胞真菌，有成形的细胞核，属于真核生物。', p: [-0.26, 0.36, 0.24] },
+      { loc: '液泡', desc: '细胞质中的液泡，储存水分和营养物质。', p: [0.3, -0.24, 0.36] },
+      { loc: '芽体', desc: '条件适宜时，酵母菌从母体上长出芽体进行出芽生殖。', p: [0.84, 0.72, 0.2] }
+    ];
+  };
+
+  BUILDERS['spirogyra'] = function (g) {
+    /* 水绵：淡绿色丝状藻类，体细胞圆柱形连成丝；细胞内有一条带状、螺旋盘绕的叶绿体。 */
+    const wallMat = P({ color: 0xbfe3c8, roughness: 0.18, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+    const segMat = S({ color: 0x7fbf93, roughness: 0.5 });
+    [-0.86, 0, 0.86].forEach(function (x) {
+      const cell = add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.84, 30, 1, true), wallMat, x, 0, 0, 0, 0, Math.PI / 2);
+      cell.castShadow = false;
+    });
+    [-1.3, -0.43, 0.43, 1.3].forEach(function (x) {
+      add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.045, 30), segMat, x, 0, 0, 0, 0, Math.PI / 2);
+    });
+    // 带状螺旋叶绿体：绕圆柱一圈圈盘上去
+    const pts = [];
+    const turns = 3.4;
+    for (let i = 0; i <= 150; i++) {
+      const t = i / 150;
+      const x = -1.16 + t * 2.32;
+      const a = t * Math.PI * 2 * turns;
+      pts.push([x, Math.cos(a) * 0.31, Math.sin(a) * 0.31]);
+    }
+    tube(g, pts, 0.078, S({ color: 0x3fae5d, roughness: 0.45 }), 300);
+    // 淀粉粒（叶绿体上的小亮点）
+    for (let i = 0; i <= 150; i += 15) {
+      const p = pts[i];
+      add(g, new THREE.SphereGeometry(0.042, 10, 8), S({ color: 0xf3e2a9, roughness: 0.5 }), p[0], p[1] * 1.02, p[2] * 1.02);
+    }
+    // 细胞核（每节一个）
+    [-0.86, 0, 0.86].forEach(function (x) {
+      add(g, new THREE.SphereGeometry(0.1, 14, 10), S({ color: 0x8a63d2, roughness: 0.35 }), x, 0, 0);
+    });
+    // 细胞质丝
+    [-0.86, 0, 0.86].forEach(function (x) {
+      add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.7, 8), S({ color: 0xd8efdc, roughness: 0.5 }), x, 0, 0);
+    });
+    return [
+      { loc: '带状叶绿体', desc: '水绵细胞里有一条带状的叶绿体，呈螺旋形盘绕在细胞质中，是它进行光合作用的场所。', p: [0.42, 0.44, 0.3] },
+      { loc: '细胞壁', desc: '每个细胞外面都有细胞壁，起保护和支持作用。', p: [-1.3, 0.36, 0.2] },
+      { loc: '细胞核', desc: '每个细胞都有一个细胞核，位于细胞中央。', p: [-0.86, 0.26, 0.2] },
+      { loc: '淀粉粒', desc: '叶绿体上分布着淀粉粒，是光合作用产生的淀粉储存处。', p: [0.05, -0.42, 0.3] }
+    ];
+  };
+
+  BUILDERS['amoeba'] = function (g) {
+    /* 变形虫：单细胞动物，身体没有固定形状，伸出伪足运动和摄食；体内有细胞核、食物泡等。 */
+    const skin = P({ color: 0x9fd8c2, roughness: 0.18, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+    const core = P({ color: 0xe8f6ee, roughness: 0.3, transparent: true, opacity: 0.14, depthWrite: false });
+    const blob = add(g, new THREE.SphereGeometry(1, 32, 24), skin, 0, 0, 0);
+    blob.scale.set(0.84, 0.66, 0.74);
+    [[0.62, 0.36, 0.05, 0.62, 0.34, 0.34, 0.5], [-0.72, 0.1, 0.1, 0.62, 0.36, 0.36, -0.35], [-0.2, -0.56, 0.1, 0.36, 0.62, 0.34, 0.2], [0.24, 0.52, -0.2, 0.4, 0.5, 0.34, -0.4]].forEach(function (p) {
+      const l = add(g, new THREE.SphereGeometry(1, 26, 18), skin, p[0], p[1], p[2]);
+      l.scale.set(p[3], p[4], p[5]); l.rotation.z = p[6];
+      const c = add(g, new THREE.SphereGeometry(1, 22, 16), core, p[0] * 0.92, p[1] * 0.92, p[2] * 0.9);
+      c.scale.set(p[3] * 0.84, p[4] * 0.84, p[5] * 0.84);
+    });
+    const inr = add(g, new THREE.SphereGeometry(1, 26, 18), core, 0, 0, 0);
+    inr.scale.set(0.78, 0.6, 0.68);
+    // 细胞核
+    add(g, new THREE.SphereGeometry(0.25, 24, 18), S({ color: 0x8a63d2, roughness: 0.35 }), 0.02, 0.06, 0.06);
+    // 食物泡
+    [[0.34, -0.28, 0.24, 0.1], [-0.36, 0.22, 0.36, 0.08], [0.1, 0.32, 0.34, 0.07]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(p[3], 14, 10), S({ color: 0xd9a441, roughness: 0.55 }), p[0], p[1], p[2]);
+    });
+    // 伸缩泡
+    add(g, new THREE.SphereGeometry(0.13, 16, 12), S({ color: 0x86d7ee, roughness: 0.25, transparent: true, opacity: 0.85 }), 0.05, -0.05, 0.38);
+    return [
+      { loc: '伪足', desc: '变形虫伸出伪足，既能靠它运动，也能把食物包围起来形成食物泡。', p: [0.92, 0.56, 0.2] },
+      { loc: '细胞膜', desc: '最外层是细胞膜，能变形、控制物质进出。', p: [-0.86, 0.32, 0.3] },
+      { loc: '细胞核', desc: '体内有一个细胞核，控制着细胞的各项生命活动。', p: [0.06, 0.32, 0.3] },
+      { loc: '食物泡', desc: '食物泡在细胞质中慢慢移动，里面的食物被消化吸收。', p: [0.42, -0.3, 0.36] }
+    ];
+  };
+
   /* ============================================================
      模型目录（教材对应）
      ============================================================ */
@@ -496,6 +681,11 @@ function boot() {
     { id: 'circulation', name: '血液循环', cat: '人体', icon: '🫀', book: '七下 · 第四单元 第四章', desc: '心脏是血液循环的动力器官。体循环和肺循环同时进行，在心脏处连通，共同完成物质运输。' },
     { id: 'neuron', name: '神经元', cat: '人体', icon: '🧠', book: '八上 · 第四单元 第六章', desc: '神经元是神经系统结构和功能的基本单位，由细胞体、树突和轴突组成，能接受刺激、产生并传导兴奋。' },
     { id: 'bacterium', name: '细菌', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第三章', desc: '细菌是单细胞生物，有细胞壁、细胞膜、细胞质，但没有成形的细胞核，属于原核生物；有些有荚膜和鞭毛。' },
+    { id: 'paramecium', name: '草履虫', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第二章', desc: '草履虫是单细胞动物，身体像倒置的草鞋，靠纤毛摆动旋转前进；通过口沟摄食形成食物泡，体内有前后两个伸缩泡和细胞核。' },
+    { id: 'chlamydomonas', name: '衣藻', cat: '微生物', icon: '🟢', book: '七上 · 第二单元 第一章', desc: '衣藻是单细胞绿藻，卵形，前端有两根鞭毛，杯状叶绿体中进行光合作用，叶绿体上有眼点和淀粉核。' },
+    { id: 'yeast', name: '酵母菌', cat: '微生物', icon: '🍞', book: '七上 · 第二单元 第三章', desc: '酵母菌是单细胞真菌，有细胞壁、细胞膜、细胞核和液泡；条件适宜时长出芽体进行出芽生殖，常用于蒸馒头和酿酒。' },
+    { id: 'spirogyra', name: '水绵', cat: '微生物', icon: '🌿', book: '七上 · 第二单元 第一章', desc: '水绵是多细胞丝状绿藻，每个细胞里有一条带状、螺旋盘绕的叶绿体，常生活在池塘等淡水中。' },
+    { id: 'amoeba', name: '变形虫', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第二章', desc: '变形虫是单细胞动物，身体没有固定形状，靠伸出伪足运动和摄食；体内有细胞核、食物泡和伸缩泡。' },
     { id: 'virus', name: '病毒', cat: '微生物', icon: '🧬', book: '七上 · 第二单元 第三章', desc: '病毒没有细胞结构，由蛋白质外壳和内部的遗传物质组成，只能寄生在活细胞内生活。' },
     { id: 'dna', name: 'DNA 双螺旋', cat: '遗传', icon: '🧬', book: '八下 · 第六单元 第二章', desc: 'DNA 分子由两条长链盘旋成双螺旋结构，碱基通过氢键按 A—T、G—C 互补配对。' }
   ];

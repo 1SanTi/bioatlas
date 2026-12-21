@@ -434,6 +434,9 @@ function boot() {
   let active = false, autoRot = true, lastTouch = 0, ready = false;
   let currentSet = null, pickables = [], picks = [];
   let focusIndex = -1, selRing = null, tipTimer = 0;
+  const baseTarget = new THREE.Vector3(0, 0.55, 0);
+  const focusTarget = new THREE.Vector3(0, 0.55, 0);
+  const camGoal = new THREE.Vector3(0, 0.55, 0);
   let flameObjs = [];
   const tipEl = document.getElementById('labTip');
   const stageWrap = canvas.parentElement;
@@ -481,6 +484,10 @@ function boot() {
       g.scale.multiplyScalar(sc);
       g.userData._baseScale = sc;
       g.userData._basePos = g.position.clone();
+      g.userData._baseRy = g.rotation.y;
+      g.userData._baseRz = g.rotation.z;
+      g.userData._t0 = 0;
+      g.userData._phase = (pickables.length * 1.37) % 6.28;
       currentSet.add(g);
       g.traverse(function (o) { if (o.isMesh) { o.userData.owner = g; } });
       pickables.push(g);
@@ -494,6 +501,7 @@ function boot() {
       scene.add(selRing);
     }
     focusIndex = -1;
+    focusTarget.copy(baseTarget);
     api.experiment = id;
     renderer.shadowMap.needsUpdate = true;   // 场景变了才重算阴影（其余时间复用）
   }
@@ -512,6 +520,8 @@ function boot() {
     i = ((i % pickables.length) + pickables.length) % pickables.length;
     focusIndex = i;
     const g = pickables[i];
+    g.userData._t0 = clock.elapsedTime;          /* 触发一次「拿起 → 操作 → 放回」演示动作 */
+    focusTarget.set(g.position.x * 0.72, 0.55, g.position.z * 0.72);
     if (selRing) {
       selRing.position.set(g.position.x, 0.035, g.position.z);
       selRing.scale.setScalar(1.0);
@@ -519,10 +529,18 @@ function boot() {
     }
     showTip(g);
   }
+  function clearFocus() {
+    focusIndex = -1;
+    if (selRing) selRing.visible = false;
+    if (tipEl) tipEl.classList.remove('on');
+  }
+  api.clearFocus = clearFocus;
+  api.focusIndex = function () { return focusIndex; };
   api.focusNext = function () { focusAt(focusIndex + 1); return focusIndex; };
   api.focusPrev = function () { focusAt(focusIndex - 1); return focusIndex; };
   api.focusCount = function () { return pickables.length; };
   api.setActive = function (on) { active = !!on; if (on) { resize(); } };
+  api.focusDist = function () { return goal.dist; };
   api.setAutoRotate = function (on) { autoRot = !!on; };
   api.autoRotate = function () { return autoRot; };
   api.resetView = function () { goal.az = 0.42; goal.pol = 1.02; goal.dist = W / H < 1 ? 9.2 : 7.6; };
@@ -616,6 +634,10 @@ function boot() {
       }
     }
     if (autoRot && performance.now() - lastTouch > 2600 && pointers.size === 0) goal.az += dt * 0.12;
+    /* 相机目标：聚焦某件器材时平移过去，未选中时回到台面中心 */
+    const tgt = focusIndex >= 0 ? focusTarget : baseTarget;
+    camGoal.lerp(tgt, Math.min(1, dt * 3.2));
+    target.copy(camGoal);
     view.az += (goal.az - view.az) * Math.min(1, dt * 7);
     view.pol += (goal.pol - view.pol) * Math.min(1, dt * 7);
     view.dist += (goal.dist - view.dist) * Math.min(1, dt * 6);
@@ -633,15 +655,28 @@ function boot() {
       f.f1.scale.set(1, k, 1); f.f2.scale.set(1, k * 0.94, 1);
       f.light.intensity = 2.1 + Math.sin(t * 17) * 0.4;
     });
-    // 选中器材轻微上浮 + 环呼吸
+    // 选中器材做「拿起 — 操作 — 放回」循环演示动作；其余器材轻微呼吸浮动，台面不再是一张死图
     pickables.forEach(function (g, i) {
-      const on = i === focusIndex;
-      const base = g.userData._baseScale || 1;
-      const want = on ? base * 1.07 : base;
+      const u = g.userData, on = i === focusIndex;
+      const base = u._baseScale || 1;
+      const want = on ? base * 1.08 : base;
       const cur = g.scale.x; const nx = cur + (want - cur) * 0.12;
       g.scale.setScalar(nx);
-      if (on) g.position.y += ((0.06) - g.position.y) * 0.12;
-      else g.position.y += (0 - g.position.y) * 0.12;
+      const idle = Math.sin(t * 1.15 + (u._phase || 0)) * 0.006;
+      if (on) {
+        const since = Math.max(0, t - (u._t0 || 0));
+        const cyc = (since % 3.6) / 3.6;                       /* 每 3.6 秒完成一轮操作动作 */
+        const lift = Math.sin(Math.min(1, cyc / 0.55) * Math.PI);   /* 抬起 → 悬停操作 → 放回 */
+        const sway = Math.sin(since * 2.3) * 0.14 * lift;
+        const targetY = 0.08 + lift * 0.24;
+        g.position.y += (targetY - g.position.y) * Math.min(1, dt * 8);
+        g.rotation.y = (u._baseRy || 0) + sway;
+        g.rotation.z = (u._baseRz || 0) + Math.sin(since * 3.1) * 0.1 * lift;
+      } else {
+        g.position.y += ((idle - g.position.y) * 0.1);
+        g.rotation.y += ((u._baseRy || 0) - g.rotation.y) * Math.min(1, dt * 6);
+        g.rotation.z += ((u._baseRz || 0) - g.rotation.z) * Math.min(1, dt * 6);
+      }
     });
     if (selRing && selRing.visible) {
       const s = 1 + Math.sin(t * 3) * 0.06;

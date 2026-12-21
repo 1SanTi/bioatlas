@@ -281,6 +281,9 @@ function makeClosed(b) {
   under.position.y = ct / 2;
   const block = new THREE.Mesh(new THREE.BoxGeometry(1.0, pt, H), edgeMat);
   block.position.set(.012, ct + pt / 2, 0);
+  /* 书脊：与封面同色，封住左侧书口，让合上的书是一整本有封皮的书 */
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(.045, ct + pt + .012, 1.06 * H), col);
+  spine.position.set(-.523, ct + pt / 2, 0);
   /* 封面绕左侧书脊翻开 */
   const pivot = new THREE.Group();
   pivot.position.set(-.535, ct + pt, 0);
@@ -293,7 +296,7 @@ function makeClosed(b) {
   const first = pagePlane(pageMat());
   first.position.set(.012, ct + pt + .003, 0);
   first.visible = false;
-  g.add(under, block, pivot, first);
+  g.add(under, block, spine, pivot, first);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   g.userData = {
     book: b, pivot: pivot, face: face, first: first, lift: 0, cover: 0, tilt: 0,
@@ -336,6 +339,10 @@ function makeOpen(b) {
   const lb = new THREE.Mesh(new THREE.BoxGeometry(W, .05, H), edgeMat);
   lb.position.set(-W / 2, .075, 0); lb.castShadow = true;
   const rb = lb.clone(); rb.position.x = W / 2;
+  /* 两侧同色封皮立边：把最外侧书口用封面颜色封起来（书皮包住内页） */
+  const rimL = new THREE.Mesh(new THREE.BoxGeometry(.024, .1, 1.07 * H), col);
+  rimL.position.set(-1.06, .05, 0); rimL.castShadow = true; rimL.receiveShadow = true;
+  const rimR = rimL.clone(); rimR.position.x = 1.06;
   const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .102, 0);
   const rp = pagePlane(pageMat()); rp.position.set(W / 2, .102, 0);
   /* 笔记层：每页一张透明 canvas 贴图，盖在书页上方一点点，随书页一起透视/缩放/平移 */
@@ -370,7 +377,7 @@ function makeOpen(b) {
   sf.receiveShadow = sb.receiveShadow = false;
   sheet.add(sf, sb);
   sheet.visible = false;
-  g.add(base, lb, rb, lp, rp, inkL, inkR, sheet);
+  g.add(base, lb, rb, rimL, rimR, lp, rp, inkL, inkR, sheet);
   g.userData = { book: b, lm: lp.material, rm: rp.material, sfm: frontMat, sbm: backMat,
                  ink: { cvL: inkCvL, cvR: inkCvR, texL: inkTexL, texR: inkTexR, L: inkL, R: inkR },
                  sheet: sheet, fg: fg, bg: bg, segX: segX, segY: segY,
@@ -688,8 +695,8 @@ function applyDist(d) {
   lastInteract = performance.now();
   if (state === 'reader' && openB) {
     if (zoomRatio() >= PAN_MIN) {
-      /* 放大后强制俯视角度（≥ 约 56°）：不会贴地看出一片黑 */
-      goal.el = Math.max(goal.el, .98);
+      /* 放大后仍可旋转/俯仰；限制最低仰角（不贴地看到黑底），目标点夹在书页内 */
+      goal.el = clamp(goal.el, .55, 1.48);
     } else {
       /* 缩回「旋转区」（< PAN_MIN）时把平移归位，书页不会莫名偏移 */
       const p = preset(viewMode); goal.tx = p.tx; goal.tz = p.tz;
@@ -834,15 +841,14 @@ wrap.addEventListener('pointermove', (e) => {
       }
       return;
     }
-    /* 两指平行移动：未放大 → 旋转；已放大 → 平移 */
+    /* 两指平行移动：旋转视角（放大后也能调朝向；放大后单指负责平移） */
     const dx = m.x - pinch.mx, dy = m.y - pinch.my;
     pinch.mx = m.x; pinch.my = m.y;
     if (Math.abs(dx) + Math.abs(dy) > .2) {
-      if (zoomedIn()) panBy(dx, dy);
-      else {
-        goal.az -= dx * .0062;
-        goal.el = clamp(goal.el - dy * .005, .3, 1.5);
-      }
+      const lo = zoomedIn() ? .55 : .3;
+      goal.az -= dx * .0062;
+      goal.el = clamp(goal.el - dy * .005, lo, 1.5);
+      clampTarget();
     }
     return;
   }
@@ -979,9 +985,9 @@ function frame(now) {
   /* 阅读状态静止时复用阴影贴图，省掉每帧的阴影通道 */
   renderer.shadowMap.autoUpdate = !(state === 'reader' && !busy);
   if (state === 'reader' && !busy && renderer.shadowMap.needsUpdate === false) { /* keep frozen */ }
-  /* 放大阅读：始终俯视并把视口夹在书页内（拖到边缘/窗口变化都不会看到一片黑） */
+  /* 放大阅读：允许自由俯仰（≥0.55），只把目标点夹在书页内，避免看到一片黑 */
   if (state === 'reader' && openB && !busy && zoomedIn()) {
-    if (goal.el < .96) goal.el = .96;
+    goal.el = clamp(goal.el, .55, 1.48);
     clampTarget();
   }
   const r = wrap.getBoundingClientRect();

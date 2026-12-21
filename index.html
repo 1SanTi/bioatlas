@@ -59,11 +59,17 @@
   .book3d.flipped{transform:rotateY(158deg) rotateX(5deg)}
   .book3d.flipped:hover{transform:rotateY(158deg) rotateX(5deg) translateY(-6px)}
   .b3-face{position:absolute;inset:0;border-radius:5px 12px 12px 5px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;box-shadow:24px 30px 52px rgba(12,50,28,.26)}
+  /* 书脊：封面色（深一档）+ 装订压痕 */
+  .b3-hinge{position:absolute;left:0;top:0;width:26px;height:100%;transform-origin:left center;transform:rotateY(90deg);
+    background:linear-gradient(180deg,#11823c,#0c6a30 32%,#0a5b29 68%,#0e7636);border-radius:3px 0 0 3px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), inset 6px 0 10px rgba(0,0,0,.28)}
+  .b3-hinge:after{content:"";position:absolute;left:9px;top:9%;bottom:9%;width:2px;border-radius:2px;background:linear-gradient(180deg,rgba(255,232,160,.55),rgba(255,232,160,.85) 50%,rgba(255,232,160,.55))}
+  .b3-hinge:before{content:"";position:absolute;left:5px;right:5px;top:50%;height:12px;margin-top:-6px;border-radius:2px;background:rgba(255,255,255,.72)}
   .b3-cover{background:#0f7a37}
   .b3-cover img{width:100%;height:100%;object-fit:cover;display:block}
   .b3-spine{position:absolute;left:0;top:0;bottom:0;width:20px;background:linear-gradient(90deg,rgba(0,0,0,.34),rgba(0,0,0,.08) 55%,transparent);border-radius:5px 0 0 5px}
   .b3-cover:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.18) 0%,transparent 32%)}
-  .b3-pages{transform:rotateY(180deg);background:#fff;border:1px solid #dfe9e1;padding:30px 28px 26px;display:flex;flex-direction:column;color:var(--fg)}
+  .b3-pages{transform:translateZ(-26px) rotateY(180deg);background:#fff;border:1px solid #dfe9e1;padding:30px 28px 26px;display:flex;flex-direction:column;color:var(--fg)}
   .b3-pages .ph{font-size:10.5px;letter-spacing:.2em;color:var(--green);font-weight:700}
   .b3-pages h3{font-size:23px;margin:8px 0 4px;letter-spacing:-.02em}
   .b3-pages .sub{font-size:12px;color:var(--muted);margin-bottom:16px}
@@ -71,7 +77,10 @@
   .b3-pages li{font-size:13px;color:var(--fg-2);display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--border);padding-bottom:8px}
   .b3-pages li em{font-style:normal;color:var(--muted);flex:none;font-size:11.5px}
   .b3-pages .b3-open{margin-top:auto;display:block;text-align:center;background:var(--green);color:#fff;font-weight:700;font-size:13.5px;border-radius:9px;padding:11px}
-  .b3-edge{position:absolute;left:-14px;top:10px;bottom:10px;width:20px;background:repeating-linear-gradient(90deg,#cfdcd2,#cfdcd2 2px,#f4f8f4 2px,#f4f8f4 4px);transform:rotateY(-90deg) translateZ(10px);border-radius:4px;opacity:.9}
+  /* 书口：右侧露出的纸页叠层（内侧纸色） */
+  .b3-edge{position:absolute;left:100%;top:4px;bottom:4px;width:26px;transform-origin:left center;transform:rotateY(90deg);
+    background:repeating-linear-gradient(90deg,#eef3ec 0,#eef3ec 2px,#fbfdf9 2px,#fbfdf9 4px);border-radius:0 3px 3px 0;
+    box-shadow:inset 0 0 0 1px rgba(18,90,48,.14), inset 0 8px 12px rgba(18,90,48,.06)}
   .book-hint{margin-top:26px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
   .book-hint kbd{font-family:var(--font);background:#fff;border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:700;color:var(--green-dark);cursor:pointer}
 
@@ -105,7 +114,7 @@
   .book-row{display:flex;align-items:center;gap:13px;padding:9px 10px;border:1px solid var(--border-soft);border-radius:12px;transition:.2s}
   .book-row + .book-row{margin-top:8px}
   .book-row:hover{border-color:var(--green-line);background:#f7fbf8}
-  .book-row img{width:38px;height:52px;border-radius:3px;object-fit:cover;box-shadow:0 4px 10px rgba(15,60,32,.18);flex:none}
+  .book-row img{width:38px;height:52px;border-radius:3px;object-fit:cover;box-shadow:0 4px 10px rgba(15,60,32,.18);flex:none;background:#e7f1ea}
   .book-row .bi{flex:1;min-width:0}
   .book-row b{display:block;font-size:14px}
   .book-row span{font-size:11.5px;color:var(--muted)}
@@ -218,12 +227,13 @@
         <div class="hero-note">
           <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 3D 摊开阅读 · 双指缩放</span>
           <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 8 个 3D 实验台</span>
-          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 10 个 3D 结构模型</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> 15 个 3D 结构模型</span>
         </div>
       </div>
       <div class="stage">
         <div class="glow"></div>
         <div class="book3d" id="book3d" role="button" tabindex="0" aria-label="点击翻开或合上教材">
+          <i class="b3-hinge" aria-hidden="true"></i>
           <div class="b3-face b3-cover">
             <img src="assets/pages/g7shang-2025/page-001.webp" alt="人教版《生物学》七年级上册封面">
             <span class="b3-spine"></span>
@@ -257,7 +267,7 @@
       <div class="stat"><b>4</b><span>本人教社初中生物教材</span></div>
       <div class="stat"><b>523</b><span>页 300dpi 高清页面</span></div>
       <div class="stat"><b>8</b><span>个教材经典 3D 实验</span></div>
-      <div class="stat"><b>10</b><span>个可旋转 3D 结构模型</span></div>
+      <div class="stat"><b>15</b><span>个可旋转 3D 结构模型</span></div>
     </div>
   </div>
 
@@ -281,10 +291,10 @@
           <div class="books-top"><i></i> 教材库 · 已上线</div>
           <h3>4 本人教版初中生物教材</h3>
           <div class="books-sub">523 页高清活页，可 3D 摊开、逐页翻阅</div>
-          <a href="world.html#desk" class="book-row"><img src="assets/pages/g7shang-2025/page-001.webp" alt="七上封面"><span class="bi"><b>七年级上册</b><span>146 页 · 第一单元 生物和细胞</span></span><em>翻开 →</em></a>
-          <a href="world.html#desk" class="book-row"><img src="assets/pages/g7xia-2025/page-001.webp" alt="七下封面"><span class="bi"><b>七年级下册</b><span>143 页 · 第三单元 植物的生活</span></span><em>翻开 →</em></a>
-          <a href="world.html#desk" class="book-row"><img src="assets/pages/g8shang-2025/page-001.webp" alt="八上封面"><span class="bi"><b>八年级上册</b><span>130 页 · 第四单元 人体生理与健康</span></span><em>翻开 →</em></a>
-          <a href="world.html#desk" class="book-row"><img src="assets/pages/g8xia-2026/page-001.webp" alt="八下封面"><span class="bi"><b>八年级下册</b><span>104 页 · 第六单元 生命的延续</span></span><em>翻开 →</em></a>
+          <a href="world.html#desk" class="book-row"><img src="assets/thumbs/g7shang.webp" width="38" height="52" loading="eager" decoding="async" alt="七上封面"><span class="bi"><b>七年级上册</b><span>146 页 · 第一单元 生物和细胞</span></span><em>翻开 →</em></a>
+          <a href="world.html#desk" class="book-row"><img src="assets/thumbs/g7xia.webp" width="38" height="52" loading="eager" decoding="async" alt="七下封面"><span class="bi"><b>七年级下册</b><span>143 页 · 第三单元 植物的生活</span></span><em>翻开 →</em></a>
+          <a href="world.html#desk" class="book-row"><img src="assets/thumbs/g8shang.webp" width="38" height="52" loading="eager" decoding="async" alt="八上封面"><span class="bi"><b>八年级上册</b><span>130 页 · 第四单元 人体生理与健康</span></span><em>翻开 →</em></a>
+          <a href="world.html#desk" class="book-row"><img src="assets/thumbs/g8xia.webp" width="38" height="52" loading="eager" decoding="async" alt="八下封面"><span class="bi"><b>八年级下册</b><span>104 页 · 第六单元 生命的延续</span></span><em>翻开 →</em></a>
           <a href="world.html#desk" class="books-open">进入 3D 书桌</a>
         </div>
       </div>
@@ -319,7 +329,7 @@
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="3.5"/></svg></div>
           <h3>生物模型库 <em>→</em></h3>
           <p>动物细胞、植物细胞、叶、花、消化系统、血液循环、神经元、细菌、病毒与 DNA 双螺旋，点部位看功能。</p>
-          <ul><li>10 个模型</li><li>部位标注</li><li>屏幕旋转</li></ul>
+          <ul><li>15 个模型</li><li>部位标注</li><li>屏幕旋转</li></ul>
         </a>
         <a class="pillar" href="world.html#exam">
           <span class="num">04</span>
@@ -408,7 +418,7 @@
     {cat:'lab', tag:'3D 实验台', title:'显微镜的观察与使用', desc:'取镜安放、对光、放片、调焦、观察，六步逐一定位器材。', meta:'七上 · 第二单元', href:'world.html#lab', icon:'flask', tone:'g'},
     {cat:'lab', tag:'3D 实验台', title:'观察洋葱鳞片叶内表皮细胞', desc:'擦、滴、撕、展、盖、染、吸，装片制作七步演示。', meta:'七上 · 第二章', href:'world.html#lab', icon:'flask', tone:'t'},
     {cat:'lab', tag:'3D 实验台', title:'绿叶在光下制造有机物', desc:'暗处理、遮光对照、酒精脱色、滴碘检验，观察光与淀粉。', meta:'七上 · 植物', href:'world.html#lab', icon:'flask', tone:'l'},
-    {cat:'model', tag:'立体模型', title:'动物细胞与植物细胞', desc:'细胞膜、细胞核、线粒体、叶绿体、液泡与细胞壁，标注可点。', meta:'10 个模型', href:'world.html#models', icon:'cell', tone:'g'},
+    {cat:'model', tag:'立体模型', title:'动物细胞与植物细胞', desc:'细胞膜、细胞核、线粒体、叶绿体、液泡与细胞壁，标注可点。', meta:'15 个模型', href:'world.html#models', icon:'cell', tone:'g'},
     {cat:'model', tag:'立体模型', title:'花的结构与叶片结构', desc:'雌蕊、雄蕊、花瓣、花托；表皮、叶肉、叶脉与气孔。', meta:'可旋转', href:'world.html#models', icon:'cell', tone:'t'},
     {cat:'model', tag:'立体模型', title:'血液循环与 DNA 双螺旋', desc:'心脏四腔与两条循环路线；DNA 双螺旋与碱基对。', meta:'含流动动画', href:'world.html#models', icon:'cell', tone:'l'},
     {cat:'exam', tag:'试卷示例', title:'2026 湖南省生物学模拟试卷', desc:'8 页完整试卷，从命题设计文件夹点开就能在站内逐页阅读。', meta:'PDF · 来自知识库', href:'world.html#exam', icon:'doc', tone:'g'},

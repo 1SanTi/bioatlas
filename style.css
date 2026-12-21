@@ -2755,3 +2755,14 @@ body.fs .dv-tools{padding-right:0}
   .dv-nav button{width:36px;height:36px}
   .reader .rd-pen .dp-tray{width:min(calc(100vw - 16px),380px)}
 }
+
+/* ================= v16：阅读器笔筒可点可拖 / 实验室自动演示 ================= */
+/* 3D 阅读模式（is-gl）下 .reader 整体 pointer-events:none 只放行顶栏等；
+   之前漏了新版笔筒 .rd-pen，导致 3D 书页上点不开/拖不动笔筒与工具盘 */
+.reader.is-gl .rd-pen,
+.reader.is-gl .rd-pen *{pointer-events:auto}
+.reader.is-gl .rd-pen{z-index:124}
+.reader.is-gl .rd-pen .dp-tray{z-index:125}
+/* 实验室「自动演示」按钮 */
+.st-btn-labdemo{width:auto!important;padding:0 12px;font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
+.st-btn-labdemo.on{background:#f4f1e8;color:#1d1c18;border-color:#f4f1e8;font-weight:600}
