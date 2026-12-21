@@ -539,6 +539,20 @@ function boot() {
   api.focusNext = function () { focusAt(focusIndex + 1); return focusIndex; };
   api.focusPrev = function () { focusAt(focusIndex - 1); return focusIndex; };
   api.focusCount = function () { return pickables.length; };
+  /* 按步骤文字匹配器材名：步骤里提到哪件器材就聚焦哪件，否则退回按步骤序号轮换 */
+  api.focusStep = function (text, fallback) {
+    if (!pickables.length) return -1;
+    let hit = -1;
+    text = String(text || "");
+    for (let i = 0; i < pickables.length; i++) {
+      const nm = pickables[i].userData.name || "";
+      const keys = nm.split(/[\s/（(、]+/).filter(function (x) { return x.length >= 2; });
+      if (keys.some(function (x) { return text.indexOf(x) >= 0; })) { hit = i; break; }
+    }
+    if (hit < 0) hit = ((fallback % pickables.length) + pickables.length) % pickables.length;
+    focusAt(hit);
+    return hit;
+  };
   api.setActive = function (on) { active = !!on; if (on) { resize(); } };
   api.focusDist = function () { return goal.dist; };
   api.setAutoRotate = function (on) { autoRot = !!on; };

@@ -2766,3 +2766,10 @@ body.fs .dv-tools{padding-right:0}
 /* 实验室「自动演示」按钮 */
 .st-btn-labdemo{width:auto!important;padding:0 12px;font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
 .st-btn-labdemo.on{background:#f4f1e8;color:#1d1c18;border-color:#f4f1e8;font-weight:600}
+
+/* ================= v16c：阅读器笔筒工具盘显示修复 / 图标按钮尺寸 ================= */
+/* .dp-tray 默认 display:none，只有 .doc-pen.open / .wb-pen.open 放行；阅读器笔筒之前漏了 .rd-pen.open 规则，点了笔筒也看不到工具盘 */
+.reader .rd-pen.open .dp-tray{display:block}
+.reader .rd-pen .dp-tool{width:34px;height:34px;padding:0}
+.reader .rd-pen .dp-size{width:30px;height:30px;padding:0}
+.reader .rd-pen .dp-tray{padding:10px 12px}

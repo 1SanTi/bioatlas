@@ -306,12 +306,12 @@ function boot() {
     const redCurve = new THREE.CatmullRomCurve3([
       [0.12, 0.3, 0.1], [0.5, 0.0, 0.3], [1.15, -0.7, 0.35], [0.7, -1.6, 0.2], [0, -1.95, 0.05],
       [-0.7, -1.6, 0.2], [-1.15, -0.7, 0.35], [-0.45, 0.0, 0.15], [-0.05, 0.36, 0.05]
-    ], true);
+    ].map((a) => new THREE.Vector3(a[0], a[1], a[2])), true);
     add(g, new THREE.TubeGeometry(redCurve, 100, 0.055, 8, true), S({ color: 0xd64535, roughness: 0.45, emissive: 0x5a110a, emissiveIntensity: 0.5 }), 0, 0, 0);
     const blueCurve = new THREE.CatmullRomCurve3([
       [-0.12, 0.32, -0.15], [-0.5, 0.9, -0.35], [-1.0, 1.5, -0.2], [-0.4, 2.0, 0.0],
       [0.4, 2.0, 0.0], [1.0, 1.5, -0.2], [0.5, 0.9, -0.35], [0.05, 0.36, -0.1]
-    ], true);
+    ].map((a) => new THREE.Vector3(a[0], a[1], a[2])), true);
     add(g, new THREE.TubeGeometry(blueCurve, 90, 0.05, 8, true), S({ color: 0x3f7fc4, roughness: 0.45, emissive: 0x0f2a52, emissiveIntensity: 0.5 }), 0, 0, 0);
     // 流动的小球（动画对象）
     const dots = [];

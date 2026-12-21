@@ -1078,10 +1078,19 @@
         goStep(demoStep + 1);
       }, 3600);
     }
+    function stepText(k) {
+      var e = (D.experiments || [])[cur];
+      return ((e && e.steps) || [])[k] || '';
+    }
+    function focusStep(k) {
+      if (!mod) return;
+      if (mod.focusStep) mod.focusStep(stepText(k), k);
+      else mod.focusAt(k);
+    }
     function goStep(k) {
       var n = stepCount(); k = ((k % n) + n) % n;
       stepUI(k);
-      if (mod) mod.focusAt(k);
+      focusStep(k);
       if (demo) startDemoTimer();
     }
     function setDemo(on) {
@@ -1150,7 +1159,7 @@
         });
       });
       stepUI(0);
-      if (mod) { mod.setExperiment(e.id); mod.focusAt(0); }
+      if (mod) { mod.setExperiment(e.id); focusStep(0); }
       if (demo) startDemoTimer();
       renderList(); paintNav(); closeList();
     }
@@ -1174,7 +1183,7 @@
       bindButtons();
       var a = $('#labAuto'); if (a && mod.autoRotate && mod.autoRotate()) a.classList.add('on');
       var e = (D.experiments || [])[cur];
-      if (e) { mod.setExperiment(e.id); mod.focusAt(0); }
+      if (e) { mod.setExperiment(e.id); focusStep(0); }
       active = document.body.dataset.panel === '1'; mod.setActive(active); if (active) mod.resize();
     }
 

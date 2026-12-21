@@ -200,41 +200,48 @@ function loadPageTex(book, n, hi) {
   if (busyMap.has(key)) return busyMap.get(key);
   const p = new Promise((res) => {
     if (n < 1 || n > book.pages) return res(paperTex);
+    let done = false, tm = 0, tries = 0;
+    const finish = (tex) => { if (done) return; done = true; clearTimeout(tm); busyMap.delete(key); res(tex); };
     const im = new Image();
     im.crossOrigin = 'anonymous';
-    let tries = 0;
+    /* 超时兜底：某张图请求卡住时最多等 12 秒，回退纸面（不缓存，下次再试），绝不卡死打开/翻页 */
+    tm = setTimeout(() => { try { im.onload = im.onerror = null; } catch (e) {} finish(paperTex); }, api.texTimeout || 12000);
     im.onload = () => {
-      const s = Math.min(1, (hi ? HI_H : LOW_H) / im.naturalHeight);
-      const c = document.createElement('canvas');
-      c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
-      const g = c.getContext('2d');
-      /* 高清档：只做极轻度对比/饱和提升（不改像素尺寸），让 300dpi 放大后字迹更利落 */
-      const useF = hi && g.filter !== undefined;
-      if (useF) g.filter = 'contrast(1.04) saturate(1.03)';
-      g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-      if (useF) g.filter = 'none';
-      try { g.getImageData(0, 0, 1, 1); } catch (e) {
-        /* 画布被污染：WebGL 上传后会得到纯黑页面，改用米白纸面 */
-        busyMap.delete(key); warnTaint(); res(paperTex); return;
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      /* 两档都用三线性 + mipmap：3D 倾斜视角下不产生摩尔纹和闪点，放大时也不会出现锯齿闪烁 */
-      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      t.userData.key = key;
-      t.userData.hi = !!hi;
-      cache.set(key, t); busyMap.delete(key); evictMap(cache, hi ? MAXHI : MAXTEX);
-      /* texDelay 仅用于自动化测试：模拟慢速图片加载 */
-      setTimeout(function () { res(t); }, api.texDelay || 0);
+      if (done) return;
+      try {
+        const s = Math.min(1, (hi ? HI_H : LOW_H) / im.naturalHeight);
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+        const g = c.getContext('2d');
+        /* 高清档：只做极轻度对比/饱和提升（不改像素尺寸），让 300dpi 放大后字迹更利落 */
+        const useF = hi && g.filter !== undefined;
+        if (useF) g.filter = 'contrast(1.04) saturate(1.03)';
+        g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        if (useF) g.filter = 'none';
+        try { g.getImageData(0, 0, 1, 1); } catch (e) {
+          /* 画布被污染：WebGL 上传后会得到纯黑页面，改用米白纸面 */
+          warnTaint(); finish(paperTex); return;
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        /* 两档都用三线性 + mipmap：3D 倾斜视角下不产生摩尔纹和闪点，放大时也不会出现锯齿闪烁 */
+        t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        t.userData.key = key;
+        t.userData.hi = !!hi;
+        cache.set(key, t); evictMap(cache, hi ? MAXHI : MAXTEX);
+        /* texDelay 仅用于自动化测试：模拟慢速图片加载 */
+        setTimeout(function () { finish(t); }, api.texDelay || 0);
+      } catch (e) { finish(paperTex); }
     };
     im.onerror = () => {
       /* 偶尔一次网络抖动重试一次；仍失败回退纸面且不缓存，下次再试 */
+      if (done) return;
       if (tries++ < 1) {
         const u = pageSrc(book, n);
-        setTimeout(() => { im.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }, 600);
+        setTimeout(() => { if (!done) im.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }, 600);
         return;
       }
-      busyMap.delete(key); res(paperTex);
+      finish(paperTex);
     };
     im.src = pageSrc(book, n);
   });
@@ -597,7 +604,8 @@ function flip(dir, cb) {
   else {
     /* 必须等本跨页与落定跨页的贴图都到位再翻页：否则薄片会用白纸上屏、落定后露出旧页（看起来像空白页且页数对不上） */
     if (api.onWait) api.onWait(true);
-    all.then(() => { if (!kicked) kick(); else if (api.onWait) api.onWait(false); });
+    /* 最多等 2.5 秒：网络慢/卡住也先把翻页动画走完，落定后到齐再补上，busy 绝不长期卡住 */
+    Promise.race([all, wait(2500)]).then(() => { if (!kicked) kick(); else if (api.onWait) api.onWait(false); });
   }
   return true;
 }
@@ -615,6 +623,17 @@ function pick(e, objs) {
   let o = hits[0].object;
   while (o && !o.userData.book) o = o.parent;
   return o;
+}
+function pickSide(e) {
+  if (!openB) return null;
+  const r = wrap.getBoundingClientRect();
+  ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, cam);
+  const u = openB.userData;
+  const hits = ray.intersectObjects([u.lp, u.rp], true);
+  if (!hits.length) return null;
+  const o = hits[0].object;
+  return o === u.rp ? 'r' : (o === u.lp ? 'l' : null);
 }
 function setHover(g) {
   if (hover === g) return;
@@ -723,7 +742,7 @@ function requestHi(k) {
   Promise.all([pageTexHi(b, 2 * k + 1), pageTexHi(b, 2 * k + 2)]).then(() => {
     if (hiAskK === k) hiAskK = -1;
     if (openB && openSpread === k && zoomRatio() >= HI_MIN * .9) applyHi(k);
-  });
+  }).catch(() => { if (hiAskK === k) hiAskK = -1; });
 }
 function texOf(b, n) {
   const key = b.id + ':' + n;
@@ -829,19 +848,9 @@ wrap.addEventListener('pointermove', (e) => {
     if (!pinch) startPinch();
     const span = pinchSpan();
     const m = pinchMid();
-    /* 以起始间距为基准：变化超过 4% 视为「捏合缩放」，此时只调距离不旋转 */
-    if (!pinch.scaling && pinch.span0 > 8 && Math.abs(span - pinch.span0) / pinch.span0 > .04) pinch.scaling = true;
-    if (pinch.scaling) {
-      if (span > 4) {
-        applyDist(pinch.dist0 * pinch.span0 / span);   /* 两指拉远 → 放大（dist 变小） */
-        /* 缩放时同步跟踪中点，手指平移也能带着画面走一点 */
-        const dx = m.x - pinch.mx, dy = m.y - pinch.my;
-        if (zoomedIn() && (Math.abs(dx) + Math.abs(dy)) > .5) panBy(dx * .5, dy * .5);
-        pinch.mx = m.x; pinch.my = m.y;
-      }
-      return;
-    }
-    /* 两指平行移动：旋转视角（放大后也能调朝向；放大后单指负责平移） */
+    /* 双指同时做两件事：两指间距变化 → 缩放；两指中点移动 → 旋转视角（可同时生效，不再二选一，
+       也不会因为两指事件前后错开一帧就被误判成“只缩放”，放大后照样跟手旋转） */
+    if (span > 4 && pinch.span0 > 4) applyDist(pinch.dist0 * pinch.span0 / span);
     const dx = m.x - pinch.mx, dy = m.y - pinch.my;
     pinch.mx = m.x; pinch.my = m.y;
     if (Math.abs(dx) + Math.abs(dy) > .2) {
@@ -871,9 +880,7 @@ wrap.addEventListener('pointermove', (e) => {
   }
   if (state === 'start') setHover(pick(e, closed));
   else if (state === 'reader' && openB) {
-    const u = openB.userData;
-    const o = pick(e, [u.lp, u.rp]);
-    const side = o === u.rp ? 'r' : (o === u.lp ? 'l' : null);
+    const side = pickSide(e);
     hoverSide = side; curl(side);
     wrap.style.cursor = side ? 'pointer' : 'grab';
   }
@@ -902,9 +909,7 @@ function endPointer(e) {
     const g = pick(e, closed);
     if (g) openFrom(g);
   } else if (state === 'reader' && openB) {
-    const u = openB.userData;
-    const o = pick(e, [u.lp, u.rp]);
-    const side = o === u.rp ? 'r' : (o === u.lp ? 'l' : null);
+    const side = pickSide(e);
     if (side === 'r') flip(1, api.onFlip);
     else if (side === 'l') flip(-1, api.onFlip);
   }
@@ -928,36 +933,54 @@ wrap.addEventListener('wheel', (e) => {
 /* ---------- 从书桌拿起一本书并翻开 ---------- */
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function setFade(on) { fadeEl.style.opacity = on ? '1' : '0'; return wait(reduced ? 20 : 200); }
+let openSeq = 0;   /* 打开/离开令牌：异步流程过期后不再改状态，避免半途卡死 */
 async function openFrom(g) {
   if (state !== 'start') return;
   state = 'opening';
+  const mySeq = ++openSeq;
   const u = g.userData, b = u.book, from = u.home.clone(), yaw = u.yaw;
   setHover(null);
   Object.assign(goal, { tx: from.x, ty: .25, tz: from.z, dist: 4.3, el: 1.08, az: 0 });
-  await Promise.all([
-    tween(720, (t) => {
-      const e = easeIO(t), a = Math.sin(e * Math.PI);
-      u.cover = e * Math.PI; u.lift = a * .95; u.tilt = a * -.38;
-    }),
-    tween(560, (t) => { closed.forEach((o) => { if (o !== g) o.userData.sink = easeIO(t); }); }),
-    /* 只等首跨两页；3、4 页后台继续加载，不阻塞进入 */
-    Promise.all([1, 2].map((n) => pageTex(b, n)))
-  ]);
-  [3, 4].forEach((n) => pageTex(b, n));
-  await setFade(true);
-  closed.forEach((o) => { o.visible = false; const x = o.userData; x.cover = 0; x.lift = 0; x.tilt = 0; });
-  setOpen(b);
-  paintSpread(0);
-  openB.position.copy(from); openB.rotation.y = yaw;
-  state = 'reader';
-  Object.assign(goal, preset(viewMode));
-  await tween(420, (t) => {
-    const e = easeIO(t);
-    openB.position.lerpVectors(from, tmpV.set(0, 0, 0), e);
-    openB.rotation.y = yaw * (1 - e);
-  });
-  await setFade(false);
-  if (api.onOpened) api.onOpened(b.id);
+  try {
+    const pages = Promise.all([1, 2].map((n) => pageTex(b, n)));
+    /* 只等首跨两页，且最多等 2.4 秒：图片慢/卡住也照常翻开，到齐后再补上 */
+    await Promise.all([
+      tween(720, (t) => {
+        const e = easeIO(t), a = Math.sin(e * Math.PI);
+        u.cover = e * Math.PI; u.lift = a * .95; u.tilt = a * -.38;
+      }),
+      tween(560, (t) => { closed.forEach((o) => { if (o !== g) o.userData.sink = easeIO(t); }); }),
+      Promise.race([pages, wait(2400)])
+    ]);
+    if (mySeq !== openSeq) return;
+    [3, 4].forEach((n) => pageTex(b, n));
+    await setFade(true);
+    if (mySeq !== openSeq) { setFade(false); return; }
+    closed.forEach((o) => { o.visible = false; const x = o.userData; x.cover = 0; x.lift = 0; x.tilt = 0; });
+    setOpen(b);
+    paintSpread(0);
+    openB.position.copy(from); openB.rotation.y = yaw;
+    state = 'reader';
+    Object.assign(goal, preset(viewMode));
+    /* 首跨页若还在路上，到了自动补上（不阻塞进入阅读） */
+    pages.then((ts) => {
+      if (!openB || openB.userData.book !== b || openSpread !== 0 || hiMode) return;
+      setMap(openB.userData.lm, ts[0]); setMap(openB.userData.rm, ts[1]);
+    }).catch(() => {});
+    await tween(420, (t) => {
+      const e = easeIO(t);
+      if (openB) {
+        openB.position.lerpVectors(from, tmpV.set(0, 0, 0), e);
+        openB.rotation.y = yaw * (1 - e);
+      }
+    });
+    if (mySeq !== openSeq) return;
+    await setFade(false);
+    if (mySeq === openSeq && api.onOpened) api.onOpened(b.id);
+  } catch (err) {
+    /* 任何异常都不能把遮罩/状态留在半途：清场回到书桌 */
+    if (mySeq === openSeq) { try { api.leave(); } catch (e) {} }
+  }
 }
 
 /* ---------- 主循环 ---------- */
@@ -1077,7 +1100,7 @@ api.enter = function (book, k, mode) {
     if (!openB || openB.userData.book !== book || openSpread !== k) return;
     if (hiMode) return;
     setMap(u.lm, ts[0]); setMap(u.rm, ts[1]);
-  });
+  }).catch(() => { if (waiting && api.onWait) api.onWait(false); });
   preloadNext(book, k);
   if (zoomRatio() >= HI_MIN) requestHi(k);
   redrawInk();
@@ -1099,7 +1122,7 @@ api.show = function (k, cb) {
   Promise.all([pageTex(b, l), pageTex(b, r)]).then(() => {
     go();
     if (api.onWait) api.onWait(false);
-  });
+  }).catch(() => { go(); if (api.onWait) api.onWait(false); });
 };
 api.setMode = function (mode) { applyMode(mode); };
 function applyMode(mode) {
@@ -1112,7 +1135,11 @@ api.redrawInk = redrawInk;
 api.zoomBy = function (d) { applyDist(goal.dist * (d > 0 ? .82 : 1.2)); };
 api.zoomPct = function () { return Math.round(baseDist() / goal.dist * 100); };
 api.leave = function () {
+  openSeq++;
   inkDraw = null;
+  busy = false;
+  try { fadeEl.style.opacity = '0'; } catch (e) {}
+  if (openB) hideSheet();
   if (state === 'start') return;
   state = 'start';
   if (openB) { scene.remove(openB); openB = null; }
