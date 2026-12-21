@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var DB_NAME = 'bioatlas-shelf', STORE = 'files';
+  var DB_NAME = 'bioatlas-shelf', STORE = 'files', NOTE_STORE = 'notes';
   var FOLDERS = [
     { id: 'papers', name: '命题设计 · 试卷', desc: '模拟卷与命题终稿' },
     { id: 'class', name: '课堂资料', desc: '导学案与复习提纲' },
@@ -29,20 +29,22 @@
     if (dbp) return dbp;
     dbp = new Promise(function (res, rej) {
       if (!window.indexedDB) { rej(new Error('no-idb')); return; }
-      var r = indexedDB.open(DB_NAME, 1);
+      var r = indexedDB.open(DB_NAME, 2);
       r.onupgradeneeded = function () {
         var d = r.result;
         if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
+        if (!d.objectStoreNames.contains(NOTE_STORE)) d.createObjectStore(NOTE_STORE, { keyPath: 'id' });
       };
       r.onsuccess = function () { res(r.result); };
       r.onerror = function () { rej(r.error); };
+      r.onblocked = function () { rej(new Error('idb-blocked')); };
     });
     return dbp;
   }
-  function tx(mode, fn) {
+  function tx(mode, fn, store) {
     return db().then(function (d) {
       return new Promise(function (res, rej) {
-        var t = d.transaction(STORE, mode), s = t.objectStore(STORE), out = fn(s);
+        var t = d.transaction(store || STORE, mode), s = t.objectStore(store || STORE), out = fn(s);
         t.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); };
         t.onerror = function () { rej(t.error); };
       });
@@ -58,7 +60,53 @@
     }).catch(function () { return []; });
   }
   function idbPut(rec) { return tx('readwrite', function (s) { s.put(rec); }).catch(function () {}); }
-  function idbDel(id) { return tx('readwrite', function (s) { s.delete(id); }).catch(function () {}); }
+  function idbDel(id) {
+    return tx('readwrite', function (s) { s.delete(id); }).catch(function () {}).then(function () {
+      return tx('readwrite', function (s) { s.delete(id); }, NOTE_STORE).catch(function () {});
+    });
+  }
+  /* 笔记（按文档 id 存：{ id, strokes:[{pg,c,w,m,pts:[u,v,...]}], at }）
+     同时镜像一份到 localStorage：IndexedDB 写入被中断/被清理时仍能找回上次的笔迹。 */
+  function lsNoteGet(id) {
+    try {
+      var s = localStorage.getItem('bioatlas.note.' + id);
+      if (!s) return [];
+      var v = JSON.parse(s);
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+  function lsNotePut(id, strokes) {
+    try {
+      if (strokes && strokes.length) localStorage.setItem('bioatlas.note.' + id, JSON.stringify(strokes));
+      else localStorage.removeItem('bioatlas.note.' + id);
+    } catch (e) {
+      // 超出配额时保留 IDB 里的那份，不丢数据
+    }
+  }
+  function noteGet(id) {
+    var fb = lsNoteGet(id);
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var r = d.transaction(NOTE_STORE, 'readonly').objectStore(NOTE_STORE).get(id);
+        r.onsuccess = function () {
+          var arr = (r.result && r.result.strokes) || [];
+          res(arr.length ? arr : fb);
+        };
+        r.onerror = function () { rej(r.error); };
+      });
+    }).catch(function () { return fb; });
+  }
+  function notePut(id, strokes) {
+    lsNotePut(id, strokes);
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(NOTE_STORE, 'readwrite');
+        t.objectStore(NOTE_STORE).put({ id: id, strokes: strokes, at: Date.now() });
+        t.oncomplete = function () { res(); };
+        t.onerror = function () { rej(t.error); };
+      });
+    }).catch(function () {});
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -90,6 +138,7 @@
 
   /* ---------------- 状态 ---------------- */
   var root, crumb, shelf, viewer, docBody, docTitle, docCounter, docDownload, docFoot, docPrev, docNext, docHint;
+  var docInk, docPen, dpTray, dpPot, docInkBtn, dpUndo, dpClear, dpColors, dpSizes;
   var uploads = [];
   var view = { folder: null };       // null = 根目录
   var viewerState = null;
@@ -654,11 +703,418 @@
     });
   }
 
+  /* ============================================================
+     文档批注（笔记模式）
+     - 查看器顶栏「笔记」按钮：预览模式 ⇄ 笔记模式
+     - 笔记模式下：单指书写 / 橡皮擦拭，双指滑动文档，点右下「笔筒」选笔、颜色、粗细
+     - 笔画坐标按「PDF 的页」或「整张纸」归一化（0~1），缩放、旋转、全屏、重排都不错位
+     - 每份文档的笔记存在 IndexedDB（bioatlas-shelf / notes），关掉再打开还在
+     ============================================================ */
+  var INK_PREFS_KEY = 'bioatlas.ink.doc.pref';
+  var INK_COLORS = ['#1f2937', '#d92d20', '#1d6fe0', '#15803d', '#c2620a', '#eab308'];
+  var inkPrefs = { tool: 'pen', color: '#1f2937', size: 3 };
+  try {
+    var _ip = JSON.parse(localStorage.getItem(INK_PREFS_KEY) || 'null');
+    if (_ip && typeof _ip === 'object') {
+      if (_ip.tool) inkPrefs.tool = _ip.tool;
+      if (_ip.color) inkPrefs.color = _ip.color;
+      if (+_ip.size) inkPrefs.size = +_ip.size;
+    }
+  } catch (e) {}
+  function inkSavePrefs() { try { localStorage.setItem(INK_PREFS_KEY, JSON.stringify(inkPrefs)); } catch (e) {} }
+
+  var inkPtrs = { map: {}, pan: null, erasing: false };
+  var inkSaveT = 0, inkDirty = false, inkRaf = 0;
+
+  function inkOn() { return !!(viewerState && viewerState.ink && viewerState.ink.on); }
+  function inkCan(kind) { return ['pdf', 'docx', 'pptx', 'text', 'image'].indexOf(kind) >= 0; }
+  function inkCurTool() { return inkPrefs.tool === 'eraser' ? 'eraser' : (inkPrefs.tool === 'marker' ? 'marker' : 'pen'); }
+  function inkCurWidth() { return +inkPrefs.size || 3; }
+
+  function inkSheetEl() {
+    if (!viewerState) return null;
+    if (viewerState.kind === 'image') return docBody.querySelector('.dv-img');
+    return docBody.querySelector('.dv-doc');
+  }
+  function inkPageEls() {
+    if (!viewerState || viewerState.kind !== 'pdf') return [];
+    return Array.prototype.slice.call(docBody.querySelectorAll('.dv-page'));
+  }
+  function inkRect() { return docBody.getBoundingClientRect(); }
+
+  /* 画布上的点(px，相对 docBody 可视区左上) → 所在页 + 归一化坐标 {pg,u,v} */
+  function inkLocate(px, py) {
+    var st = viewerState; if (!st) return null;
+    var br = inkRect();
+    var gx = br.left + px, gy = br.top + py;
+    if (st.kind === 'pdf') {
+      var pages = inkPageEls(); if (!pages.length) return null;
+      var best = 0, bd = 1e9, i, r;
+      for (i = 0; i < pages.length; i++) {
+        r = pages[i].getBoundingClientRect();
+        var d = gy < r.top ? r.top - gy : (gy > r.bottom ? gy - r.bottom : 0);
+        if (d < bd) { bd = d; best = i; }
+      }
+      var pr = pages[best].getBoundingClientRect();
+      if (!pr.width || !pr.height) return null;
+      return { pg: best, u: (gx - pr.left) / pr.width, v: (gy - pr.top) / pr.height };
+    }
+    var el = inkSheetEl(); if (!el) return null;
+    var er = el.getBoundingClientRect(); if (!er.width || !er.height) return null;
+    return { pg: -1, u: (gx - er.left) / er.width, v: (gy - er.top) / er.height };
+  }
+  function inkRects() {
+    var br = inkRect(), map = [];
+    if (!viewerState) return { br: br, map: map };
+    if (viewerState.kind === 'pdf') {
+      inkPageEls().forEach(function (cv) { map.push(cv.getBoundingClientRect()); });
+    } else {
+      var el = inkSheetEl(); if (el) map.push(el.getBoundingClientRect());
+    }
+    return { br: br, map: map };
+  }
+  /* 当前可视区域中，露出最多的那一页（0 基）；非 PDF 返回 -1 */
+  function inkCurPage() {
+    var st = viewerState; if (!st) return 0;
+    if (st.kind !== 'pdf') return -1;
+    var pages = inkPageEls(), br = inkRect(), best = 0, bestVis = -1e9;
+    for (var i = 0; i < pages.length; i++) {
+      var r = pages[i].getBoundingClientRect();
+      var vis = Math.min(r.bottom, br.bottom) - Math.max(r.top, br.top);
+      if (vis > bestVis) { bestVis = vis; best = i; }
+    }
+    return best;
+  }
+
+  /* 用中点二次贝塞尔把采样点连成顺滑曲线 */
+  function inkPath(ctx, pts, toPx) {
+    var n = pts.length / 2;
+    var p0 = toPx(pts[0], pts[1]); if (!p0) return false;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    if (n === 1) { ctx.lineTo(p0.x + 0.01, p0.y + 0.01); return true; }
+    if (n === 2) { var p1 = toPx(pts[2], pts[3]); if (p1) ctx.lineTo(p1.x, p1.y); return true; }
+    for (var i = 1; i < n - 1; i++) {
+      var p = toPx(pts[i * 2], pts[i * 2 + 1]); if (!p) break;
+      var q = toPx(pts[(i + 1) * 2], pts[(i + 1) * 2 + 1]); if (!q) break;
+      ctx.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+    }
+    var pl = toPx(pts[n * 2 - 2], pts[n * 2 - 1]);
+    if (pl) ctx.lineTo(pl.x, pl.y);
+    return true;
+  }
+
+  function redrawInk() {
+    var st = viewerState, ink = docInk;
+    if (!st || !ink) return;
+    var has = !!(st.strokes && st.strokes.length);
+    if (viewer) viewer.classList.toggle('has-ink', has);
+    if (!inkOn() && !has) return;
+    var w = ink._w || 0, h = ink._h || 0;
+    if (!w || !h) return;
+    var ctx = ink.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    var rc = inkRects(), strokes = st.strokes || [];
+    for (var i = 0; i < strokes.length; i++) {
+      var s = strokes[i];
+      if (!s || !s.pts || s.pts.length < 2) continue;
+      var idx = st.kind === 'pdf' ? (s.pg | 0) : 0;
+      var r = rc.map[idx]; if (!r) continue;
+      if (r.bottom < rc.br.top - 60 || r.top > rc.br.bottom + 60) continue;
+      if (r.right < rc.br.left - 60 || r.left > rc.br.right + 60) continue;
+      (function (s, r) {
+        var toPx = function (u, v) {
+          return { x: (r.left - rc.br.left) + u * r.width, y: (r.top - rc.br.top) + v * r.height };
+        };
+        ctx.save();
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = s.c || '#1f2937';
+        ctx.lineWidth = (s.m === 'marker' ? s.w * 3.2 : s.w);
+        ctx.globalAlpha = s.m === 'marker' ? 0.32 : 1;
+        if (inkPath(ctx, s.pts, toPx)) ctx.stroke();
+        ctx.restore();
+      })(s, r);
+    }
+  }
+  function queueInkRedraw() {
+    if (inkRaf) return;
+    inkRaf = requestAnimationFrame(function () { inkRaf = 0; redrawInk(); });
+  }
+  /* 布局批注画布并在需要时重画：笔记模式中，或预览模式下已有笔记（笔记一直留在页面上） */
+  function paintInkAll() {
+    var st = viewerState; if (!st) return;
+    inkLayoutCanvas();
+    if (inkOn() || (st.strokes && st.strokes.length)) queueInkRedraw();
+  }
+  /* 把批注画布对齐到 docBody 的可视区（位置 + 尺寸 + DPR） */
+  function inkLayoutCanvas() {
+    var st = viewerState, ink = docInk;
+    if (!st || !ink || !viewer) return;
+    var br = docBody.getBoundingClientRect(), vr = viewer.getBoundingClientRect();
+    var w = Math.max(0, Math.round(br.width)), h = Math.max(0, Math.round(br.height));
+    ink.style.left = Math.round(br.left - vr.left) + 'px';
+    ink.style.top = Math.round(br.top - vr.top) + 'px';
+    ink.style.width = w + 'px'; ink.style.height = h + 'px';
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (ink._w !== w || ink._h !== h || ink._dpr !== dpr) {
+      ink._w = w; ink._h = h; ink._dpr = dpr;
+      ink.width = Math.max(1, Math.round(w * dpr));
+      ink.height = Math.max(1, Math.round(h * dpr));
+    }
+    ink.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function inkFlush() {
+    var st = viewerState;
+    if (!st || !st.ink || !inkDirty) return;
+    inkDirty = false; clearTimeout(inkSaveT);
+    var id = st.file && st.file.id; if (!id) return;
+    var data = (st.strokes || []).map(function (s) { return { pg: s.pg, c: s.c, w: s.w, m: s.m, pts: s.pts.slice() }; });
+    notePut(id, data);
+  }
+  function inkQueueSave() { inkDirty = true; clearTimeout(inkSaveT); inkSaveT = setTimeout(inkFlush, 420); }
+
+  function inkReset(f) {
+    inkPtrs.map = {}; inkPtrs.pan = null; inkPtrs.erasing = false;
+    if (inkRaf) { cancelAnimationFrame(inkRaf); inkRaf = 0; }
+    if (docPen) { docPen.classList.remove('show'); docPen.classList.remove('open'); }
+    if (dpPot) dpPot.setAttribute('aria-expanded', 'false');
+    if (viewer) viewer.classList.remove('ink-on');
+    if (docInkBtn) {
+      var can = !!(f && inkCan(f.kind));
+      docInkBtn.style.display = can ? '' : 'none';
+      docInkBtn.setAttribute('aria-pressed', 'false');
+      docInkBtn.classList.remove('on');
+      var lb = docInkBtn.querySelector('span'); if (lb) lb.textContent = '笔记';
+    }
+    if (f && f.id) {
+      var docId = f.id;
+      noteGet(docId).then(function (arr) {
+        if (viewerState && viewerState.file && viewerState.file.id === docId) {
+          viewerState.strokes = (arr || []).concat(viewerState.strokes || []);
+          paintInkAll();
+        }
+      });
+    }
+  }
+
+  function setInkMode(on) {
+    var st = viewerState; if (!st) return;
+    if (!inkCan(st.kind)) on = false;
+    st.ink.on = !!on;
+    viewer.classList.toggle('ink-on', !!on);
+    if (docInkBtn) {
+      docInkBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      docInkBtn.classList.toggle('on', !!on);
+      var lb = docInkBtn.querySelector('span'); if (lb) lb.textContent = on ? '退出笔记' : '笔记';
+    }
+    if (docPen) {
+      docPen.classList.toggle('show', !!on);
+      if (!on) { docPen.classList.remove('open'); if (dpPot) dpPot.setAttribute('aria-expanded', 'false'); }
+    }
+    if (on) {
+      inkPtrs.map = {}; inkPtrs.pan = null; inkPtrs.erasing = false;
+      docHint.textContent = '单指书写 · 双指滑动 · 点「退出笔记」保存';
+      inkLayoutCanvas(); queueInkRedraw();
+      paintInkUI();
+    } else {
+      inkPtrs.map = {}; inkPtrs.pan = null; inkPtrs.erasing = false;
+      if (st.ink) { st.ink.cur = null; st.ink.sm = null; }
+      inkDirty = true; inkFlush();
+      if (viewer) viewer.classList.toggle('has-ink', !!(st.strokes && st.strokes.length));
+      if (st.strokes && st.strokes.length) queueInkRedraw();
+      docHint.textContent = st.hint || '上下滑动翻阅 · 点 ＋/− 缩放';
+    }
+  }
+
+  function paintInkUI() {
+    if (!dpTray) return;
+    Array.prototype.forEach.call(dpTray.querySelectorAll('.dp-tool[data-tool]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tool') === inkPrefs.tool);
+    });
+    Array.prototype.forEach.call(dpTray.querySelectorAll('.dp-dot'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-color') === inkPrefs.color);
+    });
+    Array.prototype.forEach.call(dpTray.querySelectorAll('.dp-size'), function (b) {
+      b.classList.toggle('on', +b.getAttribute('data-size') === +inkPrefs.size);
+    });
+  }
+
+  /* ---------- 笔画绘制（带指数平滑 + 合并事件，跟手且顺滑） ---------- */
+  function inkStartStroke(px, py) {
+    var st = viewerState; if (!st) return;
+    var loc = inkLocate(px, py); if (!loc) return;
+    var s = {
+      pg: loc.pg, c: inkPrefs.color || '#1f2937', w: inkCurWidth(),
+      m: inkPrefs.tool === 'marker' ? 'marker' : 'pen',
+      pts: [loc.u, loc.v]
+    };
+    st.ink.cur = s; st.ink.sm = { sx: px, sy: py, lx: px, ly: py };
+    st.strokes.push(s);
+    queueInkRedraw();
+  }
+  function inkExtendStroke(px, py) {
+    var st = viewerState, ink = st && st.ink, s = ink && ink.cur, sm = ink && ink.sm;
+    if (!s || !sm) return;
+    // 指数平滑：滤掉手指/屏幕的高频抖动，又保持跟手
+    sm.sx = sm.sx * 0.4 + px * 0.6;
+    sm.sy = sm.sy * 0.4 + py * 0.6;
+    var dx = sm.sx - sm.lx, dy = sm.sy - sm.ly;
+    if (dx * dx + dy * dy < 1.44) return;                 // 移动不足 1.2px 先不记点
+    var loc = inkLocate(sm.sx, sm.sy);
+    if (!loc || loc.pg !== s.pg) return;                 // 一笔不跨页
+    var n = s.pts.length;
+    if (n >= 360) {                                      // 点过多时抽稀一半，保持流畅
+      var np = [];
+      for (var i = 0; i < n; i += 4) np.push(s.pts[i], s.pts[i + 1]);
+      np.push(s.pts[n - 2], s.pts[n - 1]);
+      s.pts = np;
+    }
+    s.pts.push(loc.u, loc.v);
+    sm.lx = sm.sx; sm.ly = sm.sy;
+    queueInkRedraw();
+  }
+  function inkEndStroke() {
+    var st = viewerState; if (!st || !st.ink) return;
+    var s = st.ink.cur;
+    st.ink.cur = null; st.ink.sm = null;
+    if (s) {
+      if (s.pts.length < 4) { s.pts.push(s.pts[0] + 0.0009, s.pts[1] + 0.0009); }  // 一个点 → 圆点
+      inkQueueSave();
+    }
+    queueInkRedraw();
+  }
+  /* 点到线段的距离（橡皮命中检测） */
+  function inkNear(pts, toPx, x, y, tol) {
+    var n = pts.length / 2, prev = null;
+    for (var i = 0; i < n; i++) {
+      var p = toPx(pts[i * 2], pts[i * 2 + 1]); if (!p) continue;
+      if (prev) {
+        var vx = p.x - prev.x, vy = p.y - prev.y, len2 = vx * vx + vy * vy;
+        var t = len2 ? Math.max(0, Math.min(1, ((x - prev.x) * vx + (y - prev.y) * vy) / len2)) : 0;
+        var ddx = x - (prev.x + vx * t), ddy = y - (prev.y + vy * t);
+        if (ddx * ddx + ddy * ddy <= tol * tol) return true;
+      } else {
+        var dx0 = x - p.x, dy0 = y - p.y;
+        if (dx0 * dx0 + dy0 * dy0 <= tol * tol) return true;
+      }
+      prev = p;
+    }
+    return false;
+  }
+  function inkEraseAt(px, py) {
+    var st = viewerState; if (!st || !st.strokes || !st.strokes.length) return false;
+    var loc = inkLocate(px, py); if (!loc) return false;
+    var rc = inkRects();
+    for (var i = st.strokes.length - 1; i >= 0; i--) {
+      var s = st.strokes[i]; if (!s) continue;
+      if (st.kind === 'pdf' ? ((s.pg | 0) !== loc.pg) : ((s.pg | 0) !== -1)) continue;
+      var idx = st.kind === 'pdf' ? (s.pg | 0) : 0;
+      var r = rc.map[idx]; if (!r || !r.width || !r.height) continue;
+      var tol = Math.max(10, (s.m === 'marker' ? s.w * 3.2 : s.w) + 7);
+      var rr = r, sx = px, sy = py, tt = tol;
+      var hit = inkNear(s.pts, function (u, v) {
+        return { x: (rr.left - rc.br.left) + u * rr.width, y: (rr.top - rc.br.top) + v * rr.height };
+      }, sx, sy, tt);
+      if (hit) {
+        st.strokes.splice(i, 1);
+        queueInkRedraw(); inkQueueSave();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function inkRelCoords(e) {
+    var br = inkRect();
+    return { x: e.clientX - br.left, y: e.clientY - br.top };
+  }
+  function onInkDown(e) {
+    if (!inkOn()) return;
+    if (viewerState && Date.now() - (viewerState.openedAt || 0) < 450) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    var id = e.pointerId;
+    try { docInk.setPointerCapture(id); } catch (err) {}
+    inkPtrs.map[id] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(inkPtrs.map);
+    if (ids.length === 1) {
+      inkPtrs.pan = null;
+      var p = inkRelCoords(e);
+      if (inkPrefs.tool === 'eraser') {
+        inkPtrs.erasing = true;
+        inkEraseAt(p.x, p.y);
+      } else {
+        inkPtrs.erasing = false;
+        inkStartStroke(p.x, p.y);
+      }
+    } else if (ids.length === 2) {
+      // 第二根手指落下 → 如果刚才只画了个头就撤掉，改为双指滑动
+      var st = viewerState;
+      if (st && st.ink && st.ink.cur) {
+        var cur = st.ink.cur;
+        if (cur.pts.length <= 6) { var k = st.strokes.indexOf(cur); if (k >= 0) st.strokes.splice(k, 1); }
+        st.ink.cur = null; st.ink.sm = null;
+        queueInkRedraw();
+      }
+      inkPtrs.erasing = false;
+      inkPtrs.pan = {
+        mx: (inkPtrs.map[ids[0]].x + inkPtrs.map[ids[1]].x) / 2,
+        my: (inkPtrs.map[ids[0]].y + inkPtrs.map[ids[1]].y) / 2
+      };
+    }
+  }
+  function onInkMove(e) {
+    if (!inkOn()) return;
+    var rec = inkPtrs.map[e.pointerId]; if (!rec) return;
+    rec.x = e.clientX; rec.y = e.clientY;
+    var ids = Object.keys(inkPtrs.map);
+    if (ids.length >= 2 && inkPtrs.pan) {
+      e.preventDefault();
+      var a = inkPtrs.map[ids[0]], b = inkPtrs.map[ids[1]];
+      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      docBody.scrollLeft -= (mx - inkPtrs.pan.mx);
+      docBody.scrollTop -= (my - inkPtrs.pan.my);
+      inkPtrs.pan.mx = mx; inkPtrs.pan.my = my;
+      return;
+    }
+    if (ids.length === 1) {
+      e.preventDefault();
+      var br = inkRect();
+      var list = null;
+      try { list = e.getCoalescedEvents ? e.getCoalescedEvents() : null; } catch (err) { list = null; }
+      if (list && list.length) {
+        for (var i = 0; i < list.length; i++) {
+          var ce = list[i], cx = ce.clientX - br.left, cy = ce.clientY - br.top;
+          if (inkPtrs.erasing) inkEraseAt(cx, cy); else inkExtendStroke(cx, cy);
+        }
+      } else {
+        var px = e.clientX - br.left, py = e.clientY - br.top;
+        if (inkPtrs.erasing) inkEraseAt(px, py); else inkExtendStroke(px, py);
+      }
+    }
+  }
+  function onInkUp(e) {
+    if (!inkPtrs.map[e.pointerId]) return;
+    delete inkPtrs.map[e.pointerId];
+    try { docInk.releasePointerCapture(e.pointerId); } catch (err) {}
+    var ids = Object.keys(inkPtrs.map);
+    if (ids.length < 2) inkPtrs.pan = null;
+    if (ids.length === 0) {
+      if (inkPtrs.erasing) { inkPtrs.erasing = false; inkQueueSave(); }
+      else inkEndStroke();
+    }
+  }
+
   /* ---------------- 查看器 ---------------- */
   function openViewer(f) {
     if (!viewer) return;
     closeViewer();
-    viewerState = { file: f, kind: f.kind, zoom: 1, page: 0, pages: [], token: 0, url: null, base: 1 };
+    viewerState = {
+      file: f, kind: f.kind, zoom: 1, page: 0, pages: [], token: 0, url: null, base: 1,
+      openedAt: Date.now(),
+      ink: { on: false, cur: null, sm: null }, strokes: [], hint: '上下滑动翻阅 · 点 ＋/− 缩放 · 双指捏合缩放'
+    };
     docBody.style.fontSize = '';
     docTitle.textContent = f.name;
     docBody.innerHTML = '';
@@ -669,7 +1125,8 @@
     viewer.setAttribute('aria-hidden', 'false');
     docFoot.style.display = '';
     docPrev.disabled = docNext.disabled = true;
-    docHint.textContent = '上下滑动翻阅 · 点 ＋/− 缩放';
+    docHint.textContent = viewerState.hint;
+    inkReset(f);
     // 下载链接
     var dlUrl = f.builtin ? f.url : URL.createObjectURL(f.blob);
     viewerState.url = f.builtin ? null : dlUrl;
@@ -688,6 +1145,10 @@
 
   function closeViewer() {
     if (!viewer) return;
+    inkFlush();
+    inkReset(null);
+    docBody.style.transform = ''; docBody.style.transformOrigin = '';
+    viewer.classList.remove('has-ink');
     if (viewerState && viewerState.token) viewerState.token++;
     if (viewerState && viewerState.doc) { try { viewerState.doc.destroy(); } catch (e) {} }
     if (viewerState && viewerState.url) { try { URL.revokeObjectURL(viewerState.url); } catch (e) {} }
@@ -714,6 +1175,7 @@
       if (!viewerState) return;
       var isMd = extOf(f.name) === 'md';
       docBody.innerHTML = '<article class="dv-doc">' + (isMd ? mdLite(t) : t.split(/\n{2,}/).map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('')) + '</article>';
+      paintInkAll();
     });
   }
   function mdLite(s) {
@@ -743,8 +1205,9 @@
   }
   function applyImgZoom() {
     if (!viewerState || !viewerState.img) return;
-    viewerState.img.style.width = Math.min(100 * viewerState.zoom, 300) + '%';
+    viewerState.img.style.width = Math.min(100 * viewerState.zoom, 500) + '%';
     viewerState.img.style.maxWidth = 'none';
+    if (inkOn() || (viewerState.strokes && viewerState.strokes.length)) queueInkRedraw();
   }
 
   function openOffice(f) {
@@ -754,6 +1217,7 @@
       if (!viewerState) return;
       docCounter.textContent = f.kind === 'pptx' ? 'PPT' : 'Word';
       docBody.innerHTML = '<article class="dv-doc dv-office">' + (html || '<p>文档里没有可提取的文字。</p>') + '</article>';
+      paintInkAll();
     }).catch(function (e) {
       if (!viewerState) return;
       docBody.innerHTML = '<div class="dv-note"><b>无法在站内解析这份文件</b><p>可能是文档加了密、是旧版格式，或包含不支持的压缩方式。可以点右上角「保存」下载后用本机应用打开。</p></div>';
@@ -772,7 +1236,8 @@
         viewerState.pages = [];
         for (var i = 1; i <= doc.numPages; i++) viewerState.pages.push(i);
         viewerState.cur = 0;
-        docHint.textContent = '上下滑动翻页 · ＋/− 缩放 · 点页码回到适宽';
+        viewerState.hint = '上下滑动翻页 · ＋/− 缩放 · 点页码回到适宽';
+        docHint.textContent = inkOn() ? '单指书写 · 双指滑动 · 点「退出笔记」保存' : viewerState.hint;
         return buildPdfPages(token, 0);
       });
     }).catch(function (e) {
@@ -792,6 +1257,17 @@
     var br = docBody.getBoundingClientRect(), rr = el.getBoundingClientRect();
     return rr.top - br.top + docBody.scrollTop;
   }
+  function docZoomPct() {
+    var z = viewerState ? viewerState.zoom : 1;
+    return (z && Math.abs(z - 1) > 0.02) ? ' · ' + Math.round(z * 100) + '%' : '';
+  }
+  function docCounterSet(cur, total) {
+    docCounter.textContent = (cur + 1) + ' / ' + total + docZoomPct();
+  }
+  function docCounterType(kind) {
+    var base = kind === 'image' ? '图片' : kind === 'text' ? '文本' : kind === 'pptx' ? 'PPT' : kind === 'docx' ? 'Word' : (TYPE_LABEL[kind] || 'FILE');
+    docCounter.textContent = base + docZoomPct();
+  }
   function restorePdfPos(keep, cx) {
     var st = viewerState; if (!st) return;
     var cv = docBody.querySelector('.dv-page[data-page="' + (keep + 1) + '"]');
@@ -804,25 +1280,27 @@
     }
     if (st.pages && st.pages.length) {
       st.cur = keep;
-      docCounter.textContent = (keep + 1) + ' / ' + st.pages.length;
+      docCounterSet(keep, st.pages.length);
     }
   }
+  /* 先把所有页离屏渲染进 DocumentFragment，全部画完再一次性换进 docBody：
+     渲染过程中旧内容或「正在载入」占位一直在，不会出现一页页空白或跳动。 */
   function buildPdfPages(token, keep) {
     var st = viewerState;
-    var wrap = docBody; wrap.innerHTML = '';
     var total = st.pages.length;
     keep = Math.max(0, Math.min(total - 1, keep || 0));
     st.cur = keep;
     docPrev.disabled = total < 2; docNext.disabled = total < 2;
-    docCounter.textContent = (keep + 1) + ' / ' + total;
+    docCounterSet(keep, total);
     var avail = pdfAvail();
     st.avail = avail;
     st.perPage = [];
+    var frag = document.createDocumentFragment();
     function one(idx) {
-      if (!viewerState || token !== viewerState.token) return Promise.resolve();
-      if (idx >= total) return Promise.resolve();
+      if (!viewerState || token !== viewerState.token) return Promise.resolve(false);
+      if (idx >= total) return Promise.resolve(true);
       return st.doc.getPage(idx + 1).then(function (page) {
-        if (!viewerState || token !== viewerState.token) return;
+        if (!viewerState || token !== viewerState.token) return false;
         var vp1 = page.getViewport({ scale: 1 });
         var base = avail / vp1.width;
         var scale = base * st.zoom;
@@ -834,12 +1312,19 @@
         cv.style.height = Math.round(vp.height) + 'px';
         cv.className = 'dv-page'; cv.setAttribute('data-page', String(idx + 1));
         var holder = document.createElement('div'); holder.className = 'dv-page-wrap'; holder.appendChild(cv);
-        wrap.appendChild(holder);
         var rp = page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null });
-        return rp.promise.then(function () { return one(idx + 1); });
+        return rp.promise.then(function () {
+          frag.appendChild(holder);
+          return one(idx + 1);
+        });
       });
     }
-    return one(0);
+    return one(0).then(function (ok) {
+      if (!ok || !viewerState || token !== viewerState.token) return;
+      docBody.innerHTML = '';
+      docBody.appendChild(frag);
+      paintInkAll();
+    });
   }
 
   function scrollToPage(i) {
@@ -851,12 +1336,14 @@
       try { docBody.scrollTo({ top: Math.max(0, pdfRelTop(cv.parentElement) - 8), behavior: 'smooth' }); }
       catch (e) { docBody.scrollTop = Math.max(0, pdfRelTop(cv.parentElement) - 8); }
     }
-    docCounter.textContent = (i + 1) + ' / ' + st.pages.length;
+    docCounterSet(i, st.pages.length);
   }
 
+  /* 放大上限：PDF / 图片 / Word / 文本都可以放到 500%，小字题也能看清 */
+  var DOC_ZOOM_MIN = 0.45, DOC_ZOOM_MAX = 5;
   function setZoom(z) {
     var st = viewerState; if (!st) return;
-    z = Math.max(0.55, Math.min(3, Math.round(z * 100) / 100));
+    z = Math.max(DOC_ZOOM_MIN, Math.min(DOC_ZOOM_MAX, Math.round(z * 100) / 100));
     if (z === st.zoom) return;
     st.zoom = z;
     if (st.kind === 'pdf' && st.doc) {
@@ -868,8 +1355,15 @@
       });
     } else if (st.kind === 'image') {
       applyImgZoom();
-    } else if (docBody.classList.contains('dv-text') || docBody.querySelector('.dv-doc')) {
+      docCounterType('image');
+      paintInkAll();
+    } else if (st.kind === 'docx' || st.kind === 'pptx' || st.kind === 'text') {
+      // Word / PPT / 文本：字号按比例放大，同时在超大倍率时放宽阅读栏宽
       docBody.style.fontSize = (15 * z) + 'px';
+      var art = docBody.querySelector('.dv-doc');
+      if (art) art.style.maxWidth = z > 1.2 ? 'none' : '';
+      docCounterType(st.kind);
+      paintInkAll();
     }
   }
   function zoomBy(factor) { if (viewerState) setZoom(viewerState.zoom * factor); }
@@ -889,7 +1383,14 @@
       restorePdfPos(keep, cx);
     });
   }
-  function queueRefit() { clearTimeout(refitT); refitT = setTimeout(refitPdf, 160); }
+  function queueRefit() {
+    clearTimeout(refitT);
+    inkLayoutCanvas();
+    refitT = setTimeout(function () {
+      refitPdf();
+      paintInkAll();
+    }, 160);
+  }
 
   /* ---------------- 上传 ---------------- */
   function ensureFolder() {
@@ -918,6 +1419,180 @@
   }
 
   /* ---------------- 初始化 ---------------- */
+  /* ---------------- 白板：课堂板书 / 知识拓展 ----------------
+     点「白板」弹出一张白纸，可在上面书写、擦除、撤销、换色换粗细、加页删页；内容自动存本地。 */
+  var WB_KEY = 'whiteboard';
+  var wbEl, wbBody, wbSheet, wbCanvas, wbCounter, wbPen, wbPot, wbPrev, wbNext, wbAdd, wbDel, wbUndo, wbClear;
+  var wb = {
+    open: false, loaded: false, pages: [[]], cur: 0,
+    prefs: { tool: 'pen', color: '#1f2937', size: 3 },
+    cur_stroke: null, sm: null, ptrId: null, _w: 0, _h: 0, _dpr: 1, raf: 0, saveT: 0, dirty: false
+  };
+  var WB_WIDTH = { 2: 0.0026, 3: 0.0038, 4.6: 0.0062 };
+
+  function wbPage() { if (!wb.pages[wb.cur]) wb.pages[wb.cur] = []; return wb.pages[wb.cur]; }
+  function wbPath(ctx, pts, w, h) {
+    var n = pts.length / 2;
+    if (n < 1) return false;
+    var x0 = pts[0] * w, y0 = pts[1] * h;
+    ctx.beginPath(); ctx.moveTo(x0, y0);
+    if (n === 1) { ctx.lineTo(x0 + 0.01, y0 + 0.01); return true; }
+    if (n === 2) { ctx.lineTo(pts[2] * w, pts[3] * h); return true; }
+    for (var i = 1; i < n - 1; i++) {
+      var x = pts[i * 2] * w, y = pts[i * 2 + 1] * h;
+      var nx = pts[(i + 1) * 2] * w, ny = pts[(i + 1) * 2 + 1] * h;
+      ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+    }
+    ctx.lineTo(pts[n * 2 - 2] * w, pts[n * 2 - 1] * h);
+    return true;
+  }
+  function wbPaint() {
+    var cv = wbCanvas; if (!cv || !wb._w || !wb._h) return;
+    var ctx = cv.getContext('2d'), w = wb._w, h = wb._h;
+    ctx.clearRect(0, 0, w, h);
+    var list = wbPage();
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i]; if (!s || !s.pts || s.pts.length < 2) continue;
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = s.c || '#1f2937';
+      ctx.lineWidth = Math.max(1, (s.w || 0.0038) * w * (s.m === 'marker' ? 3.4 : 1));
+      ctx.globalAlpha = s.m === 'marker' ? 0.3 : 1;
+      if (wbPath(ctx, s.pts, w, h)) ctx.stroke();
+      if (s.pts.length === 2) { // 单点：补一个圆点
+        ctx.beginPath(); ctx.arc(s.pts[0] * w, s.pts[1] * h, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fillStyle = s.c || '#1f2937'; ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  function wbQueuePaint() {
+    if (wb.raf) return;
+    wb.raf = requestAnimationFrame(function () { wb.raf = 0; wbPaint(); });
+  }
+  function wbLayout() {
+    if (!wbBody || !wbSheet || !wbCanvas || !wb.open) return;
+    var br = wbBody.getBoundingClientRect();
+    var pad = 10, gutter = 14;
+    var availW = Math.max(220, br.width - pad * 2);
+    var availH = Math.max(160, br.height - gutter);
+    var ratio = 1.42;
+    var w = Math.min(availW, availH * ratio), h = w / ratio;
+    if (h > availH) { h = availH; w = h * ratio; }
+    wbSheet.style.width = Math.round(w) + 'px'; wbSheet.style.height = Math.round(h) + 'px';
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cw = Math.max(1, Math.round(w)), ch = Math.max(1, Math.round(h));
+    if (wb._w !== cw || wb._h !== ch || wb._dpr !== dpr) {
+      wb._w = cw; wb._h = ch; wb._dpr = dpr;
+      wbCanvas.width = Math.round(cw * dpr); wbCanvas.height = Math.round(ch * dpr);
+    }
+    wbCanvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    wbPaint();
+  }
+  function wbSave() {
+    wb.dirty = false; clearTimeout(wb.saveT);
+    var data = wb.pages.map(function (list) {
+      return (list || []).map(function (s) { return { c: s.c, w: s.w, m: s.m, pts: s.pts.slice() }; });
+    });
+    notePut(WB_KEY, data);
+  }
+  function wbQueueSave() { wb.dirty = true; clearTimeout(wb.saveT); wb.saveT = setTimeout(wbSave, 400); }
+  function wbFlush() { if (wb.dirty) wbSave(); }
+  function wbPaintUI() {
+    if (!wbEl) return;
+    Array.prototype.forEach.call(wbEl.querySelectorAll('.dp-tool[data-tool]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tool') === wb.prefs.tool); });
+    Array.prototype.forEach.call(wbEl.querySelectorAll('.dp-dot'), function (b) { b.classList.toggle('on', b.getAttribute('data-color') === wb.prefs.color); });
+    Array.prototype.forEach.call(wbEl.querySelectorAll('.dp-size'), function (b) { b.classList.toggle('on', +b.getAttribute('data-size') === +wb.prefs.size); });
+    if (wbCounter) wbCounter.textContent = (wb.cur + 1) + ' / ' + wb.pages.length;
+    if (wbPrev) wbPrev.disabled = wb.cur <= 0;
+    if (wbNext) wbNext.disabled = wb.cur >= wb.pages.length - 1;
+  }
+  function wbRel(e) {
+    var r = wbCanvas.getBoundingClientRect();
+    return { x: e.clientX, y: e.clientY, u: Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))), v: Math.max(0, Math.min(1, (e.clientY - r.top) / (r.height || 1))) };
+  }
+  function wbEraseAt(u, v) {
+    var list = wbPage(), r = 0.024, ar = (wb._h || 1) / (wb._w || 1), changed = false;
+    for (var i = list.length - 1; i >= 0; i--) {
+      var p = list[i].pts, hit = false;
+      for (var j = 0; j < p.length; j += 2) {
+        var dx = p[j] - u, dy = (p[j + 1] - v) * ar;
+        if (dx * dx + dy * dy <= r * r) { hit = true; break; }
+      }
+      if (hit) { list.splice(i, 1); changed = true; }
+    }
+    if (changed) { wbPaint(); wbQueueSave(); }
+    return changed;
+  }
+  function wbDown(e) {
+    if (!wb.open) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (wb.ptrId !== null) return;
+    e.preventDefault();
+    wb.ptrId = e.pointerId;
+    try { wbCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+    var p = wbRel(e);
+    if (wb.prefs.tool === 'eraser') { wb.cur_stroke = null; wb.sm = { erasing: true }; wbEraseAt(p.u, p.v); return; }
+    wb.cur_stroke = { c: wb.prefs.color || '#1f2937', w: WB_WIDTH[wb.prefs.size] || WB_WIDTH[3], m: wb.prefs.tool === 'marker' ? 'marker' : 'pen', pts: [p.u, p.v] };
+    wb.sm = { sx: p.x, sy: p.y, lx: p.x, ly: p.y };
+    wbQueuePaint();
+  }
+  function wbMove(e) {
+    if (wb.ptrId === null || e.pointerId !== wb.ptrId) return;
+    e.preventDefault();
+    var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    for (var k = 0; k < evs.length; k++) {
+      var p = wbRel(evs[k]);
+      if (wb.sm && wb.sm.erasing) { wbEraseAt(p.u, p.v); continue; }
+      if (!wb.cur_stroke) continue;
+      var sm = wb.sm;
+      sm.sx = sm.lx + (p.x - sm.lx) * 0.62; sm.sy = sm.ly + (p.y - sm.ly) * 0.62;
+      var dx = sm.sx - sm.lx, dy = sm.sy - sm.ly;
+      if (dx * dx + dy * dy < 1.4) continue;
+      sm.lx = sm.sx; sm.ly = sm.sy;
+      var r = wbCanvas.getBoundingClientRect();
+      wb.cur_stroke.pts.push(Math.max(0, Math.min(1, (sm.sx - r.left) / (r.width || 1))), Math.max(0, Math.min(1, (sm.sy - r.top) / (r.height || 1))));
+      wbQueuePaint();
+    }
+  }
+  function wbUp(e) {
+    if (wb.ptrId === null) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== wb.ptrId) return;
+    wb.ptrId = null; wb.sm = null;
+    if (wb.cur_stroke) {
+      var s = wb.cur_stroke; wb.cur_stroke = null;
+      wbPage().push(s);
+      wbPaint(); wbQueueSave();
+    }
+  }
+  function wbLoad() {
+    if (wb.loaded) return;
+    wb.loaded = true;
+    noteGet(WB_KEY).then(function (arr) {
+      if (Array.isArray(arr) && arr.length) {
+        wb.pages = arr.map(function (p) { return Array.isArray(p) ? p : []; });
+        if (!wb.pages.length) wb.pages = [[]];
+        wb.cur = Math.min(wb.cur, wb.pages.length - 1);
+      }
+      if (wb.open) { wbLayout(); wbPaintUI(); }
+    });
+  }
+  function wbOpen() {
+    if (!wbEl) return;
+    wb.open = true;
+    wbEl.classList.add('on'); wbEl.setAttribute('aria-hidden', 'false');
+    wbLoad();
+    wbPaintUI();
+    requestAnimationFrame(function () { wbLayout(); setTimeout(wbLayout, 120); });
+    if (wbPen) wbPen.classList.add('open');
+    if (wbPot) wbPot.setAttribute('aria-expanded', 'true');
+  }
+  function wbClose() {
+    if (!wbEl || !wb.open) return;
+    wbFlush();
+    wb.open = false;
+    wbEl.classList.remove('on'); wbEl.setAttribute('aria-hidden', 'true');
+  }
+
   function init() {
     root = document.getElementById('shelf');
     crumb = document.getElementById('shelfCrumb');
@@ -931,6 +1606,16 @@
     docNext = document.getElementById('docNext');
     docHint = document.getElementById('docHint');
     if (!root || !viewer) return;
+    // 批注（笔记模式）元素
+    docInk = document.getElementById('docInk');
+    docPen = document.getElementById('docPen');
+    dpTray = document.getElementById('dpTray');
+    dpPot = document.getElementById('dpPot');
+    docInkBtn = document.getElementById('docInkBtn');
+    dpUndo = document.getElementById('dpUndo');
+    dpClear = document.getElementById('dpClear');
+    dpColors = document.getElementById('dpColors');
+    dpSizes = document.getElementById('dpSizes');
     bindShelf();
 
     var upBtn = document.getElementById('shelfUploadBtn');
@@ -964,9 +1649,53 @@
     document.getElementById('docZoomOut').addEventListener('click', function () { zoomBy(0.8); });
     docPrev.addEventListener('click', function () { if (viewerState) scrollToPage((viewerState.cur || 0) - 1); });
     docNext.addEventListener('click', function () { if (viewerState) scrollToPage((viewerState.cur || 0) + 1); });
+    // 笔记模式：切换按钮、笔筒、笔/颜色/粗细、撤销、清空
+    if (docInkBtn && docInk) {
+      docInkBtn.addEventListener('click', function () { if (viewerState && inkCan(viewerState.kind)) setInkMode(!inkOn()); });
+      docInk.addEventListener('pointerdown', onInkDown);
+      docInk.addEventListener('pointermove', onInkMove);
+      docInk.addEventListener('pointerup', onInkUp);
+      docInk.addEventListener('pointercancel', onInkUp);
+      docInk.addEventListener('contextmenu', function (e) { if (inkOn()) e.preventDefault(); });
+    }
+    if (dpPot) dpPot.addEventListener('click', function () {
+      if (!docPen) return;
+      var open = docPen.classList.toggle('open');
+      dpPot.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    if (dpTray) {
+      dpTray.addEventListener('click', function (e) {
+        var t = e.target.closest ? e.target.closest('.dp-tool[data-tool]') : null;
+        if (t) { inkPrefs.tool = t.getAttribute('data-tool'); inkSavePrefs(); paintInkUI(); return; }
+        var d = e.target.closest ? e.target.closest('.dp-dot') : null;
+        if (d) {
+          inkPrefs.color = d.getAttribute('data-color');
+          if (inkPrefs.tool === 'eraser') inkPrefs.tool = 'pen';
+          inkSavePrefs(); paintInkUI(); return;
+        }
+        var z = e.target.closest ? e.target.closest('.dp-size') : null;
+        if (z) { inkPrefs.size = +z.getAttribute('data-size'); inkSavePrefs(); paintInkUI(); }
+      });
+    }
+    if (dpUndo) dpUndo.addEventListener('click', function () {
+      var st = viewerState; if (!st || !st.strokes || !st.strokes.length) return;
+      st.strokes.pop(); queueInkRedraw(); inkQueueSave();
+    });
+    if (dpClear) dpClear.addEventListener('click', function () {
+      var st = viewerState; if (!st || !st.strokes) return;
+      if (st.kind === 'pdf') {
+        var pg = inkCurPage();
+        st.strokes = st.strokes.filter(function (s) { return (s.pg | 0) !== pg; });
+      } else {
+        st.strokes = [];
+      }
+      queueInkRedraw(); inkQueueSave();
+    });
+    paintInkUI();
     // 滚动时更新页码（用相对位置计算，放大后页面宽度不再固定）
     var stT = null;
     docBody.addEventListener('scroll', function () {
+      if (inkOn() || (viewerState && viewerState.strokes && viewerState.strokes.length)) queueInkRedraw();
       if (!viewerState || viewerState.kind !== 'pdf' || !viewerState.pages || !viewerState.pages.length) return;
       clearTimeout(stT);
       stT = setTimeout(function () {
@@ -978,7 +1707,7 @@
         });
         if (viewerState) {
           viewerState.cur = cur;
-          docCounter.textContent = (cur + 1) + ' / ' + viewerState.pages.length;
+          docCounterSet(cur, viewerState.pages.length);
         }
       }, 90);
     });
@@ -989,11 +1718,103 @@
       if (!viewerState || (viewerState.kind !== 'image')) return;
       if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 0.9); }
     }, { passive: false });
+    // 预览模式双指捏合缩放（笔记模式下双指用于滑动，不触发缩放）
+    var pinch = null;
+    function touchDist(t) {
+      var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+      return Math.sqrt(dx * dx + dy * dy) || 1;
+    }
+    function endPinch() {
+      if (!pinch) return;
+      var p = pinch; pinch = null;
+      docBody.style.transform = ''; docBody.style.transformOrigin = '';
+      if (viewerState && p.scale !== 1) setZoom(p.z0 * p.scale);
+    }
+    docBody.addEventListener('touchstart', function (e) {
+      if (inkOn() || !viewerState || e.touches.length !== 2) return;
+      pinch = { d0: touchDist(e.touches), z0: viewerState.zoom, scale: 1 };
+    }, { passive: true });
+    docBody.addEventListener('touchmove', function (e) {
+      if (!pinch || e.touches.length !== 2 || inkOn()) return;
+      var d = touchDist(e.touches);
+      var want = pinch.z0 * (d / pinch.d0);
+      want = Math.max(DOC_ZOOM_MIN, Math.min(DOC_ZOOM_MAX, want));
+      pinch.scale = want / pinch.z0;
+      if (e.cancelable) e.preventDefault();
+      var br = docBody.getBoundingClientRect();
+      var mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - br.left;
+      var my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - br.top;
+      docBody.style.transformOrigin = mx.toFixed(0) + 'px ' + my.toFixed(0) + 'px';
+      docBody.style.transform = 'scale(' + pinch.scale.toFixed(3) + ')';
+    }, { passive: false });
+    docBody.addEventListener('touchend', function (e) { if (pinch && e.touches.length < 2) endPinch(); });
+    docBody.addEventListener('touchcancel', function () { endPinch(); });
+
+    // 白板绑定
+    wbEl = document.getElementById('wb');
+    wbBody = document.getElementById('wbBody');
+    wbSheet = document.getElementById('wbSheet');
+    wbCanvas = document.getElementById('wbCanvas');
+    wbCounter = document.getElementById('wbCounter');
+    wbPen = document.getElementById('wbPen');
+    wbPot = document.getElementById('wbPot');
+    wbPrev = document.getElementById('wbPrev'); wbNext = document.getElementById('wbNext');
+    wbAdd = document.getElementById('wbAdd'); wbDel = document.getElementById('wbDel');
+    wbUndo = document.getElementById('wbUndo'); wbClear = document.getElementById('wbClear');
+    var wbCloseBtn = document.getElementById('wbClose');
+    if (wbEl && wbCanvas) {
+      if (wbCloseBtn) wbCloseBtn.addEventListener('click', wbClose);
+      var swb1 = document.getElementById('shelfWbBtn'), swb2 = document.getElementById('docWbBtn');
+      if (swb1) swb1.addEventListener('click', wbOpen);
+      if (swb2) swb2.addEventListener('click', wbOpen);
+      wbCanvas.addEventListener('pointerdown', wbDown);
+      wbCanvas.addEventListener('pointermove', wbMove);
+      wbCanvas.addEventListener('pointerup', wbUp);
+      wbCanvas.addEventListener('pointercancel', wbUp);
+      wbCanvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      if (wbPot && wbPen) wbPot.addEventListener('click', function () {
+        var open = wbPen.classList.toggle('open');
+        wbPot.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      var wbTray = document.getElementById('wbTray');
+      if (wbTray) wbTray.addEventListener('click', function (e) {
+        var t = e.target.closest ? e.target.closest('.dp-tool[data-tool]') : null;
+        if (t) { wb.prefs.tool = t.getAttribute('data-tool'); wbPaintUI(); return; }
+        var d = e.target.closest ? e.target.closest('.dp-dot') : null;
+        if (d) { wb.prefs.color = d.getAttribute('data-color'); if (wb.prefs.tool === 'eraser') wb.prefs.tool = 'pen'; wbPaintUI(); return; }
+        var z = e.target.closest ? e.target.closest('.dp-size') : null;
+        if (z) { wb.prefs.size = +z.getAttribute('data-size'); wbPaintUI(); }
+      });
+      if (wbPrev) wbPrev.addEventListener('click', function () { if (wb.cur > 0) { wb.cur--; wbPaintUI(); wbPaint(); } });
+      if (wbNext) wbNext.addEventListener('click', function () { if (wb.cur < wb.pages.length - 1) { wb.cur++; wbPaintUI(); wbPaint(); } });
+      if (wbAdd) wbAdd.addEventListener('click', function () { wb.pages.push([]); wb.cur = wb.pages.length - 1; wbPaintUI(); wbPaint(); wbQueueSave(); });
+      if (wbDel) wbDel.addEventListener('click', function () {
+        if (wb.pages.length > 1) { wb.pages.splice(wb.cur, 1); wb.cur = Math.min(wb.cur, wb.pages.length - 1); }
+        else wb.pages[wb.cur] = [];
+        wbPaintUI(); wbPaint(); wbQueueSave();
+      });
+      if (wbUndo) wbUndo.addEventListener('click', function () { var l = wbPage(); if (!l.length) return; l.pop(); wbPaint(); wbQueueSave(); });
+      if (wbClear) wbClear.addEventListener('click', function () { wb.pages[wb.cur] = []; wbPaint(); wbQueueSave(); });
+      window.addEventListener('resize', function () { if (wb.open) wbLayout(); });
+      window.addEventListener('orientationchange', function () { setTimeout(function () { if (wb.open) wbLayout(); }, 260); });
+      document.addEventListener('fullscreenchange', function () { setTimeout(function () { if (wb.open) wbLayout(); }, 260); });
+    }
+    // 离开页面 / 切到后台时立即落盘，避免「关闭后笔记没了」
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { inkFlush(); wbFlush(); } });
+    window.addEventListener('pagehide', function () { inkFlush(); wbFlush(); });
+    window.addEventListener('blur', function () { inkFlush(); wbFlush(); });
+
     // 窗口尺寸 / 全屏切换：PDF 重新适宽
     window.addEventListener('resize', queueRefit);
     window.addEventListener('orientationchange', queueRefit);
-    document.addEventListener('fullscreenchange', function () { setTimeout(refitPdf, 260); });
-    if (window.ResizeObserver) { try { new ResizeObserver(queueRefit).observe(docBody); } catch (e) {} }
+    document.addEventListener('fullscreenchange', function () {
+      setTimeout(function () { refitPdf(); paintInkAll(); }, 260);
+    });
+    if (window.ResizeObserver) {
+      try {
+        new ResizeObserver(function () { queueRefit(); paintInkAll(); }).observe(docBody);
+      } catch (e) {}
+    }
 
     render();
     idbAll().then(function (rows) {
@@ -1004,6 +1825,7 @@
 
   window.BioShelf = {
     init: init, openFolder: function (id) { view.folder = id; render(); },
+    openWhiteboard: wbOpen, closeWhiteboard: wbClose,
     /* 解析器直通（供站内自检页 / 调试用，不影响正常流程） */
     _parseDocx: parseDocx, _parseDocxLegacy: parseDocxLegacy, _unzip: unzip
   };

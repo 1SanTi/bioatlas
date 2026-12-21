@@ -631,7 +631,7 @@ function curl(side) {
 }
 
 /* ---- 缩放范围与反馈：书桌可拉近、阅读模式可贴近书页 ---- */
-const ZOOM_MAX = 4.0;      /* 3D 阅读最多放大到 400%（约等于把一页放到整屏原始 300dpi 像素） */
+const ZOOM_MAX = 5.0;      /* 3D 阅读最多放大到 500%（小字也能贴近看清） */
 const PAN_MIN = 1.35;      /* 放大 ≥135% 单指拖动才切到「平移」；100% 原比例拖动=旋转，不会误触平移 */
 const HI_MIN = 1.55;       /* ≥155% 自动换上 300dpi 原始贴图，放大后字迹仍清晰 */
 function baseDist() { return preset(state === 'reader' ? viewMode : 'start').dist; }

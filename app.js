@@ -201,9 +201,9 @@
     /* ---- 矢量页（七上）：按当前缩放倍率实时渲染 PDF ---- */
     function isVec() { return !!(book && book.id === VEC.id); }
 
-    /* 扫描本源图 2173×3070 已是原始像素，2.8× 时单页约 2600px 仍接近原生，允许放大细看；
-       矢量本（七上）按需重渲，放到 6× 依然锐利 */
-    function maxZoom() { return isVec() ? 6 : 2.8; }
+    /* 扫描本源图 2173×3070 已是原始像素，放大到 4.2× 仍可读；
+       矢量本（七上）按需重渲，放到 8× 依然锐利 */
+    function maxZoom() { return isVec() ? 8 : 4.2; }
 
     function vecW() {
       var cssW = (met.bw > 0 ? met.bw : 620) / 2;
@@ -302,7 +302,7 @@
       var l = spread * 2 + 1;
       var tag = '';
       if (zoom > 1) tag = ' · ' + Math.round(zoom * 100) + '%';
-      if (!isVec() && zoom >= 2.75) tag += ' · 已达原始清晰度';
+      if (!isVec() && zoom >= 4.1) tag += ' · 已达原始清晰度';
       counter.textContent = l + ' / ' + book.pages + tag;
     }
 
@@ -514,10 +514,17 @@
       inkSave(); inkDraw();
     }
     function inkPathD(st) {
-      var p = st.p, d = '';
-      for (var i = 0; i < p.length; i++) {
-        d += (i ? 'L' : 'M') + (p[i][0] * INK_VBW).toFixed(1) + ' ' + (p[i][1] * INK_VBH).toFixed(1);
+      var p = st.p, n = p.length, d = '', i;
+      if (!n) return '';
+      d = 'M' + (p[0][0] * INK_VBW).toFixed(1) + ' ' + (p[0][1] * INK_VBH).toFixed(1);
+      if (n === 1) return d + 'l.1.1';
+      if (n === 2) return d + 'L' + (p[1][0] * INK_VBW).toFixed(1) + ' ' + (p[1][1] * INK_VBH).toFixed(1);
+      for (i = 1; i < n - 1; i++) {
+        var x = p[i][0] * INK_VBW, y = p[i][1] * INK_VBH;
+        var nx = p[i + 1][0] * INK_VBW, ny = p[i + 1][1] * INK_VBH;
+        d += 'Q' + x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + ((x + nx) / 2).toFixed(1) + ' ' + ((y + ny) / 2).toFixed(1);
       }
+      d += 'L' + (p[n - 1][0] * INK_VBW).toFixed(1) + ' ' + (p[n - 1][1] * INK_VBH).toFixed(1);
       return d;
     }
     function inkNode(st) {
@@ -791,6 +798,8 @@
       inkOn = false; inkToolsOpen = false;
       applyInkUI();
       $('#rdInk').addEventListener('click', function (ev) { ev.stopPropagation(); setInk(!inkOn); });
+      var wbBtn = $('#rdWb');
+      if (wbBtn) wbBtn.addEventListener('click', function (ev) { ev.stopPropagation(); if (window.BioShelf && window.BioShelf.openWhiteboard) window.BioShelf.openWhiteboard(); });
       var potBtn = $('#inkPot');
       if (potBtn) potBtn.addEventListener('click', function (ev) { ev.stopPropagation(); setInkToolsOpen(!inkToolsOpen); });
       $('#inkClose').addEventListener('click', function () { setInk(false); });
