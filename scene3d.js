@@ -396,7 +396,7 @@ function preloadNext(b, k) {
   }, 900);
 }
 /* ---------- 3D 书页笔记：读取 app.js 的 inkData，画进每页 canvas 贴图 ---------- */
-const INK_COL = '#d93a30';
+const INK_COL = '#1f2937';
 function inkReader() { return (window.BioApp && window.BioApp.reader && window.BioApp.reader.inkInfo) ? window.BioApp.reader : null; }
 function inkOnNow() { const R = inkReader(); return !!(R && R.inkInfo().on && state === 'reader'); }
 function inkToolNow() { const R = inkReader(); return R ? R.inkInfo().tool : 'pen'; }
@@ -409,14 +409,24 @@ function paintInkPage(cv, pageNo) {
   g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 0; i < list.length; i++) {
     const st = list[i], p = st.p; if (!p || !p.length) continue;
+    g.globalAlpha = st.m ? 0.38 : 1;
     g.strokeStyle = st.c || INK_COL; g.lineWidth = (st.w || 4.2) * sc;
     g.beginPath();
-    for (let j = 0; j < p.length; j++) {
-      const sx = (p[j][0] - (pageNo % 2 === 1 ? 0 : .5)) * 2;   /* 左页(pageNo 奇) x∈[0,.5]，右页 x∈[.5,1] */
-      const x = Math.max(0, Math.min(1, sx)) * cv.width, y = Math.max(0, Math.min(1, p[j][1])) * cv.height;
-      if (j) g.lineTo(x, y); else g.moveTo(x, y);
+    const P = p.map((q) => [
+      Math.max(0, Math.min(1, (q[0] - (pageNo % 2 === 1 ? 0 : .5)) * 2)) * cv.width,
+      Math.max(0, Math.min(1, q[1])) * cv.height
+    ]);
+    if (P.length === 1) { g.moveTo(P[0][0], P[0][1]); g.lineTo(P[0][0] + .01, P[0][1] + .01); }
+    else {
+      g.moveTo(P[0][0], P[0][1]);
+      for (let j = 1; j < P.length - 1; j++) {
+        const mx = (P[j][0] + P[j + 1][0]) / 2, my = (P[j][1] + P[j + 1][1]) / 2;
+        g.quadraticCurveTo(P[j][0], P[j][1], mx, my);
+      }
+      const e = P[P.length - 1]; g.lineTo(e[0], e[1]);
     }
     g.stroke();
+    g.globalAlpha = 1;
   }
 }
 function redrawInk() {
@@ -426,11 +436,14 @@ function redrawInk() {
   paintInkPage(u.ink.cvR, 2 * k + 2);
   u.ink.texL.needsUpdate = true; u.ink.texR.needsUpdate = true;
 }
-function inkSegmentOn(side, x0, y0, x1, y1) {
+function inkSegmentOn(side, x0, y0, x1, y1, sty) {
   if (!openB || !openB.userData.ink) return;
   const u = openB.userData.ink, cv = side ? u.cvR : u.cvL, g = cv.getContext('2d'), sc = inkPageScale(cv);
-  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = INK_COL; g.lineWidth = 4.2 * sc;
+  const s2 = sty || { c: INK_COL, w: 4.2, m: 0 };
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.globalAlpha = s2.m ? 0.38 : 1;
+  g.strokeStyle = s2.c || INK_COL; g.lineWidth = (s2.w || 4.2) * sc;
   g.beginPath(); g.moveTo(x0 * cv.width, y0 * cv.height); g.lineTo(x1 * cv.width, y1 * cv.height); g.stroke();
+  g.globalAlpha = 1;
   (side ? u.texR : u.texL).needsUpdate = true;
 }
 function inkHitPage(e) {
@@ -757,9 +770,10 @@ wrap.addEventListener('pointerdown', (e) => {
           R.inkEraseStart(); R.inkEraseMove(h.x, h.y);
           inkDraw = { id: e.pointerId, side: h.side, erasing: true };
         } else {
+          const cs = R.inkInfo();
           R.inkBegin(h.page, h.x, h.y);
-          inkDraw = { id: e.pointerId, side: h.side, erasing: false, lx: h.xp, ly: h.y, page: h.page };
-          inkSegmentOn(h.side, h.xp, h.y, h.xp + .0002, h.y);
+          inkDraw = { id: e.pointerId, side: h.side, erasing: false, lx: h.xp, ly: h.y, page: h.page, sty: { c: cs.c, w: cs.w, m: cs.m } };
+          inkSegmentOn(h.side, h.xp, h.y, h.xp + .0002, h.y, inkDraw.sty);
         }
         redrawInk();
       } else {
@@ -796,8 +810,8 @@ wrap.addEventListener('pointermove', (e) => {
     if (inkDraw.erasing) { R.inkEraseMove(h.x, h.y); redrawInk(); }
     else {
       R.inkExtend(h.x, h.y);
-      const cvw = 1024, x0 = inkDraw.lx, y0 = inkDraw.ly, x1 = h.xp, y1 = h.y;
-      inkSegmentOn(inkDraw.side, x0, y0, x1, y1);
+      const x0 = inkDraw.lx, y0 = inkDraw.ly, x1 = h.xp, y1 = h.y;
+      inkSegmentOn(inkDraw.side, x0, y0, x1, y1, inkDraw.sty);
       inkDraw.lx = x1; inkDraw.ly = y1;
     }
     return;

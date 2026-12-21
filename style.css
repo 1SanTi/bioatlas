@@ -2694,3 +2694,64 @@ body.fs .dv-tools{padding-right:0}
   .sm-dialog h3{font-size:15.5px}
   .exam-actions .btn-paper{padding:0 13px;height:38px;font-size:12.5px}
 }
+
+/* ================= v15：文档高清恢复 + 缩放浮层 + 翻页浮钮 + 阅读器笔筒统一 ================= */
+/* 查看器：右侧缩放浮层（竖排滑条 + 百分比） */
+.dv-zoomctl{
+  position:absolute;right:clamp(8px,1.8vw,18px);top:50%;transform:translateY(-50%);z-index:9;
+  display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px;border-radius:999px;
+  background:rgba(255,255,255,.94);border:1px solid var(--p-rule);box-shadow:0 8px 22px rgba(16,70,40,.16);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.dvz-wrap{position:relative;display:block;width:22px;height:clamp(120px,24vh,190px)}
+.dvz-range{
+  position:absolute;left:50%;top:50%;width:clamp(120px,24vh,190px);height:22px;margin:0;padding:0;
+  transform:translate(-50%,-50%) rotate(-90deg);accent-color:var(--p-acc);cursor:pointer;
+  background:transparent;touch-action:none;
+}
+.dvz-pct{
+  appearance:none;border:1px solid var(--p-rule-2);background:var(--p-paper-2);color:var(--p-ink);
+  font:600 11.5px var(--font);border-radius:999px;padding:4px 0;width:44px;cursor:pointer;text-align:center;line-height:1.2;
+}
+.dvz-pct:hover{border-color:var(--p-acc);color:var(--p-acc)}
+/* 查看器：底部居中翻页浮钮（取代旧底栏） */
+.dv-nav{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;display:flex;gap:10px}
+.dv-nav button{
+  appearance:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--p-rule-2);
+  background:rgba(255,255,255,.95);color:var(--p-ink);display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 6px 18px rgba(16,70,40,.16);transition:border-color .15s,color .15s,transform .12s;
+}
+.dv-nav button:hover{border-color:var(--p-acc);color:var(--p-acc)}
+.dv-nav button:active{transform:scale(.94)}
+.dv-nav button:disabled{opacity:.35;cursor:default}
+.doc-viewer .dv-body{padding-bottom:74px}
+/* PDF 页：div.dv-page 内 底座 canvas + 可见区高清层 */
+.dv-body.dv-pdf .dv-page-wrap{width:fit-content;max-width:none;margin:0 auto 14px}
+.dv-page{position:relative;display:block;max-width:none;background:#fff;box-shadow:0 6px 20px rgba(24,48,32,.14);overflow:hidden}
+.dv-page .dv-base{position:absolute;inset:0;width:100%;height:100%;display:block;max-width:none}
+.dv-page .dv-detail{position:absolute;z-index:1;display:block;max-width:none;pointer-events:none}
+/* 阅读器（3D 教材）笔筒：沿用 .doc-pen / .dp-tray 结构，定位与层级按阅读器调整 */
+.reader .rd-pen{
+  position:absolute;right:clamp(10px,2.4vw,26px);bottom:calc(58px + env(safe-area-inset-bottom));
+  z-index:121;display:none;
+}
+.reader .rd-pen.show{display:block}
+.reader .rd-pen .dp-tray{right:0;bottom:62px;width:min(calc(100vw - 24px),440px);z-index:122}
+.reader .rd-pen.tray-right .dp-tray{right:auto;left:0}
+.reader .rd-pen .dp-tool{padding:8px 13px}
+.reader .rd-pen .dp-pot{
+  width:46px;height:46px;background:rgba(255,255,255,.96);border-color:rgba(21,128,61,.5);color:var(--p-acc);
+  box-shadow:0 8px 22px rgba(0,0,0,.35);
+}
+.reader .rd-pen.open .dp-pot{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
+.reader .rd-pen.dragging .dp-pot{transform:scale(1.08);cursor:grabbing}
+.reader .rd-pen .dp-tray{transform-origin:right bottom}
+.reader .rd-pen.tray-right .dp-tray{transform-origin:left bottom}
+@media(max-width:760px){
+  .dv-zoomctl{right:6px;padding:8px 4px;gap:6px}
+  .dvz-wrap{width:20px;height:clamp(96px,20vh,150px)}
+  .dvz-range{width:clamp(96px,20vh,150px);height:20px}
+  .dvz-pct{width:40px;font-size:11px}
+  .dv-nav button{width:36px;height:36px}
+  .reader .rd-pen .dp-tray{width:min(calc(100vw - 16px),380px)}
+}

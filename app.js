@@ -491,8 +491,31 @@
        笔迹用「书页归一化坐标 [0,1]×[0,1]」存储，按页保存到 localStorage；
        渲染时画进 #rdBook 里的 <svg viewBox="0 0 1416 1000">，因为 SVG 在 #rdBook 内，
        所以书页放大/缩小时，笔迹会跟着文字一起放大、不会错位。 */
-    var INK_COLOR = '#d93a30', INK_W = 4.2, INK_VBW = 1416, INK_VBH = 1000, INK_ERASE = 30;
+    var INK_COLOR = '#1f2937', INK_W = 4.2, INK_VBW = 1416, INK_VBH = 1000, INK_ERASE = 30;
+    /* 与考试中心文档笔记同一套：6 色 / 3 档粗细 / 钢笔·荧光笔·橡皮 */
+    var INK_W_MAP = { '2': 3.0, '3': 4.2, '4.6': 6.4 };
+    var INK_PREF_KEY = 'bioatlas.ink.reader.pref';
+    var inkColor = '#1f2937', inkSize = '3';
     var inkOn = false, inkTool = 'pen', inkSvg = null, inkData = {}, inkDraw1 = null, inkHistory = [], inkToolsOpen = false;
+    (function () {
+      try {
+        var pr = JSON.parse(localStorage.getItem(INK_PREF_KEY) || 'null');
+        if (pr && typeof pr === 'object') {
+          if (pr.tool === 'pen' || pr.tool === 'marker' || pr.tool === 'eraser') inkTool = pr.tool;
+          if (typeof pr.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pr.color)) inkColor = pr.color;
+          if (pr.size && INK_W_MAP[String(pr.size)]) inkSize = String(pr.size);
+        }
+      } catch (e) {}
+    })();
+    function inkSavePrefs() {
+      try { localStorage.setItem(INK_PREF_KEY, JSON.stringify({ tool: inkTool, color: inkColor, size: inkSize })); } catch (e) {}
+    }
+    function inkMyWidth() { return INK_W_MAP[String(inkSize)] || INK_W; }
+    function inkCurrent() {
+      var w = inkMyWidth();
+      if (inkTool === 'marker') return { c: inkColor, w: w * 2.7, m: 1 };
+      return { c: inkColor, w: w, m: 0 };
+    }
     function inkStoreKey() { return 'bioatlas.ink.' + (book ? book.id : ''); }
     function inkLoad() {
       inkHistory = [];
@@ -534,6 +557,7 @@
       path.setAttribute('fill', 'none');
       path.setAttribute('stroke', st.c || INK_COLOR);
       path.setAttribute('stroke-width', String(st.w || INK_W));
+      if (st.m) path.setAttribute('stroke-opacity', '0.38');
       path.setAttribute('stroke-linecap', 'round');
       path.setAttribute('stroke-linejoin', 'round');
       return path;
@@ -570,6 +594,7 @@
       if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
       var pt = inkPoint(e);
+      if (inkToolsOpen) setInkToolsOpen(false);
       if (inkTool === 'eraser') {
         inkSnapshot();
         inkEraseAt(pt);
@@ -578,7 +603,8 @@
         return;
       }
       inkSnapshot();
-      var st = { c: INK_COLOR, w: INK_W, p: [[pt.x, pt.y]] };
+      var cs = inkCurrent();
+      var st = { c: cs.c, w: cs.w, m: cs.m, p: [[pt.x, pt.y]] };
       var path = inkNode(st);
       inkSvg.appendChild(path);
       inkDraw1 = { id: e.pointerId, st: st, path: path };
@@ -632,14 +658,19 @@
       if (b) { b.classList.toggle('on', inkOn); b.setAttribute('aria-pressed', inkOn ? 'true' : 'false'); }
       var bar = $('#inkBar');
       if (bar) {
-        bar.classList.toggle('on', inkOn);
-        bar.classList.toggle('tools-open', inkOn && inkToolsOpen);
+        bar.classList.toggle('show', inkOn);
+        bar.classList.toggle('open', inkOn && inkToolsOpen);
+        bar.setAttribute('aria-hidden', inkOn ? 'false' : 'true');
       }
       var pot = $('#inkPot');
       if (pot) pot.setAttribute('aria-expanded', (inkOn && inkToolsOpen) ? 'true' : 'false');
-      var pen = $('#inkPen'), era = $('#inkEraser');
-      if (pen) pen.classList.toggle('on', inkTool === 'pen');
-      if (era) era.classList.toggle('on', inkTool === 'eraser');
+      var ts = el.querySelectorAll('#inkTray .dp-tool[data-tool]');
+      for (var ti = 0; ti < ts.length; ti++) ts[ti].classList.toggle('on', ts[ti].getAttribute('data-tool') === inkTool);
+      var ds = el.querySelectorAll('#inkColors .dp-dot');
+      for (var di = 0; di < ds.length; di++) ds[di].classList.toggle('on', (ds[di].getAttribute('data-color') || '').toLowerCase() === inkColor.toLowerCase());
+      var zs = el.querySelectorAll('#inkSizes .dp-size');
+      for (var zi = 0; zi < zs.length; zi++) zs[zi].classList.toggle('on', String(zs[zi].getAttribute('data-size')) === String(inkSize));
+      if (bar) bar.style.left = bar.style.left;   // 保持拖动位置
     }
     function setInkToolsOpen(on) {
       inkToolsOpen = !!on && inkOn;
@@ -666,15 +697,34 @@
         inkNotify3D();
       }
     }
-    function setInkTool(t) { inkTool = (t === 'eraser') ? 'eraser' : 'pen'; applyInkUI(); }
+    function setInkTool(t) {
+      inkTool = (t === 'eraser' || t === 'marker') ? t : 'pen';
+      inkSavePrefs();
+      applyInkUI();
+    }
+    function setInkColor(c) {
+      if (typeof c !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(c)) return;
+      inkColor = c;
+      if (inkTool === 'eraser') inkTool = 'pen';
+      inkSavePrefs();
+      applyInkUI();
+    }
+    function setInkSize(sz) {
+      if (!INK_W_MAP[String(sz)]) return;
+      inkSize = String(sz);
+      inkSavePrefs();
+      applyInkUI();
+    }
 
     /* ---- 3D 书页笔记接口（scene3d.js 调用）：坐标统一用书页归一化 [0,1]×[0,1]，x<0.5 为左页 ---- */
     var inkPending = null;
-    function inkInfo() { return { on: inkOn, tool: inkTool }; }
+    function inkInfo() { var cs = inkCurrent(); return { on: inkOn, tool: inkTool, c: cs.c, w: cs.w, m: cs.m }; }
     function inkStrokes(pageNo) { return inkData[pageNo] || []; }
     function inkBegin(pageNo, x, y) {
       inkSnapshot();
-      inkPending = { page: pageNo, st: { c: INK_COLOR, w: INK_W, p: [[x, y]] } };
+      if (inkToolsOpen) setInkToolsOpen(false);
+      var cs = inkCurrent();
+      inkPending = { page: pageNo, st: { c: cs.c, w: cs.w, m: cs.m, p: [[x, y]] } };
       return inkPending.st;
     }
     function inkExtend(x, y) {
@@ -746,7 +796,7 @@
       el.classList.remove('open');
       el.classList.remove('ink-on');
       inkOn = false; inkToolsOpen = false;
-      var inkBarEl = $('#inkBar'); if (inkBarEl) { inkBarEl.classList.remove('on'); inkBarEl.classList.remove('tools-open'); }
+      var inkBarEl = $('#inkBar'); if (inkBarEl) { inkBarEl.classList.remove('show'); inkBarEl.classList.remove('open'); inkBarEl.setAttribute('aria-hidden', 'true'); }
       document.body.classList.remove('reading');
       el.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
@@ -801,17 +851,39 @@
       var wbBtn = $('#rdWb');
       if (wbBtn) wbBtn.addEventListener('click', function (ev) { ev.stopPropagation(); if (window.BioShelf && window.BioShelf.openWhiteboard) window.BioShelf.openWhiteboard(); });
       var potBtn = $('#inkPot');
-      if (potBtn) potBtn.addEventListener('click', function (ev) { ev.stopPropagation(); setInkToolsOpen(!inkToolsOpen); });
-      $('#inkClose').addEventListener('click', function () { setInk(false); });
-      $('#inkPen').addEventListener('click', function () { setInkTool('pen'); });
-      $('#inkEraser').addEventListener('click', function () { setInkTool('eraser'); });
-      $('#inkUndo').addEventListener('click', function () { inkUndo(); });
-      $('#inkClear').addEventListener('click', function () {
-        inkSnapshot();
-        var pages = [spread * 2 + 1, spread * 2 + 2];
-        pages.forEach(function (p) { delete inkData[p]; });
-        inkSave(); inkDraw();
-      });
+      if (potBtn) {
+        potBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (potBtn.__dragAt && Date.now() - potBtn.__dragAt < 450) return;
+          setInkToolsOpen(!inkToolsOpen);
+        });
+        if (window.BioShelf && window.BioShelf.enablePotDrag) {
+          try { window.BioShelf.enablePotDrag(potBtn, $('#inkBar'), el, 190); } catch (err) {}
+        }
+      }
+      var inkTray = $('#inkTray');
+      if (inkTray) {
+        inkTray.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+          if (!b) return;
+          var tool = b.getAttribute('data-tool');
+          if (tool) { setInkTool(tool); return; }
+          var col = b.getAttribute('data-color');
+          if (col) { setInkColor(col); return; }
+          var sz = b.getAttribute('data-size');
+          if (sz) { setInkSize(sz); return; }
+          if (b.id === 'inkUndo') { inkUndo(); return; }
+          if (b.id === 'inkClear') {
+            inkSnapshot();
+            var pages = [spread * 2 + 1, spread * 2 + 2];
+            pages.forEach(function (p) { delete inkData[p]; });
+            inkSave(); inkDraw();
+            return;
+          }
+          if (b.id === 'inkClose') { setInk(false); return; }
+        });
+      }
       if (inkSvg) {
         inkSvg.addEventListener('pointerdown', inkDown);
         inkSvg.addEventListener('pointermove', inkMove);

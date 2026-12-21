@@ -1681,30 +1681,61 @@
       docCounterSet(keep, st.pages.length);
     }
   }
-  /* 分层分辨率：同一时刻当前页高清、相邻页中等、其余页低清，避免高倍率下画出几千万像素的画布；
-     放大后滚动/双指松手时会按「当前页 → 邻页 → 其余」渐进补清晰，远处的页降回低清释放内存。 */
-  var PDF_TIER = {
-    hi:  { w: 2400, h: 3400, a: 6.2e6 },
-    mid: { w: 1300, h: 1900, a: 2.4e6 },
-    low: { w: 900,  h: 1300, a: 1.15e6 }
-  };
-  function pdfTierFor(i, cur, z) {
-    var d = Math.abs(i - cur);
-    if (z <= 1.2) return d <= 1 ? 'hi' : 'mid';
-    return d === 0 ? 'hi' : (d === 1 ? 'mid' : 'low');
-  }
-  function pdfDrawPage(pg, baseScale, cssW, cssH, tier) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var cap = PDF_TIER[tier] || PDF_TIER.mid;
-    var s = Math.min(dpr, cap.w / cssW, cap.h / cssH, Math.sqrt(cap.a / (cssW * cssH)));
-    s = Math.max(0.3, s);
+  /* 高清渲染策略（v15）：
+     每页 = 「底座」缩略画布（占位 / 缩放拉伸时的瞬态）+ 「高清层」：
+       · 整页满分辨率（DPR≤2）所需像素 ≤ PDF_FULL_MAX 时，整页直接按满 DPR 画进底座（整页清晰）；
+       · 倍率很大、整页满分辨率代价太高时，只把页面上「当前可见的一块（外扩 PDF_MARGIN）」按满 DPR
+         画进独立的 .dv-detail 小画布盖在底座上，滚到哪块高清就补到哪块。
+     任何倍率下屏幕上看得见的区域都是满清晰度；屏幕外的页只留缩略底座，内存有上限。 */
+  var PDF_THUMB_AREA = 1.5e6;
+  var PDF_FULL_MAX = 1.35e7;
+  var PDF_MARGIN = 150;
+  function pdfDpr() { return Math.min(window.devicePixelRatio || 1, 2); }
+  function pdfFullOk(w, h) { var d = pdfDpr(); return w * h * d * d <= PDF_FULL_MAX; }
+  function pdfFullKey(z) { return 'F|' + Math.round(z * 100) + '|' + pdfDpr(); }
+  function pdfDrawBase(pg, baseScale, cssW, cssH, full) {
+    var dpr = pdfDpr();
+    var s = full ? dpr : Math.min(dpr, Math.sqrt(PDF_THUMB_AREA / Math.max(1, cssW * cssH)));
+    s = Math.max(0.25, s);
     var cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(cssW * s));
     cv.height = Math.max(1, Math.round(cssH * s));
-    cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
-    cv.className = 'dv-page';
+    cv.className = 'dv-base';
     var vp = pg.getViewport({ scale: baseScale * s });
     return { cv: cv, task: pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }) };
+  }
+  function pdfDrawDetail(pg, baseScale, rect, dpr) {
+    var cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(rect.w * dpr));
+    cv.height = Math.max(1, Math.round(rect.h * dpr));
+    cv.className = 'dv-detail';
+    cv.style.left = rect.x + 'px'; cv.style.top = rect.y + 'px';
+    cv.style.width = rect.w + 'px'; cv.style.height = rect.h + 'px';
+    var vp = pg.getViewport({ scale: baseScale * dpr, offsetX: -rect.x * dpr, offsetY: -rect.y * dpr });
+    return { cv: cv, task: pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }) };
+  }
+  function inkAfterPdf() {
+    if (viewerState && (inkOn() || (viewerState.strokes && viewerState.strokes.length))) queueInkRedraw();
+  }
+  /* 按倍率 z 重排每页盒子尺寸：只改 CSS 宽高（底座画布自动拉伸，即时反馈），
+     清掉旧倍率的高清层并登记 _z，随后由 pdfHiRefresh() 给可见区补满清晰度。 */
+  function pdfLayoutAt(z) {
+    var st = viewerState; if (!st) return;
+    var avail = st.avail || pdfAvail();
+    var holders = docBody.querySelectorAll('.dv-page-wrap');
+    for (var i = 0; i < holders.length; i++) {
+      var holder = holders[i], pg = holder._pg; if (!pg) continue;
+      var vp1 = pg.getViewport({ scale: 1 });
+      var base = (avail / vp1.width) * z;
+      var vp = pg.getViewport({ scale: base });
+      var w = Math.round(vp.width), h = Math.round(vp.height);
+      holder._z = z; holder._base = base; holder._w = w; holder._h = h; holder._drect = null;
+      var pageEl = holder.querySelector('.dv-page'); if (!pageEl) continue;
+      pageEl.style.width = w + 'px'; pageEl.style.height = h + 'px';
+      var det = pageEl.querySelector('.dv-detail'); if (det) det.remove();
+      holder._hi = '';
+      holder.dataset.z = String(z);
+    }
   }
   /* 先把所有页离屏渲染进 DocumentFragment，全部画完再一次性换进 docBody：
      渲染过程中旧内容或「正在载入」占位一直在，不会出现一页页空白或跳动。 */
@@ -1731,13 +1762,19 @@
         var base = (avail / vp1.width) * st.zoom;
         var vp = page.getViewport({ scale: base });
         var cssW = Math.round(vp.width), cssH = Math.round(vp.height);
-        var tier = pdfTierFor(idx, keep, st.zoom);
-        var d = pdfDrawPage(page, base, cssW, cssH, tier);
-        d.cv.setAttribute('data-page', String(idx + 1));
+        var full = idx === keep && pdfFullOk(cssW, cssH);   // 首屏只有当前页直接满分辨率，其余先底座
+        var d = pdfDrawBase(page, base, cssW, cssH, full);
         var holder = document.createElement('div'); holder.className = 'dv-page-wrap';
         holder.style.setProperty('--i', String(Math.min(idx, 6)));
-        holder.dataset.tier = tier; holder.dataset.z = String(st.zoom);
-        holder.appendChild(d.cv);
+        holder._pg = page; holder._base = base; holder._w = cssW; holder._h = cssH; holder._z = st.zoom;
+        holder._full = full; holder._hi = full ? pdfFullKey(st.zoom) : ''; holder._drect = null;
+        holder.dataset.z = String(st.zoom);
+        var pageEl = document.createElement('div');
+        pageEl.className = 'dv-page';
+        pageEl.setAttribute('data-page', String(idx + 1));
+        pageEl.style.width = cssW + 'px'; pageEl.style.height = cssH + 'px';
+        pageEl.appendChild(d.cv);
+        holder.appendChild(pageEl);
         return d.task.promise.then(function () {
           frag.appendChild(holder);
           return one(idx + 1);
@@ -1751,6 +1788,7 @@
       docBody.scrollTop = 0;
       if (fresh) dvFresh();
       paintInkAll();
+      pdfHiRefresh();
     });
   }
 
@@ -1816,129 +1854,159 @@
   }
   function zoomBy(factor) { if (viewerState) setZoom(viewerState.zoom * factor); }
 
-  /* PDF 原位渐进缩放（分层分辨率）：先把各页画布按新倍率临时拉伸（即时反馈），
-     再按「当前页 → 邻近页 → 其余」逐页重绘并原位替换，不整本重排、不闪白；
-     当前页高清、邻页中等、远处低清，高倍率下也不会一次画出几千万像素。 */
+  /* 缩放（PDF）：拖动滑条/双指松手时先按新倍率拉伸页面（即时反馈、保持中心点不动），
+     稍后 commitPdfZoom 提交倍率并给可见区补满清晰度。 */
   function renderPdfZoom() {
     var st = viewerState;
     if (!st || st.kind !== 'pdf' || !st.doc || !st.pages || !st.pages.length) return;
-    var wraps = Array.prototype.slice.call(docBody.querySelectorAll('.dv-page-wrap'));
-    var total = st.pages.length;
-    if (wraps.length !== total) { buildPdfPages(++st.token, st.cur || 0); return; }
-    var token = ++st.token, z = st.zoom, avail = st.avail || pdfAvail();
-    var keep = Math.max(0, Math.min(total - 1, st.cur || 0));
+    var holders = docBody.querySelectorAll('.dv-page-wrap');
+    if (holders.length !== st.pages.length) { buildPdfPages(++st.token, st.cur || 0); return; }
     var anchor = st._anchor; st._anchor = null;
     var oldSW = Math.max(1, docBody.scrollWidth), oldSH = Math.max(1, docBody.scrollHeight);
     var ax = anchor && anchor.x != null ? anchor.x : docBody.clientWidth / 2;
     var ay = anchor && anchor.y != null ? anchor.y : docBody.clientHeight / 2;
     var fx = anchor && anchor.fx != null ? anchor.fx : (docBody.scrollLeft + ax) / oldSW;
     var fy = anchor && anchor.fy != null ? anchor.fy : (docBody.scrollTop + ay) / oldSH;
-    var jobs = [];
-    wraps.forEach(function (holder, i) { jobs[i] = { holder: holder, old: holder.querySelector('.dv-page') }; });
-    if (!st.pageObjs) st.pageObjs = {};
-    var pageP = [];
-    for (var i = 0; i < total; i++) pageP.push(st.pageObjs[i + 1] || null);
-    var getPage = function (idx) {
-      if (pageP[idx]) return Promise.resolve(pageP[idx]);
-      return st.doc.getPage(idx + 1).then(function (p) { pageP[idx] = p; st.pageObjs[idx + 1] = p; return p; });
-    };
-    var layout = [];
-    for (var k = 0; k < total; k++) layout.push(getPage(k).then((function (idx) {
-      return function (pg) {
-        if (!viewerState || token !== viewerState.token) return null;
-        var j = jobs[idx]; if (!j || !j.old) return null;
-        var vp1 = pg.getViewport({ scale: 1 });
-        var base = (avail / vp1.width) * z;
-        var vp = pg.getViewport({ scale: base });
-        j.pg = pg; j.base = base;
-        j.w = Math.round(vp.width); j.h = Math.round(vp.height);
-        j.old.style.width = j.w + 'px'; j.old.style.height = j.h + 'px';
-        j.old.style.opacity = '.8';
-        return j;
-      };
-    })(k)));
-    Promise.all(layout).then(function () {
-      if (!viewerState || token !== viewerState.token) return;
-      // 拉伸后把手指/视口中心下的同一点留在原处
-      var sw = docBody.scrollWidth, sh = docBody.scrollHeight;
-      var maxL = Math.max(0, sw - docBody.clientWidth), maxT = Math.max(0, sh - docBody.clientHeight);
-      docBody.scrollLeft = Math.max(0, Math.min(maxL, fx * sw - ax));
-      docBody.scrollTop = Math.max(0, Math.min(maxT, fy * sh - ay));
-      paintInkAll();
-      var order = [keep];
-      for (var d = 1; d < total; d++) {
-        if (keep - d >= 0) order.push(keep - d);
-        if (keep + d < total) order.push(keep + d);
-      }
-      var chain = Promise.resolve();
-      order.forEach(function (idx) {
-        chain = chain.then(function () {
-          if (!viewerState || token !== viewerState.token) return;
-          var j = jobs[idx]; if (!j || !j.old || !j.pg) return;
-          var tier = pdfTierFor(idx, keep, z);
-          var dr = pdfDrawPage(j.pg, j.base, j.w, j.h, tier);
-          dr.cv.setAttribute('data-page', String(idx + 1));
-          return dr.task.promise.then(function () {
-            if (!viewerState || token !== viewerState.token) return;
-            if (j.old && j.old.parentNode) j.old.parentNode.replaceChild(dr.cv, j.old);
-            j.old = dr.cv;
-            j.holder.dataset.tier = tier; j.holder.dataset.z = String(z);
-          }).catch(function () {});
-        });
-      });
-      chain.then(function () {
-        if (!viewerState || token !== viewerState.token) return;
-        paintInkAll();
-        pdfTierRefresh();
-      });
-    });
+    pdfLayoutAt(st.zoom);
+    var sw = docBody.scrollWidth, sh = docBody.scrollHeight;
+    var maxL = Math.max(0, sw - docBody.clientWidth), maxT = Math.max(0, sh - docBody.clientHeight);
+    docBody.scrollLeft = Math.max(0, Math.min(maxL, fx * sw - ax));
+    docBody.scrollTop = Math.max(0, Math.min(maxT, fy * sh - ay));
+    paintInkAll();
+    pdfHiRefresh();
   }
-  /* 滚动停下后：当前页/邻页补到应有分辨率，远处的页降回低清释放内存 */
-  function pdfTierRefresh() {
+  function pdfPreviewZoom(z) {
+    var st = viewerState; if (!st || st.kind !== 'pdf' || !st.doc) return;
+    var holders = docBody.querySelectorAll('.dv-page-wrap');
+    if (!holders.length || holders.length !== (st.pages || []).length) return;
+    var oldSW = Math.max(1, docBody.scrollWidth), oldSH = Math.max(1, docBody.scrollHeight);
+    var fx = (docBody.scrollLeft + docBody.clientWidth / 2) / oldSW;
+    var fy = (docBody.scrollTop + docBody.clientHeight / 2) / oldSH;
+    pdfLayoutAt(z);
+    var sw = docBody.scrollWidth, sh = docBody.scrollHeight;
+    var maxL = Math.max(0, sw - docBody.clientWidth), maxT = Math.max(0, sh - docBody.clientHeight);
+    docBody.scrollLeft = Math.max(0, Math.min(maxL, fx * sw - docBody.clientWidth / 2));
+    docBody.scrollTop = Math.max(0, Math.min(maxT, fy * sh - docBody.clientHeight / 2));
+  }
+  function sliderZoom(z, commit) {
+    var st = viewerState; if (!st) return;
+    z = Math.max(DOC_ZOOM_MIN, Math.min(DOC_ZOOM_MAX, Math.round(z * 100) / 100));
+    if (st.kind === 'pdf' && st.doc && st.pages && st.pages.length) {
+      if (docZoomLabel) docZoomLabel.textContent = Math.round(z * 100) + '%';
+      if (Math.abs(z - st.zoom) < 0.004) { clearTimeout(zoomT); st._pendZoom = null; zoomUi(st.zoom); return; }
+      st._pendZoom = z;
+      pdfPreviewZoom(z);
+      clearTimeout(zoomT);
+      zoomT = setTimeout(commitPdfZoom, commit ? 0 : 130);
+      return;
+    }
+    setZoom(z, commit);
+  }
+  function commitPdfZoom() {
+    var st = viewerState; if (!st || st.kind !== 'pdf' || st._pendZoom == null) return;
+    var z = st._pendZoom; st._pendZoom = null;
+    z = Math.max(DOC_ZOOM_MIN, Math.min(DOC_ZOOM_MAX, Math.round(z * 100) / 100));
+    st.zoom = z; st._anchor = null;
+    zoomUi(z);
+    var holders = docBody.querySelectorAll('.dv-page-wrap');
+    if (holders.length !== (st.pages || []).length) { buildPdfPages(++st.token, st.cur || 0); return; }
+    paintInkAll();
+    pdfHiRefresh();
+  }
+  /* 让「屏幕上看得见的页」保持满清晰度：
+       整页能满 DPR 渲染的 → 底座重绘成满分辨率整页；
+       否则只画可见区域外扩 PDF_MARGIN 的高清层；
+       已滚出屏幕的整页高清降回缩略底座，释放内存。
+     逐页串行执行（离当前页近的优先），同一时刻只跑一条链。 */
+  function pdfHiRefresh() {
     var st = viewerState;
     if (!st || st.kind !== 'pdf' || !st.doc || !st.pages || !st.pages.length) return;
-    if (st._tierBusy) { st._tierAgain = true; return; }
-    var z = st.zoom, cur = st.cur || 0;
-    var wraps = Array.prototype.slice.call(docBody.querySelectorAll('.dv-page-wrap'));
-    if (wraps.length !== st.pages.length) return;
-    var jobs = [];
-    for (var i = 0; i < wraps.length; i++) {
-      var want = pdfTierFor(i, cur, z);
-      if (wraps[i].dataset.tier !== want || Math.abs((+wraps[i].dataset.z || 1) - z) > 0.02) jobs.push({ i: i, tier: want, holder: wraps[i] });
-    }
+    if (st._pendZoom != null) return;   /* 滑条还在拖：等提交 */
+    if (st._hiBusy) { st._hiAgain = true; return; }
+    var z = st.zoom, dpr = pdfDpr();
+    var holders = Array.prototype.slice.call(docBody.querySelectorAll('.dv-page-wrap'));
+    if (holders.length !== st.pages.length) return;
+    var br = docBody.getBoundingClientRect();
+    var vx0 = br.left, vy0 = br.top, vx1 = br.left + docBody.clientWidth, vy1 = br.top + docBody.clientHeight;
+    var jobs = [], fullKey = pdfFullKey(z), dkeyPre = 'D|' + Math.round(z * 100) + '|' + dpr + '|';
+    holders.forEach(function (holder, i) {
+      var pg = holder._pg; if (!pg || !holder._z) return;
+      if (Math.abs(holder._z - z) > 0.02) return;   /* 缩放布局还没跟上，等下一次 */
+      var pr = holder.getBoundingClientRect();
+      var ox0 = Math.max(vx0, pr.left), oy0 = Math.max(vy0, pr.top);
+      var ox1 = Math.min(vx1, pr.right), oy1 = Math.min(vy1, pr.bottom);
+      var visW = ox1 - ox0, visH = oy1 - oy0;
+      var w = holder._w, h = holder._h, base = holder._base;
+      var dist = Math.abs(i - (st.cur || 0));
+      if (visW <= 2 || visH <= 2) {
+        if (holder._full) jobs.push({ kind: 'thumb', holder: holder, w: w, h: h, base: base, dist: 900 + dist });
+        return;
+      }
+      if (pdfFullOk(w, h)) {
+        if (holder._hi !== fullKey) jobs.push({ kind: 'full', holder: holder, key: fullKey, w: w, h: h, base: base, dist: dist });
+      } else {
+        var M = PDF_MARGIN;
+        var lx = Math.max(0, Math.floor((ox0 - pr.left) - M));
+        var ly = Math.max(0, Math.floor((oy0 - pr.top) - M));
+        var lw = Math.max(1, Math.min(w - lx, Math.ceil((ox1 - pr.left) + M) - lx));
+        var lh = Math.max(1, Math.min(h - ly, Math.ceil((oy1 - pr.top) + M) - ly));
+        if (holder._hi && holder._hi.indexOf(dkeyPre) === 0 && holder._drect) {
+          var r = holder._drect;
+          if (r.x <= (ox0 - pr.left) + 1 && r.y <= (oy0 - pr.top) + 1 &&
+              r.x + r.w >= (ox1 - pr.left) - 1 && r.y + r.h >= (oy1 - pr.top) - 1) return;
+        }
+        jobs.push({ kind: 'detail', holder: holder, key: dkeyPre + lx + ',' + ly + ',' + lw + ',' + lh,
+                    rect: { x: lx, y: ly, w: lw, h: lh }, base: base, w: w, h: h, dist: dist });
+      }
+    });
     if (!jobs.length) return;
-    jobs.sort(function (a, b) { return Math.abs(a.i - cur) - Math.abs(b.i - cur); });
-    st._tierBusy = true;
-    var token = (st.tierToken = (st.tierToken || 0) + 1);
-    var avail = st.avail || pdfAvail();
-    if (!st.pageObjs) st.pageObjs = {};
+    jobs.sort(function (a, b) { return a.dist - b.dist; });
+    st._hiBusy = true;
+    var token = (st.hiToken = (st.hiToken || 0) + 1);
     var chain = Promise.resolve();
     jobs.forEach(function (job) {
       chain = chain.then(function () {
-        if (!viewerState || token !== viewerState.tierToken) return;
-        var old = job.holder.querySelector('.dv-page'); if (!old) return;
-        var cssW = parseFloat(old.style.width) || old.clientWidth, cssH = parseFloat(old.style.height) || old.clientHeight;
-        if (!cssW || !cssH) return;
-        var gp = st.pageObjs[job.i + 1] ? Promise.resolve(st.pageObjs[job.i + 1]) : st.doc.getPage(job.i + 1).then(function (p) { st.pageObjs[job.i + 1] = p; return p; });
-        return gp.then(function (pg) {
-          if (!viewerState || token !== viewerState.tierToken) return;
-          var vp1 = pg.getViewport({ scale: 1 });
-          var base = (avail / vp1.width) * z;
-          var dr = pdfDrawPage(pg, base, cssW, cssH, job.tier);
-          dr.cv.setAttribute('data-page', String(job.i + 1));
-          return dr.task.promise.then(function () {
-            if (!viewerState || token !== viewerState.tierToken) return;
-            if (old.parentNode === job.holder) job.holder.replaceChild(dr.cv, old);
-            job.holder.dataset.tier = job.tier; job.holder.dataset.z = String(z);
-            if (viewerState && (inkOn() || (viewerState.strokes && viewerState.strokes.length))) queueInkRedraw();
+        if (!viewerState || token !== viewerState.hiToken || viewerState.kind !== 'pdf') return;
+        var holder = job.holder;
+        if (!holder.parentNode) return;
+        if (Math.abs(holder._z - z) > 0.02) return;   /* 期间又缩放了 */
+        if (job.kind === 'full') {
+          var db = pdfDrawBase(holder._pg, job.base, job.w, job.h, true);
+          return db.task.promise.then(function () {
+            if (!viewerState || token !== viewerState.hiToken || Math.abs(holder._z - z) > 0.02) return;
+            var pageEl = holder.querySelector('.dv-page'); if (!pageEl) return;
+            var old = pageEl.querySelector('.dv-base');
+            if (old) pageEl.replaceChild(db.cv, old); else pageEl.insertBefore(db.cv, pageEl.firstChild);
+            var det = pageEl.querySelector('.dv-detail'); if (det) det.remove();
+            holder._full = true; holder._hi = job.key; holder._drect = null;
+            inkAfterPdf();
           }).catch(function () {});
-        });
+        }
+        if (job.kind === 'thumb') {
+          var dbt = pdfDrawBase(holder._pg, job.base, job.w, job.h, false);
+          return dbt.task.promise.then(function () {
+            if (!viewerState || token !== viewerState.hiToken || Math.abs(holder._z - z) > 0.02) return;
+            var pageEl = holder.querySelector('.dv-page'); if (!pageEl) return;
+            var old = pageEl.querySelector('.dv-base');
+            if (old) pageEl.replaceChild(dbt.cv, old); else pageEl.insertBefore(dbt.cv, pageEl.firstChild);
+            var det = pageEl.querySelector('.dv-detail'); if (det) det.remove();
+            holder._full = false; holder._hi = ''; holder._drect = null;
+          }).catch(function () {});
+        }
+        var dd = pdfDrawDetail(holder._pg, job.base, job.rect, dpr);
+        return dd.task.promise.then(function () {
+          if (!viewerState || token !== viewerState.hiToken || Math.abs(holder._z - z) > 0.02) return;
+          var pageEl = holder.querySelector('.dv-page'); if (!pageEl) return;
+          var oldDet = pageEl.querySelector('.dv-detail');
+          if (oldDet) pageEl.replaceChild(dd.cv, oldDet); else pageEl.appendChild(dd.cv);
+          holder._full = false; holder._hi = job.key; holder._drect = job.rect;
+        }).catch(function () {});
       });
     });
     chain.then(function () {
-      st._tierBusy = false;
-      if (!viewerState || token !== viewerState.tierToken) return;
-      if (st._tierAgain) { st._tierAgain = false; pdfTierRefresh(); }
+      st._hiBusy = false;
+      if (!viewerState || token !== viewerState.hiToken) return;
+      if (st._hiAgain) { st._hiAgain = false; pdfHiRefresh(); }
     });
   }
 
@@ -2460,6 +2528,8 @@
     docPrev = document.getElementById('docPrev');
     docNext = document.getElementById('docNext');
     docHint = document.getElementById('docHint');
+    if (!docHint) docHint = { textContent: '' };
+    if (!docFoot) docFoot = { style: {} };
     if (!root || !viewer) return;
     // 批注（笔记模式）元素
     docInk = document.getElementById('docInk');
@@ -2546,14 +2616,16 @@
     document.getElementById('docClose').addEventListener('click', closeViewer);
     if (docZoomRange) {
       docZoomRange.addEventListener('input', function () {
+        if (!viewerState) return;
         var z = zoomPosToZ(docZoomRange.value);
         if (docZoomLabel) docZoomLabel.textContent = Math.round(z * 100) + '%';
-        clearTimeout(zoomT);
-        zoomT = setTimeout(function () { if (viewerState) setZoom(z); }, 40);
+        sliderZoom(z, false);
       });
-      docZoomRange.addEventListener('change', function () { if (viewerState) setZoom(zoomPosToZ(docZoomRange.value)); });
+      docZoomRange.addEventListener('change', function () {
+        if (viewerState) sliderZoom(zoomPosToZ(docZoomRange.value), true);
+      });
     }
-    if (docZoomLabel) docZoomLabel.addEventListener('click', function () { if (viewerState && Math.abs(viewerState.zoom - 1) > 0.01) setZoom(1); });
+    if (docZoomLabel) docZoomLabel.addEventListener('click', function () { if (viewerState) { docBody.scrollLeft = 0; docBody.scrollTop = 0; setZoom(1, true); } });
     docPrev.addEventListener('click', function () { if (viewerState) scrollToPage((viewerState.cur || 0) - 1); });
     docNext.addEventListener('click', function () { if (viewerState) scrollToPage((viewerState.cur || 0) + 1); });
     // 笔记模式：切换按钮、笔筒、笔/颜色/粗细、撤销、清空
@@ -2602,10 +2674,12 @@
     });
     paintInkUI();
     // 滚动时更新页码（用相对位置计算，放大后页面宽度不再固定）
-    var stT = null;
+    var stT = null, hiT = null;
     docBody.addEventListener('scroll', function () {
       if (inkOn() || (viewerState && viewerState.strokes && viewerState.strokes.length)) queueInkRedraw();
       if (!viewerState || viewerState.kind !== 'pdf' || !viewerState.pages || !viewerState.pages.length) return;
+      clearTimeout(hiT);
+      hiT = setTimeout(function () { if (viewerState && viewerState.kind === 'pdf') pdfHiRefresh(); }, 140);
       clearTimeout(stT);
       stT = setTimeout(function () {
         var views = docBody.querySelectorAll('.dv-page');
@@ -2617,7 +2691,7 @@
         if (viewerState) {
           viewerState.cur = cur;
           docCounterSet(cur, viewerState.pages.length);
-          pdfTierRefresh();
+          pdfHiRefresh();
         }
       }, 90);
     });
@@ -2779,7 +2853,7 @@
 
   window.BioShelf = {
     init: init, openFolder: function (id) { view.folder = id; render(); },
-    openWhiteboard: wbOpen, closeWhiteboard: wbClose,
+    openWhiteboard: wbOpen, closeWhiteboard: wbClose, enablePotDrag: draggablePot,
     /* 解析器直通（供站内自检页 / 调试用，不影响正常流程） */
     _parseDocx: parseDocx, _parseDocxLegacy: parseDocxLegacy, _unzip: unzip
   };
