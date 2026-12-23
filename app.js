@@ -1090,35 +1090,69 @@
       el.classList.add('on');
     } else { el.classList.remove('off'); el.textContent = text; }
   }
+  var load3dTimer = {}, load3dSeq = {}, load3dTry = {};
+  function bindLoadRetry(k) {
+    var el = load3dEl(k);
+    if (el && !el.__retry) {
+      el.__retry = true;
+      el.style.pointerEvents = 'auto';
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (load3dState[k] === 'error') { el.__retry = false; load3dTry[k] = 0; load3D(k, true); }
+      });
+    }
+  }
+  function prefetch3D() {
+    [1, 2].forEach(function (k) {
+      if (load3dState[k]) return;
+      try { fetch('./' + MOD3D[k].file).then(function () {}).catch(function () {}); } catch (e) {}
+    });
+  }
   function load3D(k, force) {
     k = +k;
     if (!MOD3D[k]) return;
     if (load3dState[k] === 'loading' || load3dState[k] === 'ok') return;
     load3dState[k] = 'loading';
+    var seq = (load3dSeq[k] = (load3dSeq[k] || 0) + 1);
+    var attempt = (load3dTry[k] = (load3dTry[k] || 0) + 1);
     load3dMsg(k, '正在加载 ' + MOD3D[k].name + '…');
-    var url = './' + MOD3D[k].file + (force ? '&r=' + Date.now() : '');
+    var url = './' + MOD3D[k].file + (force || attempt > 1 ? '&r=' + Date.now() : '');
     var _t0 = Date.now();
-    dbg('load3D start ' + MOD3D[k].file);
+    dbg('load3D start ' + MOD3D[k].file + ' try ' + attempt);
+    var settled = false;
+    function fail(msg) {
+      if (settled || seq !== load3dSeq[k]) return;
+      settled = true;
+      clearTimeout(load3dTimer[k]);
+      dbg('load3D fail ' + MOD3D[k].file + ' ' + (Date.now() - _t0) + 'ms: ' + msg);
+      load3dState[k] = 'error';
+      if (attempt < 2) {
+        load3dMsg(k, '加载较慢，正在重试…');
+        setTimeout(function () {
+          if (seq !== load3dSeq[k]) return;
+          load3dState[k] = 'error';
+          load3D(k, true);
+        }, 700);
+        return;
+      }
+      load3dMsg(k, '加载失败，点此重试');
+      bindLoadRetry(k);
+    }
+    load3dTimer[k] = setTimeout(function () { fail('timeout'); }, 20000);
     import(url).then(function () {
+      if (settled || seq !== load3dSeq[k]) return;
+      settled = true;
+      clearTimeout(load3dTimer[k]);
       dbg('load3D ok ' + MOD3D[k].file + ' ' + (Date.now() - _t0) + 'ms');
       load3dState[k] = 'ok';
       if (k === 0) { var el0 = load3dEl(0); if (el0) el0.classList.remove('on'); }
       try { document.dispatchEvent(new CustomEvent('bio3d-ready', { detail: { panel: k } })); } catch (e) {}
-      if (k === 0 && window.BioApp && window.BioApp.reader && window.BioApp.reader.glReady) window.BioApp.reader.glReady();
-    }).catch(function (err) {
-      dbg('load3D fail ' + MOD3D[k].file + ' ' + (Date.now() - _t0) + 'ms: ' + ((err && (err.message || err.name)) || err));
-      load3dState[k] = 'error';
-      var el = load3dEl(k);
-      load3dMsg(k, '加载失败，点此重试');
-      if (el && !el.__retry) {
-        el.__retry = true;
-        el.style.pointerEvents = 'auto';
-        el.addEventListener('click', function (e) {
-          e.stopPropagation();
-          if (load3dState[k] === 'error') { el.__retry = false; load3D(k, true); }
-        });
+      if (k === 0) {
+        if (window.BioApp && window.BioApp.reader && window.BioApp.reader.glReady) window.BioApp.reader.glReady();
+        setTimeout(prefetch3D, 1800);
       }
-      try { console.warn('3D load failed:', err); } catch (e) {}
+    }).catch(function (err) {
+      fail((err && (err.message || err.name)) || String(err));
     });
   }
   function whenReady(prop, cb) {
@@ -1325,7 +1359,7 @@
     function buildDefs() {
       if (mod && mod.models) defs = mod.models;
       else defs = (D.models || []).map(function (m, i) {
-        return { id: 'm' + i, name: m.name, cat: m.category || '', icon: m.emoji || '🧬', book: '', desc: m.desc || '', parts: (m.keyParts || []).map(function (k) { return { loc: k, desc: '' }; }) };
+        return { id: m.id || ('m' + i), name: m.name, cat: m.cat || m.category || '', icon: m.icon || m.emoji || '🧬', book: m.book || '', desc: m.desc || '', parts: (m.keyParts || []).map(function (k) { return { loc: k, desc: '' }; }) };
       });
     }
     function esc(s) {
@@ -1707,7 +1741,7 @@
       index.push({ t: m.name, meta: '模型 · ' + (m.cat || ''), ic: m.icon || '🧬', model: i });
     });
     else (D.models || []).forEach(function (m, i) {
-      index.push({ t: m.name, meta: '模型', ic: m.emoji || '🧬', model: i });
+      index.push({ t: m.name, meta: '模型 · ' + (m.cat || ''), ic: m.icon || m.emoji || '🧬', model: i });
     });
 
     function hide() { pop.classList.remove('on'); }
