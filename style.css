@@ -2868,3 +2868,107 @@ body.fs .dv-tools{padding-right:0}
   #modelList .mp-row-main b{font-size:13.5px}
   #modelList .mp-foot{padding:8px 16px 11px}
 }
+
+/* ===== 考试中心：多级目录 / 编号目录体系 ===== */
+.shelf-folders{
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
+  gap:14px;
+  margin:2px 0 10px;
+}
+.folder-meta .f-code{
+  display:inline-flex;align-items:center;align-self:flex-start;
+  font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  letter-spacing:.08em;color:#1d5b3b;background:#eef6f0;
+  border:1px solid #d3e4d7;border-radius:999px;padding:4px 8px;margin-bottom:1px;
+}
+.doc-meta .doc-code{
+  display:inline-flex;align-items:center;
+  font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  letter-spacing:.08em;color:#1d5b3b;background:#eef6f0;
+  border:1px solid #d3e4d7;border-radius:999px;padding:4px 7px;margin-bottom:2px;
+}
+.crumb-link{
+  appearance:none;border:0;background:none;padding:2px 4px;margin:0;
+  font:inherit;color:var(--p-dim);cursor:pointer;border-radius:6px;
+  max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.crumb-link:hover{color:var(--p-ink);background:rgba(31,91,58,.07)}
+.shelf-subnote{
+  grid-column:1/-1;font-size:13px;line-height:1.7;color:var(--p-dim);
+  background:rgba(238,246,240,.7);border:1px dashed #cfe0d4;border-radius:10px;
+  padding:12px 16px;
+}
+@media(max-width:640px){
+  .shelf-folders{grid-template-columns:1fr;gap:12px;margin-bottom:8px}
+  .shelf-folders .folder-card{width:100%}
+}
+
+/* ---- 3D 教材书桌：学段分区（初中区 / 高中区 / 大学区） ---- */
+.gl-zones{
+  position:absolute;left:50%;top:clamp(12px,2.2vh,22px);transform:translateX(-50%);z-index:36;
+  display:flex;gap:4px;padding:4px;border-radius:999px;
+  background:rgba(18,13,8,.58);border:1px solid rgba(255,235,200,.18);
+  box-shadow:0 10px 26px rgba(0,0,0,.22);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  transition:opacity .28s ease;
+}
+.gl-zonebtn{
+  display:inline-flex;align-items:baseline;gap:2px;padding:8px 15px;border-radius:999px;
+  border:0;background:transparent;color:#d9cbb4;cursor:pointer;white-space:nowrap;
+  font-family:var(--font);font-size:13px;letter-spacing:.06em;
+  transition:background .18s,color .18s;
+}
+.gl-zonebtn b{font-weight:600}
+.gl-zonebtn i{font-style:normal;font-size:10px;opacity:.68;margin-left:3px;letter-spacing:0}
+.gl-zonebtn:hover{background:rgba(255,255,255,.08);color:#fff}
+.gl-zonebtn.on{background:#f4efe2;color:#1f1a12;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.gl-zonebtn.on i{opacity:.6}
+.gl-zonebar{
+  position:absolute;left:50%;top:clamp(64px,8vh,78px);transform:translateX(-50%);z-index:35;
+  display:flex;flex-direction:column;align-items:center;gap:2px;max-width:min(86vw,640px);
+  text-align:center;color:#efe4cf;pointer-events:none;transition:opacity .28s ease;
+  text-shadow:0 1px 10px rgba(0,0,0,.55);
+}
+.gl-zonebar b{font-size:13px;font-weight:600;letter-spacing:.12em}
+.gl-zonebar span{font-size:11px;line-height:1.5;opacity:.78;letter-spacing:.03em}
+body:not(.gl-clean) .gl-zones,body.reading .gl-zones,
+body:not(.gl-clean) .gl-zonebar,body.reading .gl-zonebar,
+body:not(.gl-clean) .gl-zoneempty,body.reading .gl-zoneempty{opacity:0;pointer-events:none}
+body.fs .gl-zones,body.fs .gl-zonebar{display:none}
+
+.gl-zoneempty{
+  position:absolute;inset:0;z-index:38;display:none;align-items:center;justify-content:center;
+  padding:24px;background:radial-gradient(ellipse at 50% 44%,rgba(26,20,13,.36),rgba(10,8,5,.72));
+  transition:opacity .28s ease;
+}
+.gl-zoneempty.on{display:flex}
+.gze-card{
+  width:min(92vw,480px);padding:32px 30px 28px;border-radius:20px;text-align:center;
+  background:linear-gradient(165deg,rgba(248,243,232,.97),rgba(238,230,213,.97));
+  border:1px solid rgba(255,255,255,.55);color:#2a2118;
+  box-shadow:0 26px 70px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.7);
+}
+.gze-kicker{display:inline-block;font-size:11px;letter-spacing:.18em;color:#8a6f4d;text-transform:uppercase;margin-bottom:10px}
+.gze-card h2{margin:0 0 12px;font-family:var(--font);font-size:23px;font-weight:600;letter-spacing:.03em;color:#231a11}
+.gze-card p{margin:0 auto 22px;max-width:380px;font-size:13.5px;line-height:1.85;color:#5c4a36}
+.gze-btn{
+  display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 24px;border-radius:999px;
+  border:1px solid rgba(42,33,24,.18);background:#2f5d43;color:#f6f1e5;
+  font-family:var(--font);font-size:13.5px;letter-spacing:.06em;cursor:pointer;
+  box-shadow:0 8px 20px rgba(47,93,67,.26);transition:background .18s,transform .18s;
+}
+.gze-btn:hover{background:#264c37;transform:translateY(-1px)}
+@media (max-width:640px){
+  .gl-zones{top:62px}
+  .gl-zonebar{top:108px}
+  .gl-zonebtn{padding:7px 11px;font-size:12.5px}
+  .gl-zonebtn i{font-size:9px}
+  .gze-card{padding:26px 20px 22px}
+  .gze-card h2{font-size:20px}
+}
+@media (max-width:380px){
+  .gl-zonebtn{padding:7px 9px;font-size:12px}
+  .gl-zonebtn i{display:none}
+}

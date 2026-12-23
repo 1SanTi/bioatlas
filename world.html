@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="style.css?v=53">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
@@ -221,8 +221,22 @@
   <div class="gl-vignette"></div>
   <a class="gl-fab gl-home" id="glHome" href="index.html">← 首页</a>
   <button class="gl-fab gl-menu" id="glMenu" aria-label="打开菜单" aria-expanded="false">☰</button>
-  <div class="gl-hintbar" id="glHint">点书翻开 · 双指缩放 · 拖动旋转</div>
+  <div class="gl-hintbar" id="glHint">点书翻开 · 上方切换学段 · 拖动旋转</div>
   <button class="gl-fab gl-fs" id="glFs" data-fs type="button" title="全屏显示" aria-label="全屏"><span class="fs-label">全屏</span></button>
+  <nav class="gl-zones" id="glZones" aria-label="教材分区">
+    <button class="gl-zonebtn on" type="button" data-zone="junior" aria-pressed="true"><b>初中区</b><i>4 本</i></button>
+    <button class="gl-zonebtn" type="button" data-zone="senior" aria-pressed="false"><b>高中区</b><i>0 本</i></button>
+    <button class="gl-zonebtn" type="button" data-zone="university" aria-pressed="false"><b>大学区</b><i>1 本</i></button>
+  </nav>
+  <div class="gl-zonebar" id="glZoneBar"><b id="glZoneName">初中区</b><span id="glZoneSub"></span></div>
+  <div class="gl-zoneempty" id="glZoneEmpty" aria-live="polite">
+    <div class="gze-card">
+      <span class="gze-kicker">教材书桌 · 分区提示</span>
+      <h2 id="glZoneEmptyTitle">高中区教材待接入</h2>
+      <p id="glZoneEmptySub"></p>
+      <button id="glZoneJump" class="gze-btn" type="button">先看大学区 →</button>
+    </div>
+  </div>
   <div id="glTip"></div>
   <div id="glBusy"><i></i><span>正在翻开…</span></div>
   <div id="glFade"></div>
@@ -386,10 +400,11 @@
 </div>
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
-<script src="data.js?v=8"></script>
-<script src="app.js?v=48"></script>
-<script src="shelf.js?v=15"></script>
-<script type="module" src="scene3d.js?v=25"></script>
+<script src="data.js?v=9"></script>
+<script src="app.js?v=49"></script>
+<script src="exam-data.js?v=1"></script>
+<script src="shelf.js?v=16"></script>
+<script type="module" src="scene3d.js?v=26"></script>
 <script type="module" src="lab3d.js?v=9"></script>
 <script type="module" src="models3d.js?v=9"></script>
 

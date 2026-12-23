@@ -3,7 +3,7 @@ window.BIO_DATA = {
   books: [
     {
       id: 'g7shang-2025', short: '七上', title: '生物学 · 七年级上册',
-      subtitle: '义务教育教科书 · 人民教育出版社 2025 年版', pages: 146, color: '#16a34a',
+      subtitle: '义务教育教科书 · 人民教育出版社 2025 年版', pages: 146, color: '#16a34a', zone: 'junior',
       chapters: [
         { title: '第一单元 生物和细胞', page: 10 },
         { title: '第一章 认识生物', page: 11 },
@@ -18,7 +18,7 @@ window.BIO_DATA = {
     },
     {
       id: 'g7xia-2025', short: '七下', title: '生物学 · 七年级下册',
-      subtitle: '义务教育教科书 · 人民教育出版社 2025 春', pages: 143, color: '#0ea5a4',
+      subtitle: '义务教育教科书 · 人民教育出版社 2025 春', pages: 143, color: '#0ea5a4', zone: 'junior',
       chapters: [
         { title: '第三单元 植物的生活', page: 6 },
         { title: '第一章 被子植物的一生', page: 7 },
@@ -31,7 +31,7 @@ window.BIO_DATA = {
     },
     {
       id: 'g8shang-2025', short: '八上', title: '生物学 · 八年级上册',
-      subtitle: '义务教育教科书 · 人民教育出版社 2025 年版', pages: 130, color: '#7c3aed',
+      subtitle: '义务教育教科书 · 人民教育出版社 2025 年版', pages: 130, color: '#7c3aed', zone: 'junior',
       chapters: [
         { title: '第四单元 人体生理与健康（二）', page: 8 },
         { title: '第六章 人体生命活动的调节', page: 9 },
@@ -43,7 +43,7 @@ window.BIO_DATA = {
     },
     {
       id: 'g8xia-2026', short: '八下', title: '生物学 · 八年级下册',
-      subtitle: '义务教育教科书 · 人民教育出版社 2026 春', pages: 104, color: '#e11d48',
+      subtitle: '义务教育教科书 · 人民教育出版社 2026 春', pages: 104, color: '#e11d48', zone: 'junior',
       chapters: [
         { title: '第六单元 生命的延续和发展', page: 5 },
         { title: '第一章 生物的生殖', page: 6 },
@@ -51,7 +51,27 @@ window.BIO_DATA = {
         { title: '第三章 生物的进化', page: 55 },
         { title: '第四章 生物多样性及其保护', page: 81 }
       ]
+    },
+    {
+      id: 'chen-putong-5e', short: '普生', title: '普通生物学 · 第5版',
+      subtitle: '大学教材 · 陈阅增 第5版（节选 · 原书 1–135 页）', pages: 150, color: '#2563eb', zone: 'university',
+      chapters: [
+        { title: '第一篇 细胞', page: 16 },
+        { title: '第1章 绪论', page: 16 },
+        { title: '第2章 生命的化学基础', page: 35 },
+        { title: '第3章 细胞结构与物质交换和信息传递', page: 47 },
+        { title: '第4章 细胞代谢', page: 83 },
+        { title: '第5章 细胞分裂和细胞分化', page: 107 },
+        { title: '第二篇 遗传与变异', page: 127 },
+        { title: '第6章 性状传递的基本规律', page: 127 },
+        { title: '第7章 基因与基因组', page: 145 }
+      ]
     }
+  ],
+  bookZones: [
+    { id: 'junior', name: '初中区', label: '义务教育 · 人教版', desc: '七年级上册至八年级下册，4 本教材已转为 3D 书页。', color: '#16a34a' },
+    { id: 'senior', name: '高中区', label: '普通高中 · 待接入', desc: '课程目录已建好，教材待从 IMA 客户端导出后转为 3D。', color: '#7c3aed' },
+    { id: 'university', name: '大学区', label: '高校教材 · 节选', desc: '陈阅增《普通生物学》第 5 版，已上架 150 页 3D 扫描页。', color: '#2563eb' }
   ],
   experiments: [
     {

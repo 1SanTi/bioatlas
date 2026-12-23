@@ -9,27 +9,9 @@
   'use strict';
 
   var DB_NAME = 'bioatlas-shelf', STORE = 'files', NOTE_STORE = 'notes', FOLDER_STORE = 'folders';
-  var FOLDERS = [
-    { id: 'papers', name: '命题设计 · 试卷', desc: '模拟卷与命题终稿' },
-    { id: 'class', name: '课堂资料', desc: '导学案与复习提纲' },
-    { id: 'mine',  name: '我的上传', desc: '您上传的文档' }
-  ];
-  var BUILTIN = [
-    {
-      id: 'builtin-hunan-2026-mock', folder: 'papers', builtin: true,
-      name: '2026湖南省初中学业水平考试生物学模拟试卷（终稿）.pdf',
-      type: 'pdf', size: 398438, pages: 8,
-      url: 'assets/papers/2026湖南省初中学业水平考试生物学模拟试卷（终稿）.pdf',
-      note: '示例 · 来自知识库「03-试卷命制与修改」'
-    },
-    {
-      id: 'builtin-hunan-2025-teacher-7bio', folder: 'papers', builtin: true,
-      name: '2025年下学期教师教育质量监测试题卷（乡镇）七年级生物.pdf',
-      type: 'pdf', size: 4336856, pages: 2,
-      url: 'assets/papers/2025年下学期教师教育质量监测试题卷（乡镇）七年级生物.pdf',
-      note: '七年级生物 · 2025年下学期教师教育质量监测（乡镇）'
-    }
-  ];
+  var EXAM = window.BIO_EXAM || { folders: [], files: [] };
+  var FOLDERS = (EXAM.folders || []).map(function (f) { return Object.assign({}, f, { builtin: true }); });
+  var BUILTIN = (EXAM.files || []).map(function (f) { return Object.assign({ builtin: true }, f); });
 
   var dbp = null;
   function db() {
@@ -124,8 +106,11 @@
       var o = folderRecs[f.id] || {};
       return {
         id: f.id, builtin: true,
+        code: f.code || '',
         name: o.name || f.name,
         desc: o.desc != null ? o.desc : f.desc,
+        parent: f.parent || null,
+        lock: !!f.lock,
         hidden: !!o.hidden,
         order: f.id === 'mine' ? 1000 : (o.order != null ? o.order : i)
       };
@@ -133,9 +118,17 @@
     Object.keys(folderRecs).forEach(function (id) {
       var o = folderRecs[id];
       if (o.builtin) return;
-      list.push({ id: id, builtin: false, name: o.name || '未命名文件夹', desc: o.desc || '', hidden: false, order: o.order != null ? o.order : 200 });
+      list.push({
+        id: id, builtin: false, code: o.code || '',
+        name: o.name || '未命名文件夹', desc: o.desc || '',
+        parent: o.parent || null, lock: false,
+        hidden: !!o.hidden, order: o.order != null ? o.order : 200
+      });
     });
     list.sort(function (a, b) { return a.order - b.order; });
+    var ids = {};
+    list.forEach(function (f) { ids[f.id] = 1; });
+    list.forEach(function (f) { if (f.parent && !ids[f.parent]) f.parent = null; });
     folders = list;
   }
   function folderLoad() {
@@ -152,8 +145,45 @@
       rebuildFolders();
     }).catch(function () { rebuildFolders(); });
   }
-  function foldersVisible() { return folders.filter(function (f) { return !f.hidden; }); }
+  function folderHidden(f) {
+    var guard = 0, cur = f;
+    while (cur && guard++ < 20) {
+      if (cur.hidden) return true;
+      cur = cur.parent ? folderById(cur.parent) : null;
+    }
+    return false;
+  }
+  function foldersVisible() { return folders.filter(function (f) { return !folderHidden(f); }); }
   function folderById(id) { return folders.filter(function (f) { return f.id === id; })[0] || null; }
+  function childrenOf(pid) {
+    return foldersVisible().filter(function (f) { return (f.parent || null) === (pid || null); });
+  }
+  function descendantsOf(pid) {
+    var out = [];
+    (function walk(p) {
+      childrenOf(p).forEach(function (c) { out.push(c); walk(c.id); });
+    })(pid || null);
+    return out;
+  }
+  function folderPath(f) {
+    var arr = [], guard = 0;
+    while (f && guard++ < 20) { arr.unshift(f); f = f.parent ? folderById(f.parent) : null; }
+    return arr;
+  }
+  function folderLabel(f) {
+    return (f.code ? f.code + ' · ' : '') + f.name;
+  }
+  function nextCode(folderId) {
+    var f = folderById(folderId);
+    if (!f || !f.code) return '';
+    var n = allFiles(folderId).length + 1;
+    var code = f.code + '-' + ('0' + n).slice(-2);
+    var used = {};
+    BUILTIN.forEach(function (x) { if (x.code) used[x.code] = 1; });
+    uploads.forEach(function (x) { if (x.code) used[x.code] = 1; });
+    while (used[code]) { n++; code = f.code + '-' + ('0' + n).slice(-2); }
+    return code;
+  }
   function folderSave(patch) {
     var rec = Object.assign({}, folderRecs[patch.id] || {}, patch);
     if (FOLDERS.some(function (f) { return f.id === patch.id; })) rec.builtin = true;
@@ -212,7 +242,7 @@
 
   function allFiles(folder) {
     var mine = uploads.filter(function (f) { return f.folder === folder; }).map(function (f) {
-      return { id: f.id, folder: f.folder, name: f.name, type: f.type, size: f.size, added: f.added, blob: f.blob, kind: kindOf(f.name, f.blob && f.blob.type) };
+      return { id: f.id, folder: f.folder, code: f.code || '', name: f.name, type: f.type, size: f.size, pages: f.pages || 0, note: f.note || '', added: f.added, blob: f.blob, kind: kindOf(f.name, f.blob && f.blob.type) };
     });
     var built = BUILTIN.filter(function (f) { return f.folder === folder; }).map(function (f) {
       return Object.assign({ kind: kindOf(f.name) }, f);
@@ -221,54 +251,94 @@
   }
 
   /* ---------------- 书架渲染 ---------------- */
+  function allFolderFiles() {
+    var all = [];
+    foldersVisible().forEach(function (f) { all = all.concat(allFiles(f.id)); });
+    return all;
+  }
+  function subtreeFiles(pid) {
+    var out = allFiles(pid);
+    descendantsOf(pid).forEach(function (c) { out = out.concat(allFiles(c.id)); });
+    return out;
+  }
   function renderCrumb() {
     if (!crumb) return;
-    if (!view.folder) { crumb.innerHTML = '<b>书架</b>'; return; }
-    var f = folderById(view.folder);
-    crumb.innerHTML = '<button type="button" class="crumb-back" id="shelfBack">‹ 书架</button><span class="crumb-sep">/</span><b>' + esc(f ? f.name : '') + '</b>' +
-      '<span class="crumb-count">' + allFiles(view.folder).length + ' 份文件</span>';
-    var b = document.getElementById('shelfBack');
-    if (b) b.addEventListener('click', function () { view.folder = null; render(); });
+    var chain = view.folder ? folderPath(folderById(view.folder)) : [];
+    if (!chain.length) {
+      crumb.innerHTML = '<b>书架</b><span class="crumb-count">共 ' + allFolderFiles().length + ' 份资料</span>';
+      return;
+    }
+    var html = '<button type="button" class="crumb-back" data-crumb="">‹ 书架</button>';
+    chain.forEach(function (f, i) {
+      html += '<span class="crumb-sep">/</span>';
+      html += i === chain.length - 1
+        ? '<b>' + esc(folderLabel(f)) + '</b>'
+        : '<button type="button" class="crumb-link" data-crumb="' + esc(f.id) + '">' + esc(folderLabel(f)) + '</button>';
+    });
+    html += '<span class="crumb-count">' + subtreeFiles(view.folder).length + ' 份文件</span>';
+    crumb.innerHTML = html;
+    crumb.querySelectorAll('[data-crumb]').forEach(function (b) {
+      b.addEventListener('click', function () { view.folder = b.getAttribute('data-crumb') || null; closeCardMenu(); render(); });
+    });
+  }
+
+  function folderCardHTML(f, idx) {
+    var files = subtreeFiles(f.id);
+    var kinds = {};
+    files.forEach(function (x) { kinds[x.kind] = 1; });
+    var labels = Object.keys(kinds).map(function (k) { return TYPE_LABEL[k] || k; }).slice(0, 3);
+    var canMenu = !(f.builtin && f.lock);
+    return '<div class="folder-card" data-f="' + esc(f.id) + '" role="button" tabindex="0" style="--i:' + idx + '">' +
+      (canMenu ? '<button type="button" class="card-more" data-more="f:' + esc(f.id) + '" aria-label="文件夹操作" title="更多操作">⋯</button>' : '') +
+      '<div class="folder-art">' +
+        '<i class="fp fp1"></i><i class="fp fp2"></i><i class="fp fp3"></i>' +
+        '<span class="f-body"><em>' + esc(labels.join(' · ') || 'EMPTY') + '</em></span>' +
+      '</div>' +
+      '<div class="folder-meta">' +
+        '<span class="f-code">' + esc(f.code || 'DIR') + '</span>' +
+        '<b>' + esc(f.name) + '</b>' +
+        '<span>' + esc(f.desc || '—') + '</span>' +
+        '<small>' + (files.length ? files.length + ' 份文件' : '暂无文件 · 待上架') + '</small>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function docCardHTML(f, i) {
+    var meta = fmtSize(f.size) + (f.pages ? ' · ' + f.pages + ' 页' : '') + (f.added ? ' · ' + new Date(f.added).toLocaleDateString('zh-CN') : '');
+    return '<div class="doc-card" data-id="' + esc(f.id) + '" role="button" tabindex="0" style="--i:' + i + '">' +
+      '<div class="doc-thumb" data-thumb="' + esc(f.id) + '"><span class="doc-badge">' + (TYPE_LABEL[f.kind] || 'FILE') + '</span></div>' +
+      '<div class="doc-meta">' +
+        (f.code ? '<span class="doc-code">' + esc(f.code) + '</span>' : '') +
+        '<b title="' + esc(f.name) + '">' + esc(f.name) + '</b>' +
+        '<span>' + esc(meta) + '</span>' +
+        '<small' + (f.note ? ' title="' + esc(f.note) + '"' : '') + '>' + (f.note ? esc(f.note) : '') + '</small>' +
+      '</div>' +
+      (f.builtin ? '' : '<button type="button" class="card-more" data-more="d:' + esc(f.id) + '" aria-label="文件操作" title="更多操作">⋯</button>') +
+    '</div>';
   }
 
   function render() {
     if (!root) return;
     if (view.folder && !foldersVisible().some(function (f) { return f.id === view.folder; })) view.folder = null;
     renderCrumb();
+    var plan = EXAM.plan;
+    var planText = plan ? '当前已上架 ' + plan.done + ' / ' + plan.target + ' 份，每日 08:30 自动续传下一批。' : '';
     if (!view.folder) {
+      var tops = childrenOf(null);
       root.className = 'bk-shelf bk-shelf-root';
-      root.innerHTML = foldersVisible().map(function (f, idx) {
-        var files = allFiles(f.id);
-        var kinds = {};
-        files.forEach(function (x) { kinds[x.kind] = 1; });
-        var labels = Object.keys(kinds).map(function (k) { return TYPE_LABEL[k] || k; }).slice(0, 3);
-        return '<div class="folder-card" data-f="' + esc(f.id) + '" role="button" tabindex="0" style="--i:' + idx + '">' +
-          '<button type="button" class="card-more" data-more="f:' + esc(f.id) + '" aria-label="文件夹操作" title="更多操作">⋯</button>' +
-          '<div class="folder-art">' +
-            '<i class="fp fp1"></i><i class="fp fp2"></i><i class="fp fp3"></i>' +
-            '<span class="f-body"><em>' + esc(labels.join(' · ') || 'EMPTY') + '</em></span>' +
-          '</div>' +
-          '<div class="folder-meta"><b>' + esc(f.name) + '</b>' +
-            '<span>' + esc(f.desc || '—') + '</span>' +
-            '<small>' + files.length + ' 份文件</small>' +
-          '</div>' +
-        '</div>';
-      }).join('') +
-      '<div class="shelf-tip"><b>整理资料</b><p>点右上角「＋ 新建文件夹」建立自己的分类；卡片右上角「⋯」可重命名、移动、删除。文件只保存在本机浏览器。</p></div>';
+      root.innerHTML = tops.map(function (f, idx) { return folderCardHTML(f, idx); }).join('') +
+      '<div class="shelf-tip"><b>目录与编号</b><p>文件按「目录号-序号」编号（如 0101-01），点文件夹进入分类目录。' + (planText ? ' ' + esc(planText) : '') + ' 文件保存在本站资源库，您上传的文件保存在本机浏览器。</p></div>';
     } else {
+      var kids = childrenOf(view.folder);
       var files = allFiles(view.folder);
       root.className = 'bk-shelf bk-shelf-files';
-      root.innerHTML = (files.length ? files.map(function (f, i) {
-        var meta = fmtSize(f.size) + (f.pages ? ' · ' + f.pages + ' 页' : '') + (f.added ? ' · ' + new Date(f.added).toLocaleDateString('zh-CN') : '');
-        return '<div class="doc-card" data-id="' + esc(f.id) + '" role="button" tabindex="0" style="--i:' + i + '">' +
-          '<div class="doc-thumb" data-thumb="' + esc(f.id) + '"><span class="doc-badge">' + (TYPE_LABEL[f.kind] || 'FILE') + '</span></div>' +
-          '<div class="doc-meta"><b title="' + esc(f.name) + '">' + esc(f.name) + '</b>' +
-            '<span>' + esc(meta) + '</span>' +
-            '<small' + (f.note ? ' title="' + esc(f.note) + '"' : '') + '>' + (f.note ? esc(f.note) : '') + '</small>' +
-          '</div>' +
-          (f.builtin ? '' : '<button type="button" class="card-more" data-more="d:' + esc(f.id) + '" aria-label="文件操作" title="更多操作">⋯</button>') +
-        '</div>';
-      }).join('') : '<div class="shelf-empty"><b>这个文件夹还是空的</b><p>点右上角「＋ 上传资料」，把您的试卷、教案或课件放进来。</p></div>');
+      var html = '';
+      if (kids.length) html += '<div class="shelf-folders">' + kids.map(function (f, idx) { return folderCardHTML(f, idx); }).join('') + '</div>';
+      html += files.map(function (f, i) { return docCardHTML(f, i); }).join('');
+      if (kids.length && !files.length) html += '<div class="shelf-subnote">本目录为分类目录，请点开上方文件夹查看资料。</div>';
+      if (!kids.length && !files.length) html += '<div class="shelf-empty"><b>这个文件夹还是空的</b><p>点右上角「＋ 上传资料」，把您的试卷、教案或课件放进来。</p></div>';
+      if (files.length || kids.length) html += '<div class="shelf-tip"><b>本目录</b><p>共 ' + subtreeFiles(view.folder).length + ' 份资料。' + (planText ? esc(planText) : '') + '</p></div>';
+      root.innerHTML = html;
     }
     buildThumbs();
   }
@@ -277,7 +347,7 @@
     if (!root || root.__bound) return;
     root.__bound = true;
     root.addEventListener('click', function (e) {
-      if (e.target.closest('.crumb-back')) return;
+      if (e.target.closest('.crumb-back') || e.target.closest('.crumb-link')) return;
       var more = e.target.closest('.card-more');
       if (more) { e.stopPropagation(); openCardMenu(more); return; }
       var fc = e.target.closest('.folder-card');
@@ -301,9 +371,7 @@
   var filesIndex = {};   // id -> file (当前视图)
 
   function findFile(id) {
-    var all = [];
-    foldersVisible().forEach(function (f) { all = all.concat(allFiles(f.id)); });
-    return all.filter(function (x) { return x.id === id; })[0];
+    return allFolderFiles().filter(function (x) { return x.id === id; })[0];
   }
 
   /* ---------------- 卡片「⋯」菜单 / 弹窗 / 提示 ---------------- */
@@ -320,8 +388,8 @@
     if (menuTarget === key && cardMenu.classList.contains('on')) { closeCardMenu(); return; }
     var kind = key.charAt(0), id = key.slice(2), items = [];
     if (kind === 'f') {
-      var f = folderById(id); if (!f) return;
-      var vis = foldersVisible();
+      var f = folderById(id); if (!f || f.lock) return;
+      var vis = childrenOf(f.parent || null);
       var pos = -1; vis.forEach(function (x, i) { if (x.id === id) pos = i; });
       items.push({ act: 'f-rename', label: '重命名', icon: '✎' });
       if (pos > 0 && f.id !== 'mine') items.push({ act: 'f-up', label: '前移', icon: '↑' });
@@ -371,10 +439,11 @@
       validate: function (v) { return folderNameOk(v, null); },
       onOk: function (v) {
         var r = folderNameOk(v, null); if (!r.ok) return false;
+        var parent = view.folder || null;
         var order = 200;
-        Object.keys(folderRecs).forEach(function (k) { var o = folderRecs[k]; if (!o.builtin && o.order >= order) order = o.order + 1; });
+        folders.forEach(function (f) { if ((f.parent || null) === parent && f.order >= order) order = f.order + 1; });
         var nid = 'f-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
-        folderSave({ id: nid, name: r.name, desc: '自定义文件夹', order: order });
+        folderSave({ id: nid, name: r.name, desc: '自定义文件夹', parent: parent, order: order });
         render();
         toast('已新建文件夹「' + r.name + '」');
         return true;
@@ -397,11 +466,12 @@
     });
   }
   function moveFolder(id, dir) {
-    var vis = foldersVisible();
+    var f0 = folderById(id); if (!f0 || f0.lock) return;
+    var vis = childrenOf(f0.parent || null);
     var i = -1; vis.forEach(function (f, k) { if (f.id === id) i = k; });
     if (i < 0) return;
     var j = i + dir;
-    if (j < 0 || j >= vis.length || vis[j].id === 'mine' || vis[i].id === 'mine') return;
+    if (j < 0 || j >= vis.length) return;
     var a = vis[i], b = vis[j];
     var ao = a.order, bo = b.order;
     if (ao === bo) { ao = bo + (dir > 0 ? -0.5 : 0.5); bo = bo + (dir > 0 ? 0.5 : -0.5); }
@@ -412,23 +482,24 @@
   function deleteFolder(id) {
     var f = folderById(id); if (!f) return;
     if (f.id === 'mine') { toast('「我的上传」是默认收纳夹，不能删除'); return; }
+    if (f.lock) { toast('系统分类目录已锁定，不能删除'); return; }
     var inside = uploads.filter(function (x) { return x.folder === id; });
-    var hasBuiltin = BUILTIN.some(function (x) { return x.folder === id; });
+    var kids = folders.filter(function (x) { return !x.hidden && (x.parent || null) === id; });
     var sub = inside.length
       ? '里面有 ' + inside.length + ' 份文件，删除后这些文件会移到「我的上传」，不会丢失。'
       : '删除后无法恢复。';
-    if (hasBuiltin) sub += ' 内置示例会一并隐藏。';
+    if (kids.length) sub += ' 子文件夹会移到上一级目录。';
     openDialog({
       mode: 'confirm', title: '删除文件夹「' + f.name + '」？', sub: sub, okText: '删除', danger: true,
       onOk: function () {
-        var jobs = inside.map(function (rec) { rec.folder = 'mine'; return idbPut(rec); });
+        var jobs = inside.map(function (rec) { rec.folder = 'mine'; rec.code = ''; return idbPut(rec); });
+        kids.forEach(function (k) { folderSave({ id: k.id, parent: f.parent || null }); });
         Promise.all(jobs).then(function () {
-          if (f.builtin) return folderSave({ id: id, hidden: true });
           delete folderRecs[id];
           rebuildFolders();
           return tx('readwrite', function (s) { s.delete(id); }, FOLDER_STORE).catch(function () {});
         }).then(function () {
-          if (view.folder === id) view.folder = null;
+          if (view.folder === id) view.folder = f.parent || null;
           render();
           toast('已删除文件夹「' + f.name + '」');
         });
@@ -485,11 +556,12 @@
   }
   function moveFile(id) {
     var rec = uploads.filter(function (x) { return x.id === id; })[0]; if (!rec) return;
-    var opts = foldersVisible().map(function (f) { return { value: f.id, label: f.name, current: f.id === rec.folder }; });
+    var opts = foldersVisible().map(function (f) { return { value: f.id, label: folderPath(f).map(folderLabel).join(' / '), current: f.id === rec.folder }; });
     openDialog({
       mode: 'pick', title: '移动文件到…', sub: rec.name, options: opts, okText: '移动到这里',
       onOk: function (v) {
         if (!v || v === rec.folder) { toast('文件已经在这个文件夹里了'); return false; }
+        rec.code = nextCode(v);
         rec.folder = v;
         idbPut(rec);
         render();
@@ -581,7 +653,7 @@
 
   /* ---------------- 缩略图 ---------------- */
   function buildThumbs() {
-    if (!root || view.folder == null) return;
+    if (!root) return;
     var cards = root.querySelectorAll('.doc-card');
     cards.forEach(function (card) {
       var id = card.getAttribute('data-id');
@@ -2057,7 +2129,7 @@
         folder: folder, name: file.name, size: file.size, type: file.type || '',
         added: Date.now(), blob: file
       };
-      p = p.then(function () { return idbPut(rec); }).then(function () {
+      p = p.then(function () { rec.code = nextCode(folder); return idbPut(rec); }).then(function () {
         uploads.push(rec);
       });
     });

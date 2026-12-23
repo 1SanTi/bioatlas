@@ -313,6 +313,11 @@ let state = 'start';            /* start | opening | reader */
 let viewMode = 'spread';       /* spread | flat */
 let openB = null, openSpread = 0, busy = false;
 const closed = [];
+const ZONES = (D.bookZones && D.bookZones.length) ? D.bookZones
+  : [{ id: 'junior', name: '初中区' }, { id: 'senior', name: '高中区' }, { id: 'university', name: '大学区' }];
+let activeZone = ZONES[0].id;
+function zoneOf(g) { return (g.userData.book && g.userData.book.zone) || 'junior'; }
+function booksInZone(z) { return closed.filter((g) => zoneOf(g) === z); }
 
 function makeClosed(b) {
   const g = new THREE.Group();
@@ -367,9 +372,29 @@ function refreshClosedCovers() {
   else if (!pending) coverRetryN = 0;
 }
 
+function zonePositions(n, narrow) {
+  if (!n) return [];
+  if (n === 1) return [[0, .3]];
+  if (n === 2) return narrow ? [[-.82, 1.25], [.82, 1.25]] : [[-1.06, .25], [1.06, .2]];
+  if (n === 3) return narrow ? [[0, .45], [-.82, -1.15], [.82, -1.15]] : [[-2.0, .25], [0, .42], [2.0, .2]];
+  if (n === 4) return narrow ? [[-.82, 1.25], [.82, 1.25], [-.82, -1.15], [.82, -1.15]] : [[-2.72, .25], [-.9, .5], [.9, .12], [2.72, .38]];
+  /* 5 本及以上：按行排布（窄屏 2 列 / 宽屏 3 列），供后续分区扩充 */
+  const cols = narrow ? 2 : 3, rows = Math.ceil(n / cols), pos = [];
+  const xg = narrow ? .84 : 1.55, zg = narrow ? 2.0 : 1.75;
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / cols), col = i % cols;
+    const inRow = Math.min(cols, n - row * cols);
+    pos.push([(col - (inRow - 1) / 2) * 2 * xg, (row - (rows - 1) / 2) * zg + .25]);
+  }
+  return pos;
+}
 function preset(name) {
   const narrow = wrap.clientWidth / Math.max(1, wrap.clientHeight) < .9;
   if (name === 'start') {
+    const n = booksInZone(activeZone).length;
+    if (n === 0) return narrow ? { az: 0, el: 1.06, dist: 13.2, tx: 0, ty: .1, tz: .25 } : { az: 0, el: 1.08, dist: 8.2, tx: 0, ty: .12, tz: .35 };
+    if (n === 1) return narrow ? { az: 0, el: 1.0, dist: 10.8, tx: 0, ty: .1, tz: .2 } : { az: 0, el: 1.02, dist: 5.3, tx: 0, ty: .1, tz: .3 };
+    if (n <= 3) return narrow ? { az: 0, el: 1.0, dist: 13.4, tx: 0, ty: .1, tz: .25 } : { az: 0, el: 1.04, dist: 7.2, tx: 0, ty: .1, tz: .4 };
     return narrow
       ? { az: 0, el: 1.0, dist: 13.4, tx: 0, ty: .1, tz: .25 }
       : { az: 0, el: 1.06, dist: 7.9, tx: 0, ty: .12, tz: .45 };
@@ -381,9 +406,13 @@ function preset(name) {
 }
 function layout() {
   const narrow = wrap.clientWidth / Math.max(1, wrap.clientHeight) < .9;
-  const pos = narrow ? [[-.82, 1.25], [.82, 1.25], [-.82, -1.15], [.82, -1.15]] : [[-2.72, .25], [-.9, .5], [.9, .12], [2.72, .38]];
+  const list = booksInZone(activeZone);
+  const pos = zonePositions(list.length, narrow);
   const yaw = [.11, -.07, .07, -.12];
-  closed.forEach((g, i) => { g.userData.home.set(pos[i][0], 0, pos[i][1]); g.userData.yaw = yaw[i]; });
+  list.forEach((g, i) => {
+    g.userData.home.set(pos[i][0], 0, pos[i][1]);
+    g.userData.yaw = list.length === 1 ? 0 : yaw[i % yaw.length];
+  });
   if (state === 'start') Object.assign(goal, preset('start'));
   return narrow;
 }
@@ -675,6 +704,10 @@ function pick(e, objs) {
   while (o && !o.userData.book) o = o.parent;
   return o;
 }
+function pickActive(e) {
+  const list = closed.filter((g) => g.visible && zoneOf(g) === activeZone);
+  return pick(e, list);
+}
 function pickSide(e) {
   if (!openB) return null;
   const r = wrap.getBoundingClientRect();
@@ -833,7 +866,7 @@ function startPinch() {
 
 wrap.addEventListener('pointerdown', (e) => {
   /* 按钮/提示在 #glWrap 内部：点在它们上面不进入 3D 手势（否则点 ☰ 会顺带旋转/点书） */
-  if (e.target && e.target.closest && e.target.closest('.gl-fab,.gl-hintbar')) return;
+  if (e.target && e.target.closest && e.target.closest('.gl-fab,.gl-hintbar,.gl-zones,.gl-zonebar,.gl-zoneempty')) return;
   /* 3D 书页笔记开启时：单指在书页上写/擦；第二根手指则放弃这一笔，转为双指缩放/旋转 */
   if (inkOnNow() && openB && !busy) {
     if (!inkDraw && pointers.size === 0) {
@@ -929,7 +962,7 @@ wrap.addEventListener('pointermove', (e) => {
       return;
     }
   }
-  if (state === 'start') setHover(pick(e, closed));
+  if (state === 'start') setHover(pickActive(e));
   else if (state === 'reader' && openB) {
     const side = pickSide(e);
     hoverSide = side; curl(side);
@@ -957,7 +990,7 @@ function endPointer(e) {
   down = null; dragging = false; multi = false; wrap.classList.remove('dragging');
   if (wasDrag) return;
   if (state === 'start') {
-    const g = pick(e, closed);
+    const g = pickActive(e);
     if (g) openFrom(g);
   } else if (state === 'reader' && openB) {
     const side = pickSide(e);
@@ -1082,7 +1115,7 @@ function frame(now) {
       g.rotation.set(u.tilt, u.yaw + (reduced ? 0 : Math.sin(t * .5 + u.phase) * .014), 0);
       u.pivot.rotation.z = u.cover;
       u.first.visible = u.cover > .1;
-      g.visible = state === 'start' && u.sink < .985;
+      g.visible = state === 'start' && u.sink < .985 && zoneOf(g) === activeZone;
     });
   }
 
@@ -1195,7 +1228,8 @@ api.leave = function () {
   state = 'start';
   if (openB) { scene.remove(openB); openB = null; }
   closed.forEach((g) => { const u = g.userData; u.sink = 1; g.visible = true; u.cover = 0; u.lift = 0; u.tilt = 0; u.hov = false; });
-  Object.assign(goal, preset('start'));
+  layout();
+  updateZoneUI();
   refreshClosedCovers();
 };
 /* 翻页纸当前角度与可见性（自动化测试用） */
@@ -1236,6 +1270,62 @@ api.bookPoint = function (i) {
   const r = wrap.getBoundingClientRect();
   return { x: r.left + (tmpV.x + 1) / 2 * r.width, y: r.top + (1 - tmpV.y) / 2 * r.height };
 };
+/* ---------- 教材分区（初中区 / 高中区 / 大学区） ---------- */
+function updateZoneUI() {
+  const z = ZONES.filter((x) => x.id === activeZone)[0] || ZONES[0];
+  const list = booksInZone(activeZone);
+  const n = list.length;
+  document.querySelectorAll('.gl-zonebtn').forEach((el) => {
+    const on = el.dataset.zone === activeZone;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const cnt = el.querySelector('i');
+    if (cnt) cnt.textContent = booksInZone(el.dataset.zone).length + ' 本';
+  });
+  const nameEl = document.getElementById('glZoneName');
+  const subEl = document.getElementById('glZoneSub');
+  if (nameEl) nameEl.textContent = z.name + (z.label ? ' · ' + z.label : '');
+  if (subEl) subEl.textContent = n
+    ? n + ' 本教材 · ' + list.reduce((s, g) => s + (g.userData.book.pages || 0), 0) + ' 页 · 点击书本翻开'
+    : (z.desc || '本区暂无教材');
+  const empty = document.getElementById('glZoneEmpty');
+  if (empty) {
+    empty.classList.toggle('on', n === 0);
+    const et = document.getElementById('glZoneEmptyTitle');
+    const es = document.getElementById('glZoneEmptySub');
+    const jump = document.getElementById('glZoneJump');
+    if (n === 0) {
+      if (activeZone === 'senior') {
+        if (et) et.textContent = '高中区教材待接入';
+        if (es) es.textContent = 'IMA 里的「高中生物教材」属于订阅知识库，技能导出受权限限制（220030）。请在 IMA 客户端把教材导出为 PDF 到本机，之后即可继续转成 3D 教材放进这里。';
+        if (jump) { jump.textContent = '先看大学区 →'; jump.dataset.go = 'university'; }
+      } else {
+        if (et) et.textContent = z.name + '暂无教材';
+        if (es) es.textContent = '这个分区还没有可用的 3D 教材。';
+        if (jump) { jump.textContent = '返回初中区 →'; jump.dataset.go = 'junior'; }
+      }
+    }
+  }
+}
+function setZone(id) {
+  if (state !== 'start' || busy) return;
+  if (!ZONES.some((z) => z.id === id) || id === activeZone) return;
+  activeZone = id;
+  setHover(null);
+  layout();
+  Object.assign(goal, preset('start'));
+  updateZoneUI();
+}
+document.querySelectorAll('.gl-zonebtn').forEach((b) => {
+  b.addEventListener('click', () => setZone(b.dataset.zone));
+});
+(function () {
+  const jump = document.getElementById('glZoneJump');
+  if (jump) jump.addEventListener('click', () => setZone(jump.dataset.go || 'university'));
+})();
+api.setZone = setZone;
+api.activeZone = () => activeZone;
+api.zones = () => ZONES.map((z) => ({ id: z.id, name: z.name, count: booksInZone(z.id).length }));
 api.panel = function (on) {
   visible = !!on; wrap.style.display = on ? '' : 'none';
   /* 阅读器在平面模式时（笔记），即使书桌面板可见也不能抢显示 */
@@ -1256,6 +1346,7 @@ if (fb) fb.style.display = 'none';
 if (fbHead) fbHead.style.display = 'none';
 layout();
 resize();
+updateZoneUI();
 window.addEventListener('resize', function () { layout(); resize(); });
 api.panel(document.body.dataset.panel == null || document.body.dataset.panel === '0');
 /* ?dbg=1：屏幕左上角显示状态（自动化验收用，不影响正常使用） */
