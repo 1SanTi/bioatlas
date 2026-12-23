@@ -21,6 +21,13 @@
       type: 'pdf', size: 398438, pages: 8,
       url: 'assets/papers/2026湖南省初中学业水平考试生物学模拟试卷（终稿）.pdf',
       note: '示例 · 来自知识库「03-试卷命制与修改」'
+    },
+    {
+      id: 'builtin-hunan-2025-teacher-7bio', folder: 'papers', builtin: true,
+      name: '2025年下学期教师教育质量监测试题卷（乡镇）七年级生物.pdf',
+      type: 'pdf', size: 4336856, pages: 2,
+      url: 'assets/papers/2025年下学期教师教育质量监测试题卷（乡镇）七年级生物.pdf',
+      note: '七年级生物 · 2025年下学期教师教育质量监测（乡镇）'
     }
   ];
 
