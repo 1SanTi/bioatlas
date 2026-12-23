@@ -1294,7 +1294,7 @@
       if (depth === 0) return '';
       var path = view.tab === 'book'
         ? [view.vol, view.chapter].filter(Boolean).join(' / ')
-        : (view.cat ? '全部类别 / ' + view.cat : '');
+        : (view.cat === '__all' ? '全部类别' : (view.cat ? '全部类别 / ' + view.cat : ''));
       return '<div class="mp-crumb"><button type="button" class="mp-back" data-mp-act="back">‹ 返回</button><span class="mp-path">' + esc(tabLabel + (path ? ' / ' + path : '')) + '</span></div>';
     }
     function modelsFrom(ids, showBook) {
