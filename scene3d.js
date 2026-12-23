@@ -175,7 +175,7 @@ const texCache = new Map(), texBusy = new Map();      /* 低清 */
 const hiCache = new Map(), hiBusy = new Map();        /* 高清 */
 const MAXTEX = 14, MAXHI = 4;
 const LOW_H = 1400, HI_H = 3072;
-let hiMode = false, hiAskK = -1;
+let hiMode = false, hiAskK = -1, hiZoneSince = 0;
 
 function touchMap(map, key) { const v = map.get(key); if (!v) return; map.delete(key); map.set(key, v); }
 function liveKeys() {
@@ -588,7 +588,7 @@ function paintSpread(k) {
     setMap(u.rm, ts[1]);
   });
   preloadNext(b, k);
-  if (zoomRatio() >= HI_MIN) requestHi(k);
+  hiZoneSince = 0;
   redrawInk();
 }
 /* turn: 0=平摊在右页，PI=完全翻到左页；中间状态纸会自然弯曲 */
@@ -644,7 +644,7 @@ function flip(dir, cb) {
   const destK = k + dir;
   const need = [front, back, 2 * destK + 1, 2 * destK + 2];
   const all = Promise.all(need.map((n) => pageTex(b, n)));
-  if (zoomRatio() >= HI_MIN) requestHi(destK);      /* 放大时顺手把下一页的高清贴图备好 */
+  if (hiMode) requestHi(destK);      /* 已在看高清时顺手把下一页的高清贴图备好 */
   let kicked = false;
   const kick = () => {
     if (kicked) return; kicked = true;
@@ -675,8 +675,9 @@ function flip(dir, cb) {
       hideSheet();
       redrawInk();
       busy = false;
-      hiMode = false; hiAskK = -1;
-      if (zoomRatio() >= HI_MIN) requestHi(destK);
+      const zoomed = zoomRatio() >= HI_MIN;
+      hiMode = false; hiAskK = -1; hiZoneSince = 0;
+      if (zoomed) requestHi(destK);
       preloadNext(b, destK);
       if (cb) cb(destK);
       if (waiting) {
@@ -1148,8 +1149,13 @@ function frame(now) {
   /* 放大 ≥ HI_MIN 自动换 300dpi 高清贴图（翻页/缩放后都检查）；缩回则换回低清省显存 */
   if (state === 'reader' && openB && !busy) {
     const zr = zoomRatio();
-    if (!hiMode && zr >= HI_MIN) requestHi(openSpread);
-    else if (hiMode && zr < HI_MIN * .92) {
+    if (!hiMode && zr >= HI_MIN) {
+      if (!hiZoneSince) hiZoneSince = now;
+      if (now - hiZoneSince > 250) requestHi(openSpread);
+    } else if (!hiMode) {
+      hiZoneSince = 0;
+    } else if (hiMode && zr < HI_MIN * .92) {
+      hiZoneSince = 0;
       hiMode = false; hiAskK = -1;
       const bb = openB.userData.book, uu = openB.userData;
       const lk = bb.id + ':' + (2 * openSpread + 1), rk = bb.id + ':' + (2 * openSpread + 2);
@@ -1203,7 +1209,7 @@ api.enter = function (book, k, mode) {
     setMap(u.lm, ts[0]); setMap(u.rm, ts[1]);
   }).catch(() => { if (waiting && api.onWait) api.onWait(false); });
   preloadNext(book, k);
-  if (zoomRatio() >= HI_MIN) requestHi(k);
+  hiZoneSince = 0;
   redrawInk();
 };
 api.show = function (k, cb) {

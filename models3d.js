@@ -1920,7 +1920,14 @@ function boot() {
   function select(index) {
     const meta = META[index]; if (!meta) return;
     api.current = index; currentModel = meta;
-    if (currentGroup) { stage.remove(currentGroup); currentGroup.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); }
+    if (currentGroup) {
+      stage.remove(currentGroup);
+      currentGroup.traverse(function (o) {
+        if (o.geometry) o.geometry.dispose();
+        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        ms.forEach(function (m) { if (m && m.dispose) m.dispose(); });
+      });
+    }
     const g = new THREE.Group();
     const builder = BUILDERS[meta.id];
     const parts = builder ? builder(g) : [];
