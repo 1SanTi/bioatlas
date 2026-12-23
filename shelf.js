@@ -2146,11 +2146,12 @@
     wb._drawnPts = wb.cur_stroke ? wb.cur_stroke.pts.length / 2 : 0;
   }
   /* 书写时只补画新增的一小段（不再整页重绘），与手指同步 */
+  /* 增量直绘：每段线都画到当前手指的真实位置（不再画到中点/做平滑预测），落笔即出墨、笔尖紧跟手指；抬笔后再由 wbPaint 统一圆滑重绘 */
   function wbLivePaint() {
     var s = wb.cur_stroke, cv = wbCanvas;
     if (!s || !cv || !wb._w) return;
     var n = s.pts.length / 2, w = wb._w, h = wb._h;
-    if (wb._liveStroke !== s || wb._drawnPts >= n || wb._drawnPts < 1 || wbK() !== wb._k) { wbPaint(); return; }
+    if (wb._liveStroke !== s || wb._drawnPts > n || wb._drawnPts < 1 || wbK() !== wb._k) { wbPaint(); return; }
     var ctx = cv.getContext('2d'), pts = s.pts, mk = s.m === 'marker';
     ctx.save();
     ctx.setTransform(wb._k, 0, 0, wb._k, 0, 0);
@@ -2158,17 +2159,16 @@
     ctx.strokeStyle = s.c || '#1f2937';
     ctx.lineWidth = Math.max(1, (s.w || 0.0038) * w * (mk ? 3.4 : 1));
     ctx.globalAlpha = mk ? 0.3 : 1;
+    if (n <= 1) {
+      /* 刚落笔：先点一个圆点，不等第一段移动 */
+      ctx.beginPath(); ctx.arc(pts[0] * w, pts[1] * h, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fillStyle = s.c || '#1f2937'; ctx.fill();
+      wb._drawnPts = 1; ctx.restore(); return;
+    }
     for (var i = Math.max(1, wb._drawnPts); i < n; i++) {
+      var px = pts[(i - 1) * 2] * w, py = pts[(i - 1) * 2 + 1] * h;
       var x = pts[i * 2] * w, y = pts[i * 2 + 1] * h;
-      ctx.beginPath();
-      if (i === 1) { ctx.moveTo(pts[0] * w, pts[1] * h); ctx.lineTo(x, y); }
-      else {
-        var x1 = pts[(i - 1) * 2] * w, y1 = pts[(i - 1) * 2 + 1] * h;
-        var x0 = pts[(i - 2) * 2] * w, y0 = pts[(i - 2) * 2 + 1] * h;
-        ctx.moveTo((x0 + x1) / 2, (y0 + y1) / 2);
-        ctx.quadraticCurveTo(x1, y1, (x1 + x) / 2, (y1 + y) / 2);
-      }
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
     }
     ctx.restore();
     wb._drawnPts = n;
@@ -2340,6 +2340,8 @@
     wb.sm = { sx: p.x, sy: p.y, lx: p.x, ly: p.y };
     /* 落笔瞬间不整页重绘（大画布会推迟笔迹出现）；画布上已有内容保持，新笔画接入增量绘制 */
     wb._liveStroke = wb.cur_stroke; wb._drawnPts = 1;
+    /* 按下即显示笔尖墨点，不等 pointermove */
+    wbLivePaint();
   }
   function wbMove(e) {
     var pt = wb.ptrs[e.pointerId];
@@ -2374,23 +2376,24 @@
     var sm = wb.sm; if (!sm) return;
     var evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
     var r = wbSheet.getBoundingClientRect(), rw = r.width || 1, rh = r.height || 1;
-    var step = 0.9 * 0.9;
+    var minD = 0.45, minD2 = minD * minD;
     for (var k2 = 0; k2 < evs.length; k2++) {
       var ex = evs[k2].clientX, ey = evs[k2].clientY;
       if (sm.erasing) {
         wbEraseAt(Math.max(0, Math.min(1, (ex - r.left) / rw)), Math.max(0, Math.min(1, (ey - r.top) / rh)));
         continue;
       }
-      if (!wb.cur_stroke) continue;
-      /* 平滑系数 0.8：笔尖紧跟手指，只滤掉高频抖动 */
-      sm.sx = sm.lx + (ex - sm.lx) * 0.8; sm.sy = sm.ly + (ey - sm.ly) * 0.8;
-      var dx = sm.sx - sm.lx, dy = sm.sy - sm.ly;
-      if (dx * dx + dy * dy < step) continue;
-      sm.lx = sm.sx; sm.ly = sm.sy;
-      wb.cur_stroke.pts.push(
-        Math.max(0, Math.min(1, (sm.sx - r.left) / rw)),
-        Math.max(0, Math.min(1, (sm.sy - r.top) / rh))
-      );
+      var st = wb.cur_stroke; if (!st) continue;
+      var u = Math.max(0, Math.min(1, (ex - r.left) / rw));
+      var v = Math.max(0, Math.min(1, (ey - r.top) / rh));
+      var m = st.pts.length;
+      if (m >= 2) {
+        /* 采点不去抖、不做低通滤波：只合并亚像素重复点，笔尖位置 = 手指当前位置 */
+        var lx = st.pts[m - 2] * rw, ly = st.pts[m - 1] * rh;
+        var dx = u * rw - lx, dy = v * rh - ly;
+        if (dx * dx + dy * dy < minD2) continue;
+      }
+      st.pts.push(u, v);
     }
     wbLivePaint();
   }
@@ -2449,12 +2452,13 @@
     wb.cur_stroke = null; wb.sm = null; wb.ptrId = null;
     wb.view._user = false;
     wbEl.classList.add('on'); wbEl.setAttribute('aria-hidden', 'false');
-    wbSetFull(true);
+    wbSetFull(true, false);
     if (wbPen) wbPen.classList.remove('open');
     if (wbPot) wbPot.setAttribute('aria-expanded', 'false');
     wbLoad();
     wbPaintUI();
-    requestAnimationFrame(function () { wbLayout(); setTimeout(wbLayout, 150); });
+    /* 打开时最多重排两次（首帧 + 实际布局稳定后），避免多个 rAF/定时器叠加整页重绘拖慢落笔 */
+    requestAnimationFrame(function () { wbLayout(); setTimeout(function () { if (wb.open) wbLayout(); }, 120); });
   }
   function wbClose() {
     if (!wbEl || !wb.open) return;
@@ -2515,7 +2519,7 @@
     handle.addEventListener('pointerup', finish);
     handle.addEventListener('pointercancel', finish);
   }
-  function wbSetFull(on) {
+  function wbSetFull(on, defer) {
     if (!wbEl) return;
     wbEl.classList.toggle('wb-big', !!on);
     if (wbCard) wbCard.classList.toggle('big', !!on);
@@ -2525,7 +2529,7 @@
       wbFull.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     wbLayout();
-    requestAnimationFrame(function () { if (wb.open) wbLayout(); });
+    if (defer !== false) requestAnimationFrame(function () { if (wb.open) wbLayout(); });
   }
 
   function init() {
@@ -2804,8 +2808,8 @@
       var swb1 = document.getElementById('shelfWbBtn'), swb2 = document.getElementById('docWbBtn');
       if (swb1) swb1.addEventListener('click', wbOpen);
       if (swb2) swb2.addEventListener('click', wbOpen);
-      wbBody.addEventListener('pointerdown', wbDown);
-      wbBody.addEventListener('pointermove', wbMove);
+      wbBody.addEventListener('pointerdown', wbDown, { passive: false });
+      wbBody.addEventListener('pointermove', wbMove, { passive: false });
       wbBody.addEventListener('pointerup', wbUp);
       wbBody.addEventListener('pointercancel', wbUp);
       wbBody.addEventListener('contextmenu', function (e) { e.preventDefault(); });

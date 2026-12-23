@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="room">
@@ -84,6 +84,7 @@
       <canvas id="modelCanvas"></canvas>
       <div class="model-labels" id="modelLabels"></div>
       <div class="stage-tools">
+        <button id="modelLabelBtn" type="button" class="st-btn on" aria-pressed="true" title="隐藏模型标签">标注</button>
         <button id="modelInfoBtn" type="button" class="st-btn" aria-expanded="false" aria-controls="modelDrawer">模型说明</button>
         <button id="modelAuto" type="button" class="st-btn st-ico" title="自动旋转" aria-label="自动旋转">⟳</button>
         <button id="modelReset" type="button" class="st-btn st-ico" title="重置视角" aria-label="重置视角">⟲</button>
@@ -94,9 +95,9 @@
         <button type="button" class="mn-arrow" id="modelPrev" aria-label="上一个模型">‹</button>
         <span class="mn-now"><b id="modelNow">动物细胞</b><small id="modelNowSub">1 / 10</small></span>
         <button type="button" class="mn-arrow" id="modelNext" aria-label="下一个模型">›</button>
-        <button type="button" class="mn-pick" id="modelPick" aria-expanded="false" aria-controls="modelList">全部模型 ▾</button>
+        <button type="button" class="mn-pick" id="modelPick" aria-expanded="false" aria-controls="modelList">选择模型 ▾</button>
       </div>
-      <div class="model-list" id="modelList" role="listbox" aria-label="选择模型"></div>
+      <div class="model-list" id="modelList" role="dialog" aria-modal="true" aria-label="选择模型"></div>
       <div class="stage-load" id="modelLoad">正在构建 3D 模型…</div>
       <aside class="s-drawer model-side" id="modelDrawer" aria-label="模型说明">
         <button class="s-drawer-x" id="modelDrawerX" type="button" aria-label="收起说明">✕</button>
@@ -386,11 +387,11 @@
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
 <script src="data.js?v=8"></script>
-<script src="app.js?v=46"></script>
-<script src="shelf.js?v=14"></script>
+<script src="app.js?v=47"></script>
+<script src="shelf.js?v=15"></script>
 <script type="module" src="scene3d.js?v=25"></script>
 <script type="module" src="lab3d.js?v=9"></script>
-<script type="module" src="models3d.js?v=8"></script>
+<script type="module" src="models3d.js?v=9"></script>
 
 </body>
 </html>
