@@ -92,580 +92,1241 @@ function boot() {
   /* ============================================================
      模型构建器
      ============================================================ */
+
   const BUILDERS = {};
 
+  /* ---------- v18 共用建模辅助 ---------- */
+  // 沿曲线生成变半径圆管（树突、轴突、鞭毛、微丝等）
+  function taper(g, pts, r0, r1, mat, seg, radial) {
+    seg = seg || 20; radial = radial || 7;
+    const curve = new THREE.CatmullRomCurve3(pts.map(function (a) { return new THREE.Vector3(a[0], a[1], a[2]); }), false);
+    const frames = curve.computeFrenetFrames(seg, false);
+    const pos = [], idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg, p = curve.getPointAt(t), r = r0 + (r1 - r0) * t;
+      const N = frames.normals[i], B = frames.binormals[i];
+      for (let j = 0; j < radial; j++) {
+        const a = j / radial * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        pos.push(p.x + r * (c * N.x + s * B.x), p.y + r * (c * N.y + s * B.y), p.z + r * (c * N.z + s * B.z));
+      }
+    }
+    for (let i = 0; i < seg; i++) for (let j = 0; j < radial; j++) {
+      const a = i * radial + j, b = i * radial + (j + 1) % radial, c = (i + 1) * radial + j, d = (i + 1) * radial + (j + 1) % radial;
+      idx.push(a, c, b, b, c, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return add(g, geo, mat, 0, 0, 0);
+  }
+  // 两点之间的圆柱
+  function strut(g, a, b, r, mat, radial) {
+    const dv = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const len = dv.length() || 0.001;
+    const m = add(g, new THREE.CylinderGeometry(r, r, len, radial || 8, 1), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dv.normalize());
+    return m;
+  }
+  // 两点之间的胶囊（髓鞘）
+  function capsuleBetween(g, a, b, r, mat) {
+    const dv = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const len = dv.length() || 0.001;
+    const m = add(g, new THREE.CapsuleGeometry(r, Math.max(0.01, len - r * 2), 6, 14), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dv.normalize());
+    return m;
+  }
+  // 椭球
+  function blob(g, mat, x, y, z, sx, sy, sz, seg) {
+    const m = add(g, new THREE.SphereGeometry(1, seg || 28, seg ? Math.round(seg * 0.7) : 20), mat, x, y, z);
+    m.scale.set(sx, sy, sz); return m;
+  }
+  // 切开式细胞核（朝向默认相机方位留出缺口，露出核仁）
+  const nucleusCutMat = () => P({ color: 0x8a63cf, roughness: 0.32, side: THREE.DoubleSide });
+  const nucleolusMat = () => S({ color: 0x4c2d94, roughness: 0.4 });
+  function cutNucleus(g, x, y, z, r, lobe) {
+    const n = add(g, new THREE.SphereGeometry(r, 36, 24, Math.PI * 0.92, Math.PI * 1.5, 0, Math.PI), nucleusCutMat(), x, y, z, 0, 0, lobe || 0);
+    add(g, new THREE.SphereGeometry(r * 0.38, 20, 14), nucleolusMat(), x + r * 0.1, y + r * 0.08, z + r * 0.12);
+    return n;
+  }
+  // 线粒体（半透明外膜 + 内部褶皱）
+  const mitoOuter = () => P({ color: 0xd9554f, roughness: 0.35, transparent: true, opacity: 0.72 });
+  const mitoInner = () => S({ color: 0xa8373a, roughness: 0.5 });
+  function mito(g, x, y, z, rotZ, rotY, len, r) {
+    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.set(0, rotY || 0, rotZ || 0); g.add(grp);
+    add(grp, new THREE.CapsuleGeometry(r, len, 8, 16), mitoOuter(), 0, 0, 0);
+    const pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12, yy = (t - 0.5) * (len + r * 1.0);
+      pts.push([Math.sin(t * Math.PI * 3) * r * 0.42, yy, Math.cos(t * Math.PI * 3) * r * 0.42]);
+    }
+    taper(grp, pts, r * 0.16, r * 0.16, mitoInner(), 24, 5);
+    return grp;
+  }
+
+  /* ============================================================
+     1. 动物细胞 —— 七上·第一单元 第二章 认识细胞（图1-13，第26页）
+     教材图：淡黄/肤色球形切面，顶部偏左为紫色细胞核（内含深色核仁），
+     红色线粒体（切开可见褶皱）散布在细胞质中，外缘为细胞膜；共 4 个标注。
+     ============================================================ */
   BUILDERS['animal-cell'] = function (g) {
-    add(g, new THREE.SphereGeometry(1.32, 48, 32), membraneMat());
-    add(g, new THREE.SphereGeometry(1.24, 32, 22), cytoMat());
-    // 细胞核
-    const nuc = add(g, new THREE.SphereGeometry(0.46, 32, 24), nucleusMat(), 0.12, 0.12, 0.06);
-    add(g, new THREE.SphereGeometry(0.17, 18, 14), S({ color: 0x52338f, roughness: 0.4 }), 0.2, 0.16, 0.3);
-    add(g, new THREE.SphereGeometry(0.5, 24, 18), P({ color: 0x9b7ae0, transparent: true, opacity: 0.18, roughness: 0.2, depthWrite: false }), 0.12, 0.12, 0.06);
-    // 线粒体
-    [[-0.72, 0.42, 0.34, 0.6], [0.62, -0.5, 0.5, -0.8], [-0.55, -0.55, -0.32, 1.4], [0.18, 0.74, -0.55, 2.1], [0.82, 0.28, -0.2, 0.3]].forEach(function (p, i) {
-      const m = add(g, new THREE.CapsuleGeometry(0.1, 0.26, 6, 14), mitoMat(), p[0], p[1], p[2]);
-      m.rotation.set(0.4 + i, p[3], 0.3 + i * 0.5);
-      add(m, new THREE.CapsuleGeometry(0.05, 0.2, 4, 10), S({ color: 0xf3a26b, roughness: 0.5 }), 0, 0, 0);
+    // 细胞被切去上半部，露出浅黄色细胞质和内部细胞器
+    const bowl = new THREE.Group(); g.add(bowl);
+    const R = 1.38, theta0 = Math.PI * 0.36;
+    // 细胞膜（粉红薄层，半透明，切开边缘略厚）
+    const mem = add(bowl, new THREE.SphereGeometry(R, 56, 34, 0, Math.PI * 2, theta0, Math.PI - theta0), P({ color: 0xf4a9a4, roughness: 0.22, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false }));
+    mem.renderOrder = 3;
+    add(bowl, new THREE.TorusGeometry(R * Math.sin(theta0), 0.035, 10, 64), S({ color: 0xf08f92, roughness: 0.35 }), 0, R * Math.cos(theta0), 0, Math.PI / 2, 0, 0);
+    // 细胞质：内壁与切面
+    const cyt = add(bowl, new THREE.SphereGeometry(R - 0.07, 48, 28, 0, Math.PI * 2, theta0, Math.PI - theta0), P({ color: 0xf6d9a8, roughness: 0.4, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }));
+    cyt.renderOrder = 2;
+    const floor = add(bowl, new THREE.CircleGeometry(R * Math.sin(theta0) - 0.05, 48), P({ color: 0xf8dcae, roughness: 0.45, transparent: true, opacity: 0.72, side: THREE.DoubleSide }), 0, R * Math.cos(theta0) - 0.06, 0, -Math.PI / 2, 0, 0);
+    floor.renderOrder = 1;
+    // 细胞核（顶部偏左，切开露出核仁）
+    cutNucleus(bowl, -0.42, 0.98, 0.08, 0.48, 0.15);
+    add(bowl, new THREE.SphereGeometry(0.5, 32, 22, 0, Math.PI * 2, 0.6 * Math.PI, 0.4 * Math.PI), P({ color: 0x7a54bd, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), -0.42, 0.98, 0.08);
+    // 线粒体（红色，内部褶皱）
+    mito(bowl, 0.48, 0.68, 0.26, 0.35, 0.4, 0.26, 0.13);
+    mito(bowl, 0.02, 0.62, 0.55, -0.5, 0.2, 0.22, 0.12);
+    mito(bowl, 0.70, 0.62, -0.28, 0.1, 1.0, 0.26, 0.12);
+    mito(bowl, -0.78, 0.60, -0.34, -0.2, 0.7, 0.22, 0.12);
+    mito(bowl, -0.22, 0.60, -0.62, 0.2, -0.3, 0.20, 0.10);
+    mito(bowl, 0.25, 0.58, -0.62, 0.0, 0.3, 0.20, 0.10);
+    // 少量细胞质颗粒
+    [[0.92, 0.58, 0.42, 0.055], [-0.88, 0.58, 0.46, 0.05], [0.55, 0.58, 0.62, 0.045], [-0.25, 0.56, 0.7, 0.04], [0.8, 0.58, -0.42, 0.05], [-0.62, 0.58, -0.55, 0.045]].forEach(function (p) {
+      add(bowl, new THREE.SphereGeometry(p[3], 12, 10), P({ color: 0xf1cf9a, roughness: 0.5, transparent: true, opacity: 0.85 }), p[0], p[1], p[2]);
     });
-    // 高尔基体
-    for (let i = 0; i < 4; i++) {
-      const t = add(g, new THREE.TorusGeometry(0.3 - i * 0.03, 0.035, 8, 24, Math.PI * 0.9), S({ color: 0xd9a441, roughness: 0.5 }), -0.58, 0.74, 0.42, Math.PI / 2, 0, 0.5);
-      t.position.y = 0.74 + i * 0.06;
-    }
-    // 溶酶体 / 核糖体
-    [[0.8, 0.5, 0.62], [0.66, -0.2, -0.7], [-0.2, -0.9, 0.58], [-0.95, 0.05, -0.42]].forEach(function (p) {
-      add(g, new THREE.SphereGeometry(0.075, 14, 10), S({ color: 0x7fa6e0, roughness: 0.45 }), p[0], p[1], p[2]);
-    });
-    for (let i = 0; i < 26; i++) {
-      const a = i * 2.4, r = 0.55 + (i % 5) * 0.13, y = Math.sin(i * 1.7) * 0.75;
-      add(g, new THREE.SphereGeometry(0.024, 8, 6), S({ color: 0x5c4a86, roughness: 0.6 }), Math.cos(a) * r, y, Math.sin(a) * r);
-    }
+    // 标注点（教材 4 项）
     return [
-      { loc: '细胞膜', desc: '位于最外层，控制物质进出细胞，具有保护作用。', p: [1.12, 0.62, 0.36] },
-      { loc: '细胞质', desc: '细胞膜以内、细胞核以外的部分，能流动，是生命活动的主要场所。', p: [-0.78, 0.1, 0.9] },
-      { loc: '细胞核', desc: '内含遗传物质 DNA，是细胞生命活动的控制中心。', p: [0.12, 0.42, 0.58] },
-      { loc: '线粒体', desc: '呼吸作用的主要场所，把有机物中的化学能释放出来，被称为「动力车间」。', p: [-0.72, 0.6, 0.34] }
+      { loc: '细胞核', desc: '内含遗传物质，是细胞生命活动的控制中心。图中顶部偏左、切开可见深色核仁的紫色结构。', p: [-0.42, 1.52, 0.08] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧（动物细胞最外层）的一层极薄的膜，能控制物质进出细胞。', p: [1.18, 1.02, 0.28] },
+      { loc: '线粒体', desc: '细胞质中的能量转换器，把有机物中的化学能释放出来供细胞利用；切开可见内膜折叠形成的嵴。', p: [0.62, 0.82, 0.36] },
+      { loc: '细胞质', desc: '细胞膜以内、细胞核以外的部分，内有线粒体等结构，是生命活动的主要场所。', p: [0.30, 0.62, 0.64] }
     ];
   };
 
+  /* ============================================================
+     2. 植物细胞 —— 七上·第一单元 第二章 认识细胞（图1-12，第21页）
+     教材图：绿色正六边形棱柱状细胞，切去前上方一部分露出内部；
+     厚细胞壁（带棱角加厚）、内侧薄膜为细胞膜；中央偏左为浅蓝色大液泡；
+     右上方紫色细胞核（切开有核仁）；绿色椭球叶绿体（内有基粒堆叠）；
+     红色线粒体（内有褶皱）；橙黄色细胞质。共 7 个标注。
+     ============================================================ */
   BUILDERS['plant-cell'] = function (g) {
-    // 细胞壁（棱边强调）
-    const wallMat = S({ color: 0x6b9a5a, roughness: 0.6, transparent: true, opacity: 0.5 });
-    const wall = add(g, new THREE.BoxGeometry(2.3, 2.4, 2.0), wallMat, 0, 0, 0);
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.3, 2.4, 2.0)), new THREE.LineBasicMaterial({ color: 0x9fd486 }));
-    g.add(edges);
-    add(g, new THREE.BoxGeometry(2.14, 2.24, 1.84), P({ color: 0xd8f0c8, roughness: 0.5, transparent: true, opacity: 0.1, depthWrite: false }));
-    // 大液泡
-    const vac = add(g, new THREE.SphereGeometry(0.74, 36, 26), P({ color: 0x7fc6e8, roughness: 0.1, transparent: true, opacity: 0.38, transmission: 0.3, depthWrite: false }), 0.28, 0.02, 0.02);
-    vac.scale.set(0.95, 1.12, 0.9);
-    // 细胞核
-    add(g, new THREE.SphereGeometry(0.33, 28, 20), nucleusMat(), -0.62, -0.55, 0.2);
-    add(g, new THREE.SphereGeometry(0.11, 14, 10), S({ color: 0x52338f, roughness: 0.4 }), -0.56, -0.51, 0.42);
-    // 叶绿体
-    [[-0.7, 0.62, 0.5, 0.4, 0.2], [-0.25, 0.85, -0.55, 0.9, 0.5], [0.62, 0.72, -0.55, 0.2, 0.1], [-0.72, -0.05, -0.6, 1.2, 0.6], [0.68, -0.72, 0.55, 0.5, 0.3], [-0.35, -0.86, 0.55, 1.6, 0.9], [0.82, 0.3, 0.58, 0.9, 0.4], [-0.78, 0.3, -0.2, 0.3, 0.7]].forEach(function (p) {
-      const c = add(g, new THREE.SphereGeometry(0.15, 18, 12), S({ color: 0x3f9a4a, roughness: 0.5, emissive: 0x103d16, emissiveIntensity: 0.4 }), p[0], p[1], p[2]);
-      c.scale.set(1.7, 0.65, 0.95); c.rotation.set(p[3], p[4], 0.4);
-    });
-    // 线粒体
-    [[0.25, -0.8, -0.6], [0.45, 0.75, 0.5]].forEach(function (p) {
-      add(g, new THREE.CapsuleGeometry(0.07, 0.2, 6, 12), mitoMat(), p[0], p[1], p[2], 0.5, 0.8, 0.4);
-    });
-    return [
-      { loc: '细胞壁', desc: '位于细胞最外层，起保护和支持作用，植物细胞才有。', p: [1.15, 1.2, 1.0] },
-      { loc: '液泡', desc: '内含细胞液，溶解着糖分、色素等物质；成熟植物细胞中液泡很大。', p: [0.35, 0.5, 0.45] },
-      { loc: '叶绿体', desc: '光合作用的场所，把光能转化为化学能储存在有机物中。', p: [-0.25, 0.95, -0.55] },
-      { loc: '细胞核', desc: '内含遗传物质，控制细胞的发育和遗传。', p: [-0.62, -0.82, 0.42] }
-    ];
-  };
-
-  BUILDERS['leaf'] = function (g) {
-    const W = 3.2, D = 2.0;
-    const epiMat = P({ color: 0xcfe3a0, roughness: 0.45, transparent: true, opacity: 0.86 });
-    // 上表皮
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
-      add(g, new THREE.BoxGeometry(0.43, 0.12, 0.46), epiMat, -W / 2 + 0.25 + i * 0.46, 0.68, -D / 2 + 0.28 + j * 0.48);
-    }
-    // 栅栏组织
-    for (let i = 0; i < 11; i++) for (let j = 0; j < 5; j++) {
-      if ((i === 5 && j === 2)) continue;
-      const c = add(g, new THREE.CapsuleGeometry(0.11, 0.3, 4, 10), S({ color: 0x4f9e4f, roughness: 0.55 }), -W / 2 + 0.26 + i * 0.27, 0.38, -D / 2 + 0.3 + j * 0.34);
-      c.rotation.z = 0;
-      for (let k = 0; k < 3; k++) add(c, new THREE.SphereGeometry(0.045, 8, 6), S({ color: 0x2f7a3a, roughness: 0.6 }), (k - 1) * 0.05, (k - 1) * 0.14, 0.06);
-    }
-    // 海绵组织
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 6; j++) {
-      const x = -W / 2 + 0.24 + i * 0.25 + ((i + j) % 2) * 0.06;
-      const z = -D / 2 + 0.22 + j * 0.3 + ((i + j) % 2) * 0.05;
-      add(g, new THREE.SphereGeometry(0.14, 14, 10), S({ color: 0x7ab85c, roughness: 0.6, transparent: true, opacity: 0.92 }), x, -0.12 + Math.sin(i + j) * 0.05, z).scale.set(1, 0.8, 1);
-    }
-    // 下表皮（中间留气孔）
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
-      if (i === 3 && j === 1) { continue; }
-      add(g, new THREE.BoxGeometry(0.43, 0.1, 0.46), epiMat, -W / 2 + 0.25 + i * 0.46, -0.62, -D / 2 + 0.28 + j * 0.48);
-    }
-    // 气孔（两个保卫细胞）
-    const gx = -W / 2 + 0.25 + 3 * 0.46, gz = -D / 2 + 0.28 + 1 * 0.48;
-    [-1, 1].forEach(function (s) {
-      const gc = add(g, new THREE.TorusGeometry(0.13, 0.055, 10, 20, Math.PI), S({ color: 0x2f7a3a, roughness: 0.55 }), gx + s * 0.02, -0.64, gz);
-      gc.rotation.set(Math.PI / 2, 0, s > 0 ? 0 : Math.PI);
-      gc.scale.set(1, 0.5, 1);
-    });
-    // 叶脉（叶脉横切）
-    add(g, new THREE.CylinderGeometry(0.16, 0.16, D * 0.92, 20), S({ color: 0xb58a55, roughness: 0.7 }), W / 2 - 0.28, 0.02, 0, Math.PI / 2, 0, 0);
-    add(g, new THREE.CylinderGeometry(0.07, 0.07, D * 0.92, 14), S({ color: 0x7e5a33, roughness: 0.7 }), W / 2 - 0.28, 0.02, 0, Math.PI / 2, 0, 0).position.x -= 0.14;
-    // 叶脉鞘
-    add(g, new THREE.CylinderGeometry(0.22, 0.22, D * 0.88, 20, 1, true), P({ color: 0xd8c6a0, transparent: true, opacity: 0.3, depthWrite: false }), W / 2 - 0.28, 0.02, 0, Math.PI / 2, 0, 0);
-    return [
-      { loc: '上表皮', desc: '叶片上面一层排列紧密的细胞，外壁有角质层，起保护作用。', p: [-1.3, 0.82, 0.8] },
-      { loc: '叶肉 · 栅栏组织', desc: '靠近上表皮，细胞呈栅栏状整齐排列，内含叶绿体多，是光合作用的主要部位。', p: [-0.9, 0.46, 0.62] },
-      { loc: '叶肉 · 海绵组织', desc: '靠近下表皮，细胞排列疏松、叶绿体较少。', p: [-1.4, -0.16, -0.5] },
-      { loc: '叶脉', desc: '内有导管和筛管，运输水、无机盐和有机物，并起支持作用。', p: [1.3, 0.2, 0.85] },
-      { loc: '气孔', desc: '由一对保卫细胞围成，是气体进出和水分散失（蒸腾作用）的门户。', p: [gx, -0.78, gz] }
-    ];
-  };
-
-  BUILDERS['flower'] = function (g) {
-    // 花梗与花托
-    add(g, new THREE.CylinderGeometry(0.07, 0.09, 1.1, 16), S({ color: 0x5c8a3e, roughness: 0.7 }), 0, -1.35, 0);
-    add(g, new THREE.SphereGeometry(0.32, 24, 16), S({ color: 0x6f9a45, roughness: 0.65 }), 0, -0.82, 0).scale.set(1, 0.5, 1);
-    // 萼片
-    for (let i = 0; i < 5; i++) {
-      const a = i / 5 * Math.PI * 2 + 0.3;
-      const se = add(g, new THREE.SphereGeometry(0.34, 20, 12), S({ color: 0x5f9440, roughness: 0.6 }), Math.cos(a) * 0.44, -0.74, Math.sin(a) * 0.44);
-      se.scale.set(0.42, 0.16, 1.15); se.rotation.y = -a + Math.PI / 2; se.rotation.z = 0.5;
-      se.rotation.x = 0.3;
-    }
-    // 花瓣（两层）
-    for (let layer = 0; layer < 2; layer++) for (let i = 0; i < 5; i++) {
-      const a = i / 5 * Math.PI * 2 + layer * 0.63;
-      const p = add(g, new THREE.SphereGeometry(0.56, 24, 16), P({ color: layer ? 0xf58cb2 : 0xffb6cf, roughness: 0.35, metalness: 0.02, transparent: true, opacity: 0.9, side: THREE.DoubleSide }), Math.cos(a) * 0.62, -0.25 + layer * 0.14, Math.sin(a) * 0.62);
-      p.scale.set(0.55, 0.16, 1.05); p.rotation.y = -a + Math.PI / 2; p.rotation.x = layer ? -0.55 : -0.35;
-    }
-    // 雄蕊
-    for (let i = 0; i < 7; i++) {
-      const a = i / 7 * Math.PI * 2 + 0.2;
-      const r0 = 0.3, r1 = 0.52;
-      const fil = add(g, new THREE.CylinderGeometry(0.018, 0.024, 0.78, 8), S({ color: 0xf3e0c0, roughness: 0.55 }), Math.cos(a) * (r0 + 0.08), 0.05, Math.sin(a) * (r0 + 0.08));
-      fil.rotation.set(Math.sin(a) * 0.36, 0, -Math.cos(a) * 0.36);
-      const an = add(g, new THREE.SphereGeometry(0.1, 14, 10), S({ color: 0xe8c43a, roughness: 0.5, emissive: 0x4a3a00, emissiveIntensity: 0.3 }), Math.cos(a) * r1, 0.42, Math.sin(a) * r1);
-      an.scale.set(1.3, 0.65, 0.8);
-    }
-    // 雌蕊
-    add(g, new THREE.SphereGeometry(0.26, 24, 18), S({ color: 0x7fb35b, roughness: 0.5 }), 0, -0.38, 0).scale.set(1, 1.25, 1);
-    add(g, new THREE.CylinderGeometry(0.06, 0.075, 0.78, 16), S({ color: 0x8fbf68, roughness: 0.5 }), 0, 0.28, 0);
-    add(g, new THREE.SphereGeometry(0.13, 18, 12), S({ color: 0xe8d24a, roughness: 0.5 }), 0, 0.7, 0).scale.set(1.3, 0.55, 1.3);
-    // 柱头上的花粉
-    [[0.1, 0.74, 0], [-0.08, 0.74, 0.06], [0.02, 0.75, -0.08]].forEach(function (p) {
-      add(g, new THREE.SphereGeometry(0.035, 10, 8), S({ color: 0xffe066, roughness: 0.6 }), p[0], p[1], p[2]);
-    });
-    return [
-      { loc: '花瓣', desc: '颜色鲜艳，吸引昆虫传粉，并保护花蕊。', p: [0.86, 0.12, 0.9] },
-      { loc: '花药', desc: '内含花粉，成熟后散出花粉。', p: [0.55, 0.55, -0.32] },
-      { loc: '花丝', desc: '细长，支撑花药；花药和花丝合称雄蕊。', p: [-0.42, 0.18, 0.42] },
-      { loc: '柱头', desc: '雌蕊顶端，接受花粉并受刺激分泌黏液。', p: [0.08, 0.9, 0.1] },
-      { loc: '花柱', desc: '连接柱头与子房，花粉管由此向下伸长。', p: [0.14, 0.5, 0.1] },
-      { loc: '子房', desc: '雌蕊基部，内含胚珠；受精后发育成果实，胚珠发育成种子。', p: [-0.3, -0.48, -0.24] },
-      { loc: '萼片', desc: '位于花的最外层，起保护花蕾的作用。', p: [0.62, -0.84, 0.62] }
-    ];
-  };
-
-  BUILDERS['digestive'] = function (g) {
-    const skin = S({ color: 0xe8a987, roughness: 0.55 });
-    const deep = S({ color: 0xd17a5a, roughness: 0.6 });
-    // 口腔
-    add(g, new THREE.SphereGeometry(0.34, 24, 18), S({ color: 0xd98f8f, roughness: 0.5 }), 0.12, 2.05, 0).scale.set(0.9, 0.72, 0.85);
-    add(g, new THREE.BoxGeometry(0.3, 0.08, 0.28), S({ color: 0xf4f0e6, roughness: 0.5 }), 0.12, 2.02, 0.27);
-    // 食道
-    tube(g, [[0.08, 1.82, 0], [-0.02, 1.5, 0.02], [-0.08, 1.12, 0.04], [-0.12, 0.82, 0.06]], 0.075, S({ color: 0xe6b49a, roughness: 0.55 }), 30);
-    // 胃
-    const st = add(g, new THREE.SphereGeometry(0.56, 32, 24), S({ color: 0xe08d68, roughness: 0.55 }), -0.36, 0.42, 0.06);
-    st.scale.set(1.05, 1.15, 0.78); st.rotation.z = 0.35;
-    // 肝脏
-    const lv = add(g, new THREE.SphereGeometry(0.5, 30, 20), S({ color: 0x9b4f3d, roughness: 0.5 }), 0.5, 0.82, 0.02);
-    lv.scale.set(1.25, 0.62, 0.82); lv.rotation.z = -0.18;
-    // 胆囊
-    add(g, new THREE.SphereGeometry(0.11, 16, 12), S({ color: 0x6f9b4a, roughness: 0.5 }), 0.3, 0.56, 0.26);
-    // 胰腺
-    const pan = add(g, new THREE.SphereGeometry(0.3, 20, 14), S({ color: 0xf0cd6e, roughness: 0.55 }), -0.05, 0.02, -0.25);
-    pan.scale.set(1.6, 0.42, 0.55); pan.rotation.z = 0.3;
-    // 小肠（盘曲）
-    tube(g, [
-      [0.0, -0.35, 0.1], [0.28, -0.6, 0.18], [0.04, -0.86, 0.22], [-0.3, -1.06, 0.16],
-      [0.04, -1.26, 0.22], [0.34, -1.46, 0.16], [0.02, -1.68, 0.2], [-0.3, -1.86, 0.12], [-0.04, -2.02, 0.04]
-    ], 0.115, S({ color: 0xeaa28b, roughness: 0.55 }), 80);
-    // 大肠（框住小肠）
-    tube(g, [
-      [0.52, -1.95, -0.08], [0.58, -1.5, -0.08], [0.56, -0.95, -0.1], [0.6, -0.5, -0.1], [0.28, -0.3, -0.1],
-      [-0.2, -0.3, -0.1], [-0.62, -0.48, -0.08], [-0.66, -0.95, -0.1], [-0.6, -1.5, -0.1], [-0.56, -1.9, -0.06], [-0.3, -2.1, 0]
-    ], 0.145, S({ color: 0xb9795d, roughness: 0.6 }), 110);
-    // 阑尾
-    tube(g, [[-0.56, -1.9, -0.06], [-0.62, -2.12, -0.04], [-0.56, -2.24, 0]], 0.05, S({ color: 0xc48a6f, roughness: 0.6 }), 12);
-    return [
-      { loc: '口腔', desc: '咀嚼食物，唾液中的唾液淀粉酶把淀粉初步分解为麦芽糖。', p: [0.34, 2.15, 0.2] },
-      { loc: '食道', desc: '通过蠕动把食团推送入胃，没有消化作用。', p: [0.06, 1.5, 0.1] },
-      { loc: '胃', desc: '暂时储存食物，胃腺分泌胃液，初步消化蛋白质。', p: [-0.85, 0.52, 0.22] },
-      { loc: '肝脏', desc: '人体最大的消化腺，分泌胆汁（不含消化酶）乳化脂肪。', p: [0.92, 0.94, 0.24] },
-      { loc: '胰腺', desc: '分泌胰液，含消化糖类、蛋白质和脂肪的多种酶。', p: [-0.12, -0.18, -0.45] },
-      { loc: '小肠', desc: '消化和吸收的主要场所，长、内表面积大、有多种消化液。', p: [0.12, -0.86, 0.35] },
-      { loc: '大肠', desc: '吸收少量水、无机盐和部分维生素，形成粪便。', p: [0.76, -1.3, 0.02] }
-    ];
-  };
-
-  BUILDERS['circulation'] = function (g) {
-    // 心脏
-    const heart = add(g, new THREE.SphereGeometry(0.42, 32, 24), S({ color: 0xc0392b, roughness: 0.4 }), 0, 0.1, 0);
-    heart.scale.set(1, 1.25, 0.85);
-    add(g, new THREE.SphereGeometry(0.3, 24, 18), S({ color: 0x9b2c20, roughness: 0.45 }), 0.12, 0.38, 0).scale.set(1, 0.8, 0.8);
-    add(g, new THREE.SphereGeometry(0.3, 24, 18), S({ color: 0x6f5cc7, roughness: 0.45 }), -0.14, 0.4, 0).scale.set(1, 0.8, 0.8);
-    // 肺
-    [-1, 1].forEach(function (s) {
-      const lung = add(g, new THREE.SphereGeometry(0.5, 28, 20), P({ color: 0xf2a6b8, roughness: 0.5, transparent: true, opacity: 0.9 }), s * 0.95, 1.5, 0);
-      lung.scale.set(0.78, 1.16, 0.66);
-    });
-    // 体循环（红）与肺循环（蓝）两条闭合管路
-    const redCurve = new THREE.CatmullRomCurve3([
-      [0.12, 0.3, 0.1], [0.5, 0.0, 0.3], [1.15, -0.7, 0.35], [0.7, -1.6, 0.2], [0, -1.95, 0.05],
-      [-0.7, -1.6, 0.2], [-1.15, -0.7, 0.35], [-0.45, 0.0, 0.15], [-0.05, 0.36, 0.05]
-    ].map((a) => new THREE.Vector3(a[0], a[1], a[2])), true);
-    add(g, new THREE.TubeGeometry(redCurve, 100, 0.055, 8, true), S({ color: 0xd64535, roughness: 0.45, emissive: 0x5a110a, emissiveIntensity: 0.5 }), 0, 0, 0);
-    const blueCurve = new THREE.CatmullRomCurve3([
-      [-0.12, 0.32, -0.15], [-0.5, 0.9, -0.35], [-1.0, 1.5, -0.2], [-0.4, 2.0, 0.0],
-      [0.4, 2.0, 0.0], [1.0, 1.5, -0.2], [0.5, 0.9, -0.35], [0.05, 0.36, -0.1]
-    ].map((a) => new THREE.Vector3(a[0], a[1], a[2])), true);
-    add(g, new THREE.TubeGeometry(blueCurve, 90, 0.05, 8, true), S({ color: 0x3f7fc4, roughness: 0.45, emissive: 0x0f2a52, emissiveIntensity: 0.5 }), 0, 0, 0);
-    // 流动的小球（动画对象）
-    const dots = [];
-    const dg = new THREE.SphereGeometry(0.06, 12, 10);
-    for (let i = 0; i < 8; i++) {
-      const dm = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ color: 0xff8a73 }));
-      g.add(dm); dots.push({ m: dm, curve: redCurve, t: i / 8 });
-      const bm = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ color: 0x7fc4ff }));
-      g.add(bm); dots.push({ m: bm, curve: blueCurve, t: i / 8 + 0.05 });
-    }
-    g.userData._dots = dots;
-    // 全身毛细血管（下方网状球）
-    const capMat = S({ color: 0xe58070, roughness: 0.6 });
-    for (let i = 0; i < 3; i++) {
-      const t = add(g, new THREE.TorusGeometry(0.32 + i * 0.1, 0.03, 8, 28), capMat, 0, -1.95, 0, Math.PI / 2 + (i - 1) * 0.3, 0, 0);
-      t.scale.set(1, 1, 0.8);
-    }
-    return [
-      { loc: '左心室', desc: '体循环的起点，收缩时把含氧丰富的动脉血泵入主动脉。', p: [0.26, 0.2, 0.32] },
-      { loc: '右心室', desc: '肺循环的起点，把含氧少的静脉血泵入肺动脉。', p: [-0.28, 0.22, 0.32] },
-      { loc: '肺', desc: '肺循环经过肺泡周围的毛细血管完成气体交换，静脉血变为动脉血。', p: [0.98, 1.8, 0.25] },
-      { loc: '体循环', desc: '左心室 → 主动脉 → 全身毛细血管 → 上、下腔静脉 → 右心房；动脉血变为静脉血。', p: [1.28, -0.7, 0.35] },
-      { loc: '肺循环', desc: '右心室 → 肺动脉 → 肺部毛细血管 → 肺静脉 → 左心房；静脉血变为动脉血。', p: [-1.15, 1.35, -0.15] },
-      { loc: '全身毛细血管', desc: '与组织细胞进行物质交换，把氧和营养送到细胞，带走二氧化碳等废物。', p: [0.4, -2.2, 0.2] }
-    ];
-  };
-
-  BUILDERS['neuron'] = function (g) {
-    const somaMat = S({ color: 0x9b7ad6, roughness: 0.42 });
-    const soma = add(g, new THREE.SphereGeometry(0.44, 32, 24), somaMat, -0.9, 0, 0);
-    soma.scale.set(1.05, 1, 0.95);
-    add(g, new THREE.SphereGeometry(0.18, 18, 14), S({ color: 0x5c3fa3, roughness: 0.4 }), -0.94, 0.02, 0.08);
-    // 树突（多条弯曲分支）
-    const dirs = [[-1, 0.8, 0.3], [-1, -0.6, 0.4], [-0.6, 0.9, -0.5], [-0.6, -0.9, -0.4], [-0.2, 0.2, 0.9], [-0.3, -0.2, -0.9], [0.4, 0.4, 0.8]];
-    dirs.forEach(function (d, i) {
-      const len = 0.9 + (i % 3) * 0.18;
-      tube(g, [
-        [-0.9 + d[0] * 0.34, d[1] * 0.24, d[2] * 0.24],
-        [-0.9 + d[0] * len * 0.7, d[1] * len * 0.78, d[2] * len * 0.7],
-        [-0.9 + d[0] * len, d[1] * len + 0.08, d[2] * len * 1.1]
-      ], 0.055, somaMat, 20);
-      add(g, new THREE.SphereGeometry(0.08, 12, 10), S({ color: 0xbb9ee8, roughness: 0.45 }), -0.9 + d[0] * len, d[1] * len + 0.08, d[2] * len * 1.1);
-    });
-    // 轴突（波浪延伸）
-    tube(g, [
-      [-0.5, 0, 0], [0.0, 0.08, 0.05], [0.5, 0.16, -0.04], [1.0, 0.1, 0.05],
-      [1.5, 0.14, -0.03], [2.0, 0.1, 0.04], [2.5, 0.12, 0]
-    ], 0.07, S({ color: 0x8d6cc8, roughness: 0.45 }), 90);
-    // 髓鞘
-    for (let i = 0; i < 5; i++) {
-      const x = -0.18 + i * 0.52;
-      const sh = add(g, new THREE.CylinderGeometry(0.14, 0.14, 0.34, 20), P({ color: 0xf0e2c4, roughness: 0.35, transparent: true, opacity: 0.9 }), x, 0.07 + i * 0.02, 0.01);
-      sh.rotation.z = Math.PI / 2 - 0.04;
-    }
-    // 神经末梢
-    [[2.9, 0.7, 0.4], [2.9, 0.65, -0.45], [2.85, -0.2, 0.5], [2.85, -0.35, -0.35]].forEach(function (p) {
-      tube(g, [[2.5, 0.12, 0], [(2.5 + p[0]) / 2, p[1] * 0.6, p[2] * 0.6], p], 0.04, S({ color: 0x8d6cc8, roughness: 0.45 }), 16);
-      add(g, new THREE.SphereGeometry(0.09, 12, 10), S({ color: 0xe8c43a, roughness: 0.5 }), p[0], p[1], p[2]);
-    });
-    return [
-      { loc: '细胞体', desc: '神经元膨大的部分，内含细胞核，是代谢中心。', p: [-1.05, 0.42, 0.2] },
-      { loc: '树突', desc: '短而分支多，接受刺激并把冲动传给细胞体。', p: [-1.75, 0.9, 0.4] },
-      { loc: '轴突', desc: '较长，把神经冲动从细胞体传向其他神经元或效应器。', p: [1.35, 0.34, 0.12] },
-      { loc: '髓鞘', desc: '包在轴突外面的鞘状结构，能加快冲动传导。', p: [0.35, 0.42, 0.1] },
-      { loc: '神经末梢', desc: '轴突末端的分支，与下一个神经元形成突触或连接到肌肉、腺体。', p: [2.95, 0.82, 0.42] }
-    ];
-  };
-
-  BUILDERS['bacterium'] = function (g) {
-    const bodyMat = P({ color: 0x4fb3a3, roughness: 0.32, metalness: 0.08, transparent: true, opacity: 0.86 });
-    const wallMat = P({ color: 0x8fd8cc, roughness: 0.25, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
-    const body = add(g, new THREE.CapsuleGeometry(0.56, 1.6, 16, 32), bodyMat, -0.2, 0, 0, 0, 0, Math.PI / 2);
-    add(g, new THREE.CapsuleGeometry(0.66, 1.6, 16, 32), wallMat, -0.2, 0, 0, 0, 0, Math.PI / 2);
-    // 拟核（盘曲的遗传物质）
-    const pts = [];
-    for (let i = 0; i < 28; i++) {
-      const t = i / 27;
-      pts.push([-1.0 + t * 1.65, Math.sin(t * 18) * 0.26, Math.cos(t * 14) * 0.26]);
-    }
-    tube(g, pts, 0.035, S({ color: 0xffd166, roughness: 0.45, emissive: 0x4a3500, emissiveIntensity: 0.6 }), 120);
-    // 核糖体/质粒
-    for (let i = 0; i < 22; i++) {
-      const x = -0.95 + (i * 0.37) % 1.7, a = i * 1.9;
-      add(g, new THREE.SphereGeometry(0.032, 8, 6), S({ color: 0x9be0d5, roughness: 0.5 }), x, Math.sin(a) * 0.32, Math.cos(a) * 0.32);
-    }
-    // 鞭毛（螺旋长尾）
-    for (let f = 0; f < 2; f++) {
-      const fp = [];
-      for (let i = 0; i <= 40; i++) {
-        const t = i / 40;
-        fp.push([0.95 + t * 2.0, Math.sin(t * 22 + f * 2) * 0.26, Math.cos(t * 22 + f * 2) * 0.26]);
-      }
-      tube(g, fp, 0.032, S({ color: 0xd7e0e6, roughness: 0.4, metalness: 0.4 }), 140);
-    }
-    // 菌毛
-    for (let i = 0; i < 26; i++) {
-      const x = -1.1 + (i * 0.29) % 1.9, a = i * 2.4 + 0.3;
-      tube(g, [[x, Math.sin(a) * 0.55, Math.cos(a) * 0.55], [x, Math.sin(a) * 0.85, Math.cos(a) * 0.85]], 0.024, S({ color: 0xa8dcd4, roughness: 0.5 }), 4);
-    }
-    return [
-      { loc: '细胞壁', desc: '细菌最外层（有些还有荚膜），主要成分是肽聚糖，起保护和支持作用。', p: [-1.25, 0.72, 0.35] },
-      { loc: '细胞膜', desc: '紧贴细胞壁内侧，控制物质进出。', p: [-1.15, -0.68, 0.3] },
-      { loc: '细胞质', desc: '内有核糖体等结构，是代谢的主要场所。', p: [0.25, 0.62, 0.58] },
-      { loc: '拟核（DNA）', desc: '没有成形的细胞核，遗传物质集中在拟核区域。', p: [-0.16, 0.34, -0.55] },
-      { loc: '鞭毛', desc: '协助细菌在液体中运动。', p: [2.55, 0.36, 0.3] },
-      { loc: '荚膜', desc: '部分细菌细胞壁外的黏性物质，有保护和抵抗吞噬的作用。', p: [0.1, -0.72, -0.1] }
-    ];
-  };
-
-  BUILDERS['virus'] = function (g) {
-    // 噬菌体：二十面体头部 + 颈 + 尾鞘 + 基板 + 尾丝
-    const headMat = P({ color: 0x7fb6e8, roughness: 0.25, metalness: 0.15, transparent: true, opacity: 0.88 });
-    const head = add(g, new THREE.IcosahedronGeometry(0.64, 1), headMat, 0, 0.95, 0);
-    // 头部内部 DNA
-    const dnaPts = [];
-    for (let i = 0; i < 40; i++) {
-      const t = i / 39, a = t * Math.PI * 6;
-      dnaPts.push([Math.cos(a) * 0.3 * (1 - t * 0.5), 0.95 + (t - 0.5) * 0.9, Math.sin(a) * 0.3 * (1 - t * 0.5)]);
-    }
-    tube(g, dnaPts, 0.035, S({ color: 0xffd166, roughness: 0.4, emissive: 0x4a3500, emissiveIntensity: 0.5 }), 130);
-    // 颈
-    add(g, new THREE.CylinderGeometry(0.13, 0.16, 0.18, 20), S({ color: 0x5f93c4, roughness: 0.4 }), 0, 0.22, 0);
-    // 尾鞘
-    add(g, new THREE.CylinderGeometry(0.11, 0.11, 0.95, 24), S({ color: 0x9cc4e8, roughness: 0.35, metalness: 0.15 }), 0, -0.34, 0);
-    for (let i = 0; i < 6; i++) add(g, new THREE.TorusGeometry(0.115, 0.022, 8, 24), S({ color: 0x6f9cc9, roughness: 0.4 }), 0, 0.05 - i * 0.165, 0, Math.PI / 2, 0, 0);
-    // 基板
-    add(g, new THREE.CylinderGeometry(0.26, 0.3, 0.1, 24), S({ color: 0x5f93c4, roughness: 0.4 }), 0, -0.88, 0);
-    // 尾丝
+    const R = 1.36, wallH = 1.55, lowH = 0.34;
+    const wallMat = S({ color: 0x6f9c55, roughness: 0.55 });
+    const wallLite = S({ color: 0x8fb86c, roughness: 0.55 });
+    const memMat = P({ color: 0xe9d6a0, roughness: 0.4, transparent: true, opacity: 0.75 });
+    // 六边形顶点（有一个面朝向 +z 前方）
+    const verts = [];
+    for (let i = 0; i < 6; i++) { const a = (30 + i * 60) * Math.PI / 180; verts.push([Math.cos(a) * R, Math.sin(a) * R]); }
+    const baseY = -0.18;
+    // 前面两片墙切低，露出内部
     for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2;
-      const c = Math.cos(a), s = Math.sin(a);
-      tube(g, [[c * 0.26, -0.92, s * 0.26], [c * 0.62, -1.18, s * 0.62], [c * 0.86, -1.5, s * 0.86], [c * 0.72, -1.86, s * 0.72]], 0.03, S({ color: 0xbfd8ee, roughness: 0.45 }), 24);
+      const v1 = verts[i], v2 = verts[(i + 1) % 6];
+      const mx = (v1[0] + v2[0]) / 2, mz = (v1[1] + v2[1]) / 2;
+      const len = Math.hypot(v2[0] - v1[0], v2[1] - v1[1]);
+      const ang = -Math.atan2(v2[1] - v1[1], v2[0] - v1[0]);
+      const front = mz > 0.3 || i === 5;
+      const h = front ? lowH : wallH, yc = baseY + h / 2;
+      const isCut = front;
+      const w = add(g, new THREE.BoxGeometry(len + 0.02, h, 0.17), isCut ? wallLite : wallMat, mx, yc, mz);
+      w.rotation.y = ang;
+      // 细胞膜：紧贴细胞壁内侧的薄层
+      const inS = (R - 0.14) / R;
+      const imx = mx * inS, imz = mz * inS;
+      const mh = isCut ? lowH - 0.03 : wallH - 0.05;
+      const im = add(g, new THREE.BoxGeometry(len - 0.12, mh, 0.035), memMat, imx, baseY + mh / 2 + 0.02, imz);
+      im.rotation.y = ang;
     }
-    return [
-      { loc: '蛋白质外壳', desc: '噬菌体的头部由蛋白质外壳构成，保护内部的遗传物质。', p: [0.62, 1.35, 0.2] },
-      { loc: '遗传物质', desc: '核酸（DNA 或 RNA），携带病毒的遗传信息。', p: [0.0, 1.62, 0.0] },
-      { loc: '尾部', desc: '包括颈、尾鞘和基板，噬菌体靠尾部把 DNA 注入细菌体内。', p: [0.28, -0.34, 0.1] },
-      { loc: '尾丝', desc: '附着在细菌表面，帮助病毒识别并侵入宿主细胞。', p: [0.85, -1.55, 0.55] }
-    ];
-  };
-
-  BUILDERS['dna'] = function (g) {
-    const turns = 2.3, H = 3.4, R = 0.72, N = 90;
-    const s1 = [], s2 = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, a = t * Math.PI * 2 * turns, y = (t - 0.5) * H;
-      s1.push([Math.cos(a) * R, y, Math.sin(a) * R]);
-      s2.push([Math.cos(a + Math.PI) * R, y, Math.sin(a + Math.PI) * R]);
+    // 后侧棱角加厚（六边形细胞壁的角）
+    for (let i = 0; i < 6; i++) {
+      const vx = verts[i][0] * 1.01, vz = verts[i][1] * 1.01, front = i === 0 || i === 1;
+      const h = front ? lowH + 0.04 : wallH + 0.06;
+      const c = add(g, new THREE.CylinderGeometry(0.11, 0.12, h, 8), wallMat, vx, baseY + h / 2, vz);
+      c.rotation.y = i * 0.5;
     }
-    tube(g, s1, 0.085, S({ color: 0x2f9e8f, roughness: 0.3, metalness: 0.2 }), 260);
-    tube(g, s2, 0.085, S({ color: 0xd06a8f, roughness: 0.3, metalness: 0.2 }), 260);
-    // 碱基对
-    const cols = [0xf2c94c, 0x6fa8dc, 0x93c47d, 0xe06666];
-    for (let i = 3; i < N; i += 6) {
-      const p = s1[i], q = s2[i];
-      const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-      const len = 2 * R;
-      const m = add(g, new THREE.CylinderGeometry(0.055, 0.055, len * 0.46, 12), S({ color: cols[(i / 6) % 4], roughness: 0.5 }), md(p, q, 0.24)[0], mid[1], md(p, q, 0.24)[2]);
-      // 方向朝向
-      m.lookAt(new THREE.Vector3(mid[0] + (p[0] - q[0]), mid[1], mid[2] + (p[2] - q[2])));
-      m.rotateX(Math.PI / 2);
-      const m2 = add(g, new THREE.CylinderGeometry(0.055, 0.055, len * 0.46, 12), S({ color: cols[(i / 6 + 1) % 4], roughness: 0.5 }), md(q, p, 0.24)[0], mid[1], md(q, p, 0.24)[2]);
-      m2.lookAt(new THREE.Vector3(mid[0] + (q[0] - p[0]), mid[1], mid[2] + (q[2] - p[2])));
-      m2.rotateX(Math.PI / 2);
+    // 细胞质底：浅橙色半透明
+    const cyto = add(g, new THREE.CylinderGeometry(R - 0.17, R - 0.15, 0.46, 6, 1, false), P({ color: 0xf2cf92, roughness: 0.45, transparent: true, opacity: 0.62, depthWrite: false }), 0, baseY + 0.2, 0);
+    cyto.rotation.y = Math.PI / 6;
+    // 大液泡（浅蓝色，肾形：两个融合的椭球）
+    const vacMat = P({ color: 0x9ad3f2, roughness: 0.12, transparent: true, opacity: 0.62, depthWrite: false });
+    const v1 = blob(g, vacMat, -0.38, 0.72, 0.16, 0.68, 0.46, 0.52); v1.renderOrder = 5;
+    const v2 = blob(g, vacMat, -0.76, 0.86, 0.02, 0.40, 0.34, 0.38); v2.renderOrder = 5;
+    const v3 = blob(g, vacMat, 0.12, 0.60, 0.26, 0.42, 0.30, 0.36); v3.renderOrder = 5;
+    // 细胞核（右上方，切开）
+    cutNucleus(g, 0.52, 1.00, -0.12, 0.46, -0.1);
+    add(g, new THREE.TorusGeometry(0.47, 0.022, 8, 40), S({ color: 0x6d4ab0, roughness: 0.4 }), 0.52, 1.00, -0.12, Math.PI / 2, 0, 0);
+    // 叶绿体（绿色椭球，内部基粒）
+    function chloro(x, y, z, ry, rz) {
+      const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.set(0.15, ry || 0, rz || 0); g.add(c);
+      add(c, new THREE.CapsuleGeometry(0.155, 0.24, 8, 16), P({ color: 0x4c9a50, roughness: 0.4, transparent: true, opacity: 0.78 }), 0, 0, 0);
+      for (let k = -1; k <= 1; k++) add(c, new THREE.CylinderGeometry(0.075, 0.075, 0.035, 14), S({ color: 0x2e6b38, roughness: 0.55 }), k * 0.11, 0, 0, 0, 0, Math.PI / 2);
+      return c;
     }
-    function md(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1], a[2] + (b[2] - a[2]) * k]; }
-    return [
-      { loc: '骨架（脱氧核糖·磷酸）', desc: '两条长链由脱氧核糖和磷酸交替连接构成，排在外侧。', p: [0.95, 0.9, 0.55] },
-      { loc: '碱基对', desc: '两条链上的碱基通过氢键连接，遵循 A—T、G—C 的互补配对原则。', p: [0.0, 0.0, 0.7] }
-    ];
-  };
-
-
-  /* ---------- 新增：按教材图示建模的微生物 / 单细胞生物（七上 第二单元 多种多样的生物） ---------- */
-
-  BUILDERS['paramecium'] = function (g) {
-    /* 草履虫：像一只倒置的草鞋，前端钝圆、后端稍尖，全身长满纤毛；
-       体侧有口沟，体内有食物泡、前后两个伸缩泡和大核、小核。 */
-    const body = add(g, new THREE.SphereGeometry(1, 44, 30), P({ color: 0x9fd9c9, roughness: 0.18, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
-    body.scale.set(1.28, 0.55, 0.46); body.rotation.z = 0.1;
-    const inner = add(g, new THREE.SphereGeometry(1, 32, 22), P({ color: 0xe6f4ec, roughness: 0.3, transparent: true, opacity: 0.16, depthWrite: false }));
-    inner.scale.set(1.2, 0.49, 0.38); inner.rotation.z = 0.1;
-    // 纤毛：沿体缘密排
-    const cilMat = S({ color: 0xd9f2e8, roughness: 0.45 });
-    for (let i = 0; i < 56; i++) {
-      const t = i / 56 * Math.PI * 2;
-      const x = Math.cos(t) * 1.31, y = Math.sin(t) * 0.57, z = Math.sin(t * 3) * 0.3;
-      const c = add(g, new THREE.CylinderGeometry(0.014, 0.022, 0.17, 5), cilMat, x * 1.03, y * 1.03, z * 1.02);
-      c.rotation.z = -t + Math.PI / 2; c.lookAt(new THREE.Vector3(x * 3, y * 3, z * 3));
-      c.rotateX(Math.PI / 2);
-    }
-    // 口沟：体侧的一条凹槽
-    const groove = add(g, new THREE.CapsuleGeometry(0.085, 0.42, 6, 14), S({ color: 0x6fae9c, roughness: 0.5 }), 0.18, -0.16, 0.36);
-    groove.rotation.z = 1.12; groove.rotation.x = 0.35;
-    // 食物泡
-    const fv = [0.42, 0.02, 0.22], fv2 = [0.7, -0.06, 0.12], fv3 = [-0.25, -0.16, 0.28], fv4 = [-0.62, 0.1, 0.2];
-    [fv, fv2, fv3, fv4].forEach(function (p, i) {
-      add(g, new THREE.SphereGeometry(0.075 + (i % 2) * 0.02, 14, 10), S({ color: 0xd9a441, roughness: 0.55 }), p[0], p[1], p[2]);
+    chloro(-0.12, 0.40, 0.62, 0.5, Math.PI / 2 - 0.3);
+    chloro(-0.62, 0.40, -0.52, 1.2, Math.PI / 2 + 0.2);
+    chloro(0.72, 0.44, 0.34, -0.4, Math.PI / 2 + 0.4);
+    chloro(0.24, 0.38, -0.62, 0.3, Math.PI / 2 - 0.15);
+    // 线粒体
+    mito(g, 0.32, 0.42, -0.5, 0.4, 0.3, 0.22, 0.10);
+    mito(g, -0.02, 0.42, 0.66, -0.3, 0.2, 0.20, 0.095);
+    mito(g, 0.9, 0.38, -0.05, 0.1, 0.8, 0.2, 0.09);
+    // 细胞质颗粒
+    [[0.42, 0.4, 0.58], [-0.22, 0.36, 0.7], [0.5, 0.38, -0.38], [-0.85, 0.36, 0.42], [-0.1, 0.38, -0.68], [0.88, 0.36, 0.34], [0.0, 0.36, 0.14]].forEach(function (p, i) {
+      add(g, new THREE.SphereGeometry(0.045, 10, 8), P({ color: 0xf0d093, roughness: 0.5, transparent: true, opacity: 0.8 }), p[0], p[1], p[2]);
     });
-    // 伸缩泡：前后各一个（花环状）
-    [[-0.82, 0.14], [0.66, 0.16]].forEach(function (p) {
-      add(g, new THREE.SphereGeometry(0.1, 16, 12), S({ color: 0x86d7ee, roughness: 0.25, transparent: true, opacity: 0.85 }), p[0], p[1], 0.1);
-      for (let k = 0; k < 6; k++) {
-        const a = k / 6 * Math.PI * 2;
-        add(g, new THREE.SphereGeometry(0.045, 10, 8), S({ color: 0x6fc3e0, roughness: 0.3 }), p[0] + Math.cos(a) * 0.13, p[1] + Math.sin(a) * 0.11, 0.1);
+    return [
+      { loc: '细胞核', desc: '近似球形，内含遗传物质，控制细胞的发育和遗传。图中右上方切开露出核仁的紫色结构。', p: [0.52, 1.48, -0.12] },
+      { loc: '液泡', desc: '内含细胞液，溶解着糖分、色素等多种物质；成熟植物细胞中大液泡占据细胞中央大部分空间。', p: [-0.42, 1.02, 0.18] },
+      { loc: '线粒体', desc: '细胞质中的能量转换器，将有机物中的化学能释放出来供细胞利用。', p: [0.34, 0.56, -0.62] },
+      { loc: '细胞质', desc: '细胞膜以内、细胞核以外的部分，能缓缓流动，内有液泡、叶绿体、线粒体等。', p: [0.16, 0.44, 0.6] },
+      { loc: '叶绿体', desc: '光合作用的场所，把光能转变成化学能储存在有机物中；绿色椭球内有基粒堆叠。', p: [-0.62, 0.56, -0.62] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧的一层薄膜，在光学显微镜下不易看清，能控制物质进出细胞。', p: [1.16, 0.74, 0.58] },
+      { loc: '细胞壁', desc: '位于植物细胞最外层，起保护和支持作用；图中正六边形厚壁并带棱角加厚。', p: [1.0, 0.52, 0.86] }
+    ];
+  };
+
+  /* ============================================================
+     3. 叶片的结构 —— 七下·第二章 植物体内的物质与能量变化（图3-15，第25页）
+     教材图：立体切块；上表皮（一层扁平细胞）、栅栏组织（近上表皮的柱状细胞）、
+     海绵组织（近下表皮的球状疏松细胞）、叶脉（内有红色木质部导管和蓝色韧皮部筛管）、
+     下表皮、气孔（两个保卫细胞围成）。图中前右方切去一块以显示内部；共 6 个标注。
+     ============================================================ */
+  BUILDERS['leaf'] = function (g) {
+    const root = g; g = new THREE.Group();
+    // 切块范围：x ∈ [-1.62, 1.62]，z ∈ [-0.92, 0.86]
+    const X0 = -1.62, X1 = 1.62, Z0 = -0.92, Z1 = 0.86;
+    // 上表皮（只保留后半部 z <= 0.22，前半部切开露出叶肉）
+    const topMat = P({ color: 0x9fc775, roughness: 0.45, transparent: true, opacity: 0.95 });
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) {
+      const x = -1.5 + i * 0.43, z = -0.82 + j * 0.34;
+      add(g, new THREE.BoxGeometry(0.40, 0.13, 0.31), topMat, x, 0.84, z);
+    }
+    // 上表皮切面的浅色边缘
+    add(g, new THREE.BoxGeometry(3.3, 0.06, 0.05), S({ color: 0xd9e9c2, roughness: 0.5 }), 0, 0.84, 0.24);
+    // 栅栏组织（柱状细胞，两层错位排列）
+    const palMat = P({ color: 0x5aa25a, roughness: 0.5 });
+    for (let i = 0; i < 11; i++) for (let j = 0; j < 8; j++) {
+      const x = X0 + 0.2 + i * 0.285 + (j % 2) * 0.07, z = Z0 + 0.18 + j * 0.22;
+      if (x > X1 - 0.1) continue;
+      const c = add(g, new THREE.CapsuleGeometry(0.108, 0.36, 5, 12), palMat, x, 0.45 + Math.sin(i * 1.3 + j) * 0.03, z);
+      // 叶绿体颗粒（深绿小点）
+      add(c, new THREE.SphereGeometry(0.04, 8, 6), S({ color: 0x2f7a3a, roughness: 0.55 }), 0.06, 0.12, 0.08);
+      add(c, new THREE.SphereGeometry(0.04, 8, 6), S({ color: 0x2f7a3a, roughness: 0.55 }), -0.03, -0.08, 0.085);
+    }
+    // 海绵组织（球形/椭球形，排列疏松，有细胞间隙）
+    const spMat = P({ color: 0x8cbf6e, roughness: 0.55 });
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 6; j++) {
+      const x = X0 + 0.2 + i * 0.255 + ((i + j) % 2) * 0.08;
+      const z = Z0 + 0.16 + j * 0.30 + ((i * 3 + j) % 2) * 0.07;
+      if (x > X1 - 0.12) continue;
+      const y = -0.14 + Math.sin(i * 1.7 + j * 0.9) * 0.09;
+      const r = 0.135 + 0.035 * Math.abs(Math.sin(i * 2.3 + j));
+      blob(g, spMat, x, y, z, r, r * 0.85, r);
+    }
+    // 叶脉：贯穿叶片的圆柱形维管束（蓝灰色鞘），前端露出横切面：红点木质部、蓝点韧皮部
+    const veinMat = P({ color: 0x8fa6c4, roughness: 0.4 });
+    const vx = -0.28, vy = 0.06;
+    add(g, new THREE.CylinderGeometry(0.27, 0.27, 2.35, 24, 1, false), veinMat, vx, vy, -0.08, Math.PI / 2, 0, 0);
+    add(g, new THREE.CircleGeometry(0.27, 28), S({ color: 0xb9c7db, roughness: 0.45 }), vx, vy, 1.09);
+    // 维管束横切面：上方红色木质部（导管），下方蓝色韧皮部（筛管）
+    [[-0.12, 0.09], [0.0, 0.12], [0.12, 0.09], [-0.06, 0.16], [0.06, 0.16], [0.0, 0.03]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(0.052, 12, 10), S({ color: 0xd9534f, roughness: 0.4 }), vx + p[0], vy + p[1], 1.10);
+    });
+    [[-0.11, -0.08], [0.0, -0.11], [0.11, -0.08], [-0.05, -0.04], [0.05, -0.04], [0.02, -0.16]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(0.042, 12, 10), S({ color: 0x4a7fd9, roughness: 0.4 }), vx + p[0], vy + p[1], 1.10);
+    });
+    // 第二段叶脉（左侧前方露出小切面）
+    add(g, new THREE.CylinderGeometry(0.17, 0.17, 1.7, 20, 1, false), veinMat, -1.12, 0.04, -0.1, Math.PI / 2, 0, 0);
+    add(g, new THREE.CircleGeometry(0.17, 24), S({ color: 0xb9c7db, roughness: 0.45 }), -1.12, 0.04, 0.76);
+    [[-0.05, 0.05], [0.05, 0.05], [0, 0.1]].forEach(function (p) { add(g, new THREE.SphereGeometry(0.038, 10, 8), S({ color: 0xd9534f, roughness: 0.4 }), -1.12 + p[0], 0.04 + p[1], 0.77); });
+    [[-0.06, -0.05], [0.02, -0.07], [0.08, -0.03]].forEach(function (p) { add(g, new THREE.SphereGeometry(0.03, 10, 8), S({ color: 0x4a7fd9, roughness: 0.4 }), -1.12 + p[0], 0.04 + p[1], 0.77); });
+    // 下表皮（浅色扁平细胞，留出气孔位置）
+    const lowMat = P({ color: 0xd3e4b4, roughness: 0.5 });
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) {
+      const x = -1.5 + i * 0.43, z = -0.82 + j * 0.34;
+      if (i === 5 && j === 4) continue;
+      if (i === 2 && j === 4) continue;
+      add(g, new THREE.BoxGeometry(0.40, 0.10, 0.31), lowMat, x, -0.38, z);
+    }
+    // 气孔（一对肾形保卫细胞，中间为气孔孔隙）
+    function stoma(sx, sz) {
+      const grp = new THREE.Group(); grp.position.set(sx, -0.39, sz); g.add(grp);
+      [-1, 1].forEach(function (s) {
+        const c = add(grp, new THREE.CapsuleGeometry(0.075, 0.20, 6, 14), S({ color: 0x3f8a4c, roughness: 0.45 }), s * 0.095, 0, 0);
+        c.scale.set(0.75, 1, 1); c.rotation.y = s * 0.25;
+      });
+      add(grp, new THREE.SphereGeometry(0.07, 14, 10), S({ color: 0x1f3d28, roughness: 0.7 }), 0, -0.005, 0.01).scale.set(0.62, 1.5, 0.5);
+    }
+    stoma(0.65, 0.54);
+    stoma(-0.64, 0.54);
+    const parts = [
+      { loc: '上表皮', desc: '叶片上表面的一层扁平细胞，排列紧密，外壁有角质层，起保护作用。', p: [-0.82, 0.95, -0.42] },
+      { loc: '栅栏组织', desc: '靠近上表皮的叶肉，细胞呈圆柱形，排列整齐紧密，叶绿体较多，是光合作用的主要部位。', p: [-0.95, 0.72, 0.34] },
+      { loc: '海绵组织', desc: '靠近下表皮的叶肉，细胞形状不规则、排列疏松，细胞间隙较大，叶绿体较少。', p: [1.28, 0.02, 0.45] },
+      { loc: '叶脉', desc: '贯穿叶片的维管束，内有运输水和无机盐的导管（红色）和运输有机物的筛管（蓝色），还有支持作用。', p: [-0.28, 0.10, 1.12] },
+      { loc: '下表皮', desc: '叶片下表面的一层细胞，气孔多分布于此，是气体交换和水分散失的门户。', p: [1.42, -0.44, 0.42] },
+      { loc: '气孔', desc: '由一对半月形的保卫细胞围成的空腔，是植物蒸腾失水的“门户”，也是气体交换的“窗口”。', p: [0.65, -0.56, 0.70] }
+    ];
+    // 整块略向后倾，使下表皮与气孔、叶脉切面和层层结构同时可见；锚点同步旋转
+    const LEAF_TILT = -0.58, cs = Math.cos(LEAF_TILT), sn = Math.sin(LEAF_TILT);
+    g.rotation.x = LEAF_TILT; root.add(g);
+    parts.forEach(function (p0) { const q = p0.p; p0.p = [q[0], q[1] * cs - q[2] * sn, q[1] * sn + q[2] * cs]; });
+    return parts;
+  };
+
+  /* ============================================================
+     4. 花的结构 —— 七下·第一章 被子植物的一生（图3-7，第17页）
+     教材图：桃花纵剖示意图（彩色）；花柄、花托、绿色的花萼、5 枚粉红色花瓣、
+     多数雄蕊（白色/淡粉花丝 + 橙黄色花药）、中央 1 枚雌蕊（黄色柱头、花柱、
+     基部绿色子房；子房切开可见 1 个胚珠）。共 10 个标注。
+     ============================================================ */
+  BUILDERS['flower'] = function (g) {
+    // 花柄与花托
+    add(g, new THREE.CylinderGeometry(0.075, 0.10, 0.72, 16), S({ color: 0x7c8f4d, roughness: 0.6 }), 0, -1.62, 0);
+    add(g, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 16), S({ color: 0x6f8244, roughness: 0.6 }), 0, -1.94, 0);
+    blob(g, S({ color: 0x9a9a46, roughness: 0.5 }), 0, -1.10, 0, 0.30, 0.22, 0.30);
+    // 花萼（5 枚绿色萼片，位于花瓣外侧基部，向下反折）
+    for (let k = 0; k < 5; k++) {
+      const a = (66 + k * 72) * Math.PI / 180;
+      const grp = new THREE.Group(); grp.rotation.y = -a; g.add(grp);
+      const s = add(grp, new THREE.SphereGeometry(1, 20, 12), S({ color: 0x6c8f43, roughness: 0.55 }), 0.44, -1.02, 0);
+      s.scale.set(0.38, 0.05, 0.14); s.rotation.z = -0.4;
+    }
+    // 花瓣（5 枚，粉红色，卵圆形，单层；形成开口向上的碗状花冠）
+    for (let k = 0; k < 5; k++) {
+      const a = (30 + k * 72) * Math.PI / 180;
+      const grp = new THREE.Group(); grp.rotation.y = -a; g.add(grp);
+      const mat = P({ color: k % 2 ? 0xf28fb2 : 0xf7a6c3, roughness: 0.45, transparent: true, opacity: 0.94, side: THREE.DoubleSide });
+      const p = add(grp, new THREE.SphereGeometry(1, 28, 18), mat, 0.74, -0.88, 0);
+      p.scale.set(0.56, 0.055, 0.26); p.rotation.z = 0.40;
+      // 花瓣基部颜色略深
+      const ve = add(grp, new THREE.SphereGeometry(1, 16, 10), P({ color: 0xe37099, roughness: 0.5, transparent: true, opacity: 0.5 }), 0.46, -0.98, 0);
+      ve.scale.set(0.20, 0.03, 0.10); ve.rotation.z = 0.40;
+    }
+    // 雄蕊（多数，围绕雌蕊）：花丝淡粉白色，花药橙黄色
+    for (let i = 0; i < 20; i++) {
+      const a = i * 2.39996 + 0.3;               // 黄金角分布，避免重叠
+      const rad = 0.24 + 0.14 * ((i * 7) % 5) / 4;
+      const bx = Math.cos(a) * rad, bz = Math.sin(a) * rad;
+      const lean = 1.65 + 0.55 * ((i * 3) % 4) / 3;
+      const tx = Math.cos(a) * rad * lean, tz = Math.sin(a) * rad * lean;
+      const ty = 0.10 + 0.22 * ((i * 5) % 3) / 2;
+      const mx = Math.cos(a) * rad * (0.7 + 0.3 * lean), mz = Math.sin(a) * rad * (0.7 + 0.3 * lean);
+      taper(g, [[bx, -0.96, bz], [mx, -0.42 + ty * 0.3, mz], [tx, ty, tz]], 0.024, 0.015, P({ color: 0xfbecdf, roughness: 0.4 }), 12, 6);
+      const an = add(g, new THREE.SphereGeometry(1, 14, 10), P({ color: 0xf2a23a, roughness: 0.4, emissive: 0x5a3200, emissiveIntensity: 0.25 }), tx, ty + 0.045, tz);
+      an.scale.set(0.085, 0.055, 0.062); an.rotation.y = -a; an.rotation.z = 0.3;
+    }
+    // 雌蕊（中央 1 枚）：子房（切开，露出胚珠）→ 花柱 → 柱头
+    const pistil = new THREE.Group(); g.add(pistil);
+    // 子房外壁（切开前上方一个缺口，露出胚珠）
+    const ovWall = add(pistil, new THREE.SphereGeometry(0.225, 28, 18, Math.PI * 0.92, Math.PI * 1.5, 0, Math.PI), P({ color: 0x7aa64a, roughness: 0.4, side: THREE.DoubleSide }), 0, -0.80, 0.02);
+    ovWall.scale.set(0.95, 1.28, 0.95);
+    // 子房壁切面边缘
+    add(pistil, new THREE.TorusGeometry(0.215, 0.027, 8, 30), S({ color: 0x9cbf68, roughness: 0.45 }), 0, -0.80, 0.02, Math.PI / 2, 0, 0).scale.set(0.95, 0.95, 1.28);
+    // 胚珠（浅黄绿色，着生在子房内壁胎座上，内有胚囊）
+    blob(pistil, P({ color: 0xf0e7a8, roughness: 0.4 }), 0.01, -0.81, 0.17, 0.108, 0.15, 0.085, 20);
+    [[0.0, -0.745, 0.252, 0x4a7fd9], [0.06, -0.83, 0.252, 0xd9534f], [-0.04, -0.80, 0.250, 0x4a7fd9], [0.01, -0.885, 0.250, 0xd9534f]].forEach(function (p) {
+      add(pistil, new THREE.SphereGeometry(0.019, 8, 6), S({ color: p[3], roughness: 0.4 }), p[0], p[1], p[2]);
+    });
+    // 花柱（黄绿色细长）
+    taper(pistil, [[0, -0.62, 0.02], [0.01, -0.25, 0.03], [0.02, 0.10, 0.03], [0.02, 0.28, 0.03]], 0.055, 0.040, S({ color: 0xd8dc7c, roughness: 0.4 }), 20, 10);
+    // 柱头（略膨大，表面有橙色花粉粒）
+    blob(pistil, S({ color: 0xe8d66a, roughness: 0.45 }), 0.02, 0.33, 0.03, 0.115, 0.075, 0.11, 22);
+    [[0.06, 0.38, 0.08], [-0.04, 0.385, 0.09], [0.10, 0.34, 0.10], [0.0, 0.36, 0.12], [-0.08, 0.36, 0.06], [0.04, 0.40, 0.02]].forEach(function (p) {
+      add(pistil, new THREE.SphereGeometry(0.024, 8, 6), S({ color: 0xf2a23a, roughness: 0.4 }), p[0], p[1], p[2]);
+    });
+    return [
+      { loc: '花瓣', desc: '花冠的主要部分，颜色鲜艳，能吸引昆虫传粉，并保护花内部结构。桃花有 5 枚粉红色花瓣。', p: [0.62, -0.34, 0.62] },
+      { loc: '花药', desc: '雄蕊顶端膨大的囊状结构，内含花粉；花药成熟后裂开，散放出花粉。', p: [0.42, 0.30, 0.32] },
+      { loc: '花丝', desc: '雄蕊下部细长的部分，起支持和输导作用，顶端着生花药。', p: [0.24, -0.10, 0.42] },
+      { loc: '柱头', desc: '雌蕊顶端略膨大的部分，能分泌黏液，接受并黏住花粉。', p: [0.15, 0.42, 0.16] },
+      { loc: '花柱', desc: '雌蕊中部细长的部分，连接柱头和子房，花粉萌发后花粉管由此向下伸入子房。', p: [0.05, 0.02, 0.16] },
+      { loc: '子房', desc: '雌蕊基部膨大的部分，内含胚珠；传粉受精后子房发育成果实。', p: [0.22, -0.95, 0.22] },
+      { loc: '胚珠', desc: '着生在子房内，内含卵细胞；受精后胚珠发育成种子。图中子房切开可见。', p: [0.02, -0.78, 0.36] },
+      { loc: '花萼', desc: '由萼片组成，位于花瓣外侧，绿色，在花蕾期包被和保护花各部分。', p: [0.56, -1.02, 0.24] },
+      { loc: '花托', desc: '花梗顶端略膨大的部分，着生花萼、花瓣、雄蕊和雌蕊。', p: [0.26, -1.22, 0.20] },
+      { loc: '花柄', desc: '连接花和茎的柄状结构，起支持、输导作用。', p: [0.06, -1.66, 0.15] }
+    ];
+  };
+
+  /* ============================================================
+     5. 消化系统 —— 七下·第四单元 第二章 人体的营养（图4-18，第82页）
+     教材图：人体正面轮廓；口腔（牙、舌）→ 咽 → 食管 → 胃（观者右侧 J 形）→
+     十二指肠（C 形环）→ 小肠（盘曲于中下部）→ 大肠（框形：盲肠、阑尾、升/横/降/乙状结肠、直肠）；
+     肝（观者左侧大暗红褐色）、胆囊（绿色梨形）、胰（淡黄，头位于十二指肠弯内）、
+     唾液腺（黄色分叶状）。共 16 个标注（含 胃腺、肠腺）。
+     ============================================================ */
+  BUILDERS['digestive'] = function (g) {
+    // 人体半透明轮廓
+    const bodyMat = P({ color: 0xf3d9c4, roughness: 0.7, transparent: true, opacity: 0.22, depthWrite: false });
+    blob(g, bodyMat, 0, 0.02, -0.16, 0.86, 1.72, 0.35, 40).renderOrder = 0;
+    blob(g, bodyMat, 0, 1.82, -0.1, 0.34, 0.38, 0.25, 28).renderOrder = 0; // 头轮廓
+    // 口腔与咽
+    add(g, new THREE.SphereGeometry(0.20, 20, 14), S({ color: 0x8f3c46, roughness: 0.5 }), 0, 1.72, 0.12).scale.set(1.25, 0.72, 0.8);
+    add(g, new THREE.BoxGeometry(0.30, 0.055, 0.12), S({ color: 0xfbf6ea, roughness: 0.35 }), 0, 1.80, 0.22);
+    add(g, new THREE.BoxGeometry(0.28, 0.05, 0.11), S({ color: 0xfbf6ea, roughness: 0.35 }), 0, 1.685, 0.21);
+    blob(g, P({ color: 0xe8798a, roughness: 0.5 }), 0.02, 1.69, 0.15, 0.16, 0.07, 0.12);          // 舌
+    taper(g, [[0, 1.58, 0.08], [0.01, 1.44, 0.04], [0.02, 1.26, 0.03]], 0.12, 0.09, S({ color: 0xd98b92, roughness: 0.55 }), 8, 12); // 咽
+    // 唾液腺（黄色分叶状：腮腺 + 下颌下腺）
+    function gland(x, y, z, s) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z); g.add(grp);
+      [[0, 0, 0, 0.13], [0.10, -0.05, 0.02, 0.09], [-0.08, -0.07, 0.02, 0.085], [0.02, -0.13, 0.02, 0.075]].forEach(function (b) {
+        blob(grp, P({ color: 0xf0c24a, roughness: 0.5 }), b[0] * s, b[1] * s, b[2], b[3] * s, b[3] * s * 0.92, b[3] * s * 0.72, 16);
+      });
+      grp.scale.set(s, s, s);
+    }
+    gland(-0.32, 1.70, 0.04, 0.95); gland(0.32, 1.70, 0.04, 0.95);   // 腮腺（两侧耳前下方）
+    gland(-0.20, 1.56, 0.14, 0.72); gland(0.20, 1.56, 0.14, 0.72);   // 舌下/下颌下腺
+    // 食管
+    taper(g, [[0.02, 1.22, 0.04], [0.05, 0.95, 0.10], [0.12, 0.70, 0.14], [0.20, 0.53, 0.14]], 0.085, 0.075, S({ color: 0xd98f96, roughness: 0.55 }), 16, 10);
+    // 胃（J 形，观者右侧）：胃底膨大在右上，胃体向下，幽门在左下
+    const stom = new THREE.Group(); g.add(stom);
+    const stMat = P({ color: 0xe39a8c, roughness: 0.45 });
+    const sb = blob(stom, stMat, 0.42, 0.35, 0.12, 0.30, 0.37, 0.25, 32); sb.rotation.z = 0.35;
+    taper(stom, [[0.34, 0.10, 0.13], [0.18, 0.03, 0.15], [0.08, 0.06, 0.16], [0.03, 0.12, 0.16]], 0.16, 0.085, stMat, 16, 14);
+    // 胃腺（胃壁上的小凹点）
+    [[0.40, 0.46, 0.345], [0.46, 0.36, 0.35], [0.37, 0.30, 0.355], [0.50, 0.27, 0.33], [0.42, 0.21, 0.35]].forEach(function (p) {
+      add(stom, new THREE.SphereGeometry(0.028, 8, 6), S({ color: 0xb35a4e, roughness: 0.5 }), p[0], p[1], p[2]);
+    });
+    // 十二指肠（C 形环，包绕胰头）
+    taper(g, [[0.05, 0.05, 0.16], [0.14, -0.02, 0.17], [0.26, -0.06, 0.17], [0.33, -0.16, 0.16], [0.27, -0.27, 0.15], [0.10, -0.29, 0.14], [-0.02, -0.24, 0.13]], 0.075, 0.07, S({ color: 0xe7a59a, roughness: 0.5 }), 26, 10);
+    // 肝（观者左侧，大暗红褐色，左叶跨中线）
+    const livMat = S({ color: 0x8a4038, roughness: 0.5 });
+    const liv = blob(g, livMat, -0.42, 0.62, 0.13, 0.56, 0.30, 0.28, 32); liv.rotation.z = -0.18;
+    blob(g, livMat, -0.82, 0.46, 0.06, 0.24, 0.42, 0.22, 24);
+    blob(g, P({ color: 0x9c4a40, roughness: 0.5 }), 0.03, 0.60, 0.14, 0.22, 0.20, 0.22, 24);
+    taper(g, [[-0.44, 0.62, 0.33], [-0.44, 0.40, 0.34], [-0.55, 0.26, 0.2]], 0.045, 0.04, P({ color: 0x9e3d3d, roughness: 0.5 }), 8, 8); // 肝圆韧带/胆囊管示意
+    // 胆囊（绿色梨形，位于肝下）
+    const gb = blob(g, P({ color: 0x4f9a56, roughness: 0.4 }), -0.30, 0.36, 0.30, 0.11, 0.17, 0.10, 20); gb.rotation.z = 0.5;
+    taper(g, [[-0.28, 0.26, 0.29], [-0.20, 0.18, 0.26], [-0.12, 0.10, 0.22]], 0.032, 0.026, S({ color: 0x3f8a4a, roughness: 0.45 }), 8, 8);
+    // 胰（淡黄，头在十二指肠 C 弯内，体尾伸向观者右侧）
+    const panMat = P({ color: 0xe8cf6a, roughness: 0.5 });
+    blob(g, panMat, 0.16, -0.06, 0.14, 0.15, 0.16, 0.11, 20);
+    taper(g, [[0.22, -0.03, 0.14], [0.46, 0.06, 0.13], [0.72, 0.16, 0.11], [0.84, 0.22, 0.09]], 0.105, 0.04, panMat, 20, 12);
+    // 小肠（盘曲的空肠、回肠，位于中下部中央）
+    const siMat = P({ color: 0xf0b3a6, roughness: 0.5 });
+    const loops = [
+      [[-0.14, -0.22, 0.20], [-0.32, -0.32, 0.22], [-0.34, -0.48, 0.23], [-0.12, -0.54, 0.24], [0.10, -0.46, 0.24], [0.18, -0.32, 0.23], [0.26, -0.24, 0.22]],
+      [[0.08, -0.34, 0.26], [-0.12, -0.42, 0.27], [-0.24, -0.58, 0.27], [-0.06, -0.66, 0.28], [0.14, -0.58, 0.28], [0.22, -0.46, 0.27]],
+      [[0.12, -0.48, 0.30], [-0.08, -0.56, 0.31], [-0.16, -0.72, 0.31], [0.04, -0.78, 0.32], [0.20, -0.70, 0.31], [0.26, -0.58, 0.30]],
+      [[0.22, -0.62, 0.28], [0.06, -0.68, 0.29], [-0.10, -0.84, 0.28], [0.10, -0.92, 0.28], [0.26, -0.84, 0.27], [0.30, -0.72, 0.27]],
+      [[0.26, -0.78, 0.24], [0.08, -0.84, 0.25], [-0.04, -0.94, 0.24], [0.14, -0.98, 0.24], [0.28, -0.92, 0.24]]
+    ];
+    loops.forEach(function (pts, i) { taper(g, pts, 0.075, 0.068, siMat, 30, 10); });
+    // 小肠腺（肠壁小点）
+    [[-0.28, -0.38, 0.265], [-0.20, -0.50, 0.285], [-0.08, -0.60, 0.33], [-0.02, -0.72, 0.355], [0.08, -0.80, 0.30], [0.16, -0.90, 0.27], [0.22, -0.64, 0.30], [-0.06, -0.90, 0.31]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(0.024, 8, 6), S({ color: 0xc06a5a, roughness: 0.5 }), p[0], p[1], p[2]);
+    });
+    // 大肠（框形，包绕小肠）：盲肠→升→横→降→乙状→直肠→肛门
+    const liMat = P({ color: 0xdca08b, roughness: 0.55 });
+    // 盲肠
+    blob(g, liMat, -0.62, -0.92, 0.14, 0.19, 0.20, 0.16, 22);
+    // 阑尾
+    taper(g, [[-0.66, -1.05, 0.14], [-0.74, -1.16, 0.13], [-0.72, -1.26, 0.12], [-0.64, -1.32, 0.11]], 0.048, 0.036, P({ color: 0xd98e7a, roughness: 0.55 }), 14, 8);
+    // 升结肠（观者左侧上行）
+    taper(g, [[-0.62, -0.84, 0.13], [-0.64, -0.55, 0.12], [-0.66, -0.20, 0.12], [-0.65, 0.10, 0.12], [-0.55, 0.24, 0.12]], 0.12, 0.115, liMat, 22, 12);
+    // 横结肠（横跨上腹，位于胃与肝的后方下缘）
+    taper(g, [[-0.55, 0.24, 0.12], [-0.30, 0.16, 0.10], [0.0, 0.10, 0.09], [0.32, 0.08, 0.09], [0.56, 0.12, 0.10], [0.66, 0.24, 0.11]], 0.115, 0.11, liMat, 26, 12);
+    // 降结肠（观者右侧下行）
+    taper(g, [[0.66, 0.24, 0.11], [0.68, -0.08, 0.12], [0.68, -0.42, 0.13], [0.66, -0.72, 0.14], [0.56, -0.96, 0.15]], 0.115, 0.105, liMat, 22, 12);
+    // 乙状结肠（弯曲入盆腔）
+    taper(g, [[0.56, -0.96, 0.15], [0.40, -1.12, 0.14], [0.20, -1.16, 0.13], [0.06, -1.14, 0.12], [0.0, -1.22, 0.11]], 0.095, 0.08, liMat, 18, 12);
+    // 直肠 + 肛门
+    taper(g, [[0.0, -1.22, 0.11], [0.0, -1.42, 0.09], [0.0, -1.58, 0.08]], 0.08, 0.07, P({ color: 0xc9867a, roughness: 0.55 }), 10, 10);
+    add(g, new THREE.TorusGeometry(0.065, 0.028, 8, 18), S({ color: 0xa85f56, roughness: 0.55 }), 0, -1.62, 0.08, Math.PI / 2, 0, 0);
+    // 结肠带（浅色纵纹）
+    taper(g, [[-0.60, -0.82, 0.25], [-0.62, -0.52, 0.245], [-0.64, -0.18, 0.245], [-0.62, 0.10, 0.24], [-0.5, 0.22, 0.24]], 0.018, 0.018, S({ color: 0xf2cdb8, roughness: 0.5 }), 14, 6);
+    taper(g, [[-0.51, 0.26, 0.21], [-0.26, 0.18, 0.20], [0.0, 0.12, 0.19], [0.30, 0.10, 0.19], [0.52, 0.14, 0.20], [0.63, 0.25, 0.21]], 0.018, 0.018, S({ color: 0xf2cdb8, roughness: 0.5 }), 18, 6);
+    taper(g, [[0.645, 0.22, 0.22], [0.665, -0.08, 0.225], [0.665, -0.42, 0.23], [0.645, -0.72, 0.24]], 0.018, 0.018, S({ color: 0xf2cdb8, roughness: 0.5 }), 16, 6);
+    return [
+      { loc: '口腔', desc: '消化道的起始部位，内有牙齿、舌和唾液腺的开口；牙齿咀嚼食物，舌搅拌，唾液含唾液淀粉酶，能把淀粉初步分解为麦芽糖。', p: [0, 1.74, 0.34] },
+      { loc: '咽', desc: '食物和空气的共同通道，位于口腔后方；食物经咽进入食管。', p: [0.02, 1.40, 0.14] },
+      { loc: '食管', desc: '连接咽和胃的细长管道，能蠕动，把食团向下推送入胃。', p: [0.10, 0.86, 0.22] },
+      { loc: '唾液腺', desc: '位于口周的分叶状腺体（腮腺、下颌下腺、舌下腺），分泌唾液，含唾液淀粉酶。', p: [-0.38, 1.82, 0.12] },
+      { loc: '胃', desc: '位于腹腔左上部（观者右侧），呈 J 形囊状，上接食管、下通十二指肠；能暂时储存食物，蠕动搅拌，分泌胃液。', p: [0.62, 0.56, 0.28] },
+      { loc: '胃腺', desc: '胃壁黏膜内的腺体，分泌胃液；胃液含盐酸和胃蛋白酶，能初步消化蛋白质。', p: [0.42, 0.30, 0.37] },
+      { loc: '肝', desc: '人体最大的消化腺，位于腹腔右上部（观者左侧）；分泌胆汁，胆汁不含消化酶，但能乳化脂肪。', p: [-0.72, 0.82, 0.26] },
+      { loc: '胆囊', desc: '位于肝下方的绿色梨形囊，储存和浓缩胆汁，进食后胆汁经胆管流入十二指肠。', p: [-0.30, 0.40, 0.42] },
+      { loc: '胰', desc: '位于胃后下方的狭长腺体，头部嵌在十二指肠弯内；分泌胰液，含消化糖类、蛋白质和脂肪的多种消化酶。', p: [0.66, 0.22, 0.18] },
+      { loc: '十二指肠', desc: '小肠的起始段，呈 C 形弯曲，接收来自胃的食糜以及胆汁和胰液，是消化的主要场所之一。', p: [0.34, -0.20, 0.26] },
+      { loc: '小肠', desc: '消化道中最长的一段，内表面有皱襞和小肠绒毛；是消化和吸收营养物质的主要场所。', p: [-0.36, -0.58, 0.30] },
+      { loc: '肠腺', desc: '小肠壁黏膜内的腺体，分泌肠液，含多种消化酶，能进一步消化糖类、蛋白质和脂肪。', p: [-0.08, -0.62, 0.36] },
+      { loc: '大肠', desc: '管径较粗、呈框形包绕小肠；能吸收部分水和无机盐，形成粪便。', p: [0.80, -0.40, 0.24] },
+      { loc: '盲肠', desc: '大肠的起始部，位于右下腹（观者左下），上接升结肠、下连阑尾。', p: [-0.80, -0.94, 0.22] },
+      { loc: '阑尾', desc: '附着于盲肠的细小蚯蚓状盲管，位于右下腹。', p: [-0.80, -1.32, 0.16] },
+      { loc: '肛门', desc: '消化道的末端开口，粪便由此排出体外。', p: [0.12, -1.64, 0.12] }
+    ];
+  };
+
+  /* ============================================================
+     6. 血液循环 —— 七下·第四章 人体内物质的运输（人体血液循环示意图，第119页）
+     教材图：肺在上部（两叶 + 毛细血管网）；四腔心脏居中（观者左蓝色：右心房/右心室；
+     观者右红色：左心房/左心室）；身体上部毛细血管床在顶端；主动脉红色弓在观者右侧下行；
+     肺动脉蓝色从右心室至肺；肺静脉红色由肺回左心房；上、下腔静脉蓝色沿观者左侧上行回右心房；
+     腹腔内器官毛细血管（中部 3 个器官网状）；身体下部毛细血管在底端；红蓝渐变表示动脉血/静脉血。
+     共 13 个标注。
+     ============================================================ */
+  BUILDERS['circulation'] = function (g) {
+    const red = P({ color: 0xd9473f, roughness: 0.4 });
+    const blue = P({ color: 0x3d6fd3, roughness: 0.4 });
+    const redD = S({ color: 0xb8342e, roughness: 0.45 });
+    const blueD = S({ color: 0x2c5bb5, roughness: 0.45 });
+    const mixed = P({ color: 0x9a4fa0, roughness: 0.4 });
+    // 毛细血管网（左蓝右红）
+    function capNet(cx, cy, z, w, h, blueLeft) {
+      const grp = new THREE.Group(); grp.position.set(cx, cy, z); g.add(grp);
+      const matL = blueLeft ? blue : red, matR = blueLeft ? red : blue;
+      // 轮廓
+      add(grp, new THREE.TorusGeometry(1, 0.035, 8, 40), matL, -w * 0.26, 0, 0).scale.set(w * 0.27, h, 0.9);
+      add(grp, new THREE.TorusGeometry(1, 0.035, 8, 40), matR, w * 0.26, 0, 0).scale.set(w * 0.27, h, 0.9);
+      // 网状支
+      for (let i = -3; i <= 3; i++) {
+        const x = i * w / 7;
+        taper(grp, [[x, -h, 0], [x + w * 0.04, -h * 0.4, 0.01], [x - w * 0.03, h * 0.35, -0.01], [x, h, 0]], 0.025, 0.024, i < 0 ? matL : matR, 12, 6);
       }
+      for (let j = -2; j <= 2; j++) {
+        const y = j * h / 2.4;
+        taper(grp, [[-w, y, 0.005], [-w * 0.35, y + h * 0.08, 0], [w * 0.35, y - h * 0.07, 0], [w, y, 0.005]], 0.022, 0.022, j < 0 ? matL : matR, 12, 6);
+      }
+      return grp;
+    }
+    // 肺（两叶，淡粉白，顶部圆，位于心脏上方两侧）
+    function lung(x, flip) {
+      const grp = new THREE.Group(); grp.position.set(x, 0.86, -0.22); g.add(grp);
+      const lm = P({ color: 0xf2c9cc, roughness: 0.5, transparent: true, opacity: 0.88 });
+      const l = blob(grp, lm, 0, 0, 0, 0.34, 0.50, 0.22, 28); l.rotation.z = flip * 0.18;
+      blob(grp, lm, -flip * 0.12, -0.22, 0.0, 0.24, 0.30, 0.20, 22);
+      // 肺内支气管树示意（淡蓝）
+      taper(grp, [[-flip * 0.30, 0.28, 0.08], [-flip * 0.12, 0.10, 0.12], [0, -0.08, 0.13], [0.08, -0.24, 0.12]], 0.055, 0.035, S({ color: 0x8aa6c9, roughness: 0.5 }), 10, 8);
+      taper(grp, [[-flip * 0.12, 0.10, 0.12], [0.10, 0.10, 0.12], [0.22, 0.02, 0.10]], 0.036, 0.022, S({ color: 0x8aa6c9, roughness: 0.5 }), 8, 6);
+      // 肺毛细血管网（包裹在肺叶表面偏外）
+      capNet(flip * 0.16 + (x < 0 ? 0.10 : -0.10), 0.86, 0.06, 0.30, 0.40, x < 0 ? true : true).rotation.y = flip * 0.3;
+    }
+    lung(-0.72, -1); lung(0.72, 1);
+    // 心脏（四腔，居中偏上 y≈0.05，x≈0.02）
+    const heart = new THREE.Group(); heart.position.set(0.02, 0.02, 0.20); g.add(heart);
+    // 心脏外形（淡红肌肉底，略带透明）
+    blob(heart, P({ color: 0xcf6a6a, roughness: 0.5, transparent: true, opacity: 0.28 }), 0.04, -0.02, -0.02, 0.62, 0.56, 0.24, 32);
+    // 右心房（观者左上，蓝）
+    const ra = blob(heart, blue, -0.26, 0.16, 0.08, 0.30, 0.22, 0.18, 26);
+    // 右心室（观者左下，蓝）
+    const rv = blob(heart, blue, -0.24, -0.20, 0.08, 0.28, 0.28, 0.19, 26);
+    // 左心房（观者右上，红）
+    blob(heart, red, 0.30, 0.16, 0.08, 0.30, 0.22, 0.18, 26);
+    // 左心室（观者右下，红，壁最厚）
+    const lv = blob(heart, red, 0.26, -0.20, 0.08, 0.34, 0.34, 0.21, 28);
+    // 心房/心室间隔示意
+    add(heart, new THREE.BoxGeometry(0.045, 0.50, 0.26), S({ color: 0xe8cdb8, roughness: 0.5 }), 0.03, -0.04, 0.10);
+    add(heart, new THREE.BoxGeometry(0.52, 0.04, 0.24), S({ color: 0xe8cdb8, roughness: 0.5 }), 0.03, 0.03, 0.10);
+    // 血管：主动脉（红，从左心室发出，向右上弓起再沿观者右侧下行）
+    taper(g, [[0.22, 0.16, 0.22], [0.30, 0.42, 0.18], [0.42, 0.56, 0.14], [0.58, 0.48, 0.12], [0.66, 0.22, 0.12], [0.68, -0.20, 0.12], [0.68, -0.62, 0.12], [0.68, -0.95, 0.12]], 0.085, 0.075, red, 26, 12);
+    // 主动脉弓上分支 → 身体上部毛细血管（右侧供血）
+    taper(g, [[0.50, 0.54, 0.12], [0.48, 0.80, 0.10], [0.38, 1.08, 0.08], [0.26, 1.30, 0.06]], 0.06, 0.052, red, 16, 10);
+    taper(g, [[0.42, 0.56, 0.12], [0.22, 0.86, 0.08], [0.12, 1.14, 0.06], [0.06, 1.32, 0.06]], 0.052, 0.046, red, 16, 10);
+    // 上腔静脉（蓝，观者左侧，从上部毛细血管回到右心房）
+    taper(g, [[-0.30, 1.30, 0.06], [-0.38, 1.06, 0.08], [-0.52, 0.78, 0.10], [-0.60, 0.48, 0.12], [-0.50, 0.24, 0.14], [-0.38, 0.18, 0.16]], 0.07, 0.075, blue, 20, 12);
+    // 身体上部毛细血管（顶端 y≈1.50，左蓝右红）
+    capNet(0, 1.52, 0.06, 0.56, 0.20, true);
+    // 下腔静脉（蓝，从身体下部沿观者左侧上行入右心房）
+    taper(g, [[-0.68, -1.32, 0.06], [-0.68, -1.04, 0.10], [-0.68, -0.70, 0.12], [-0.66, -0.34, 0.14], [-0.58, -0.06, 0.16], [-0.48, 0.10, 0.17], [-0.42, 0.12, 0.18]], 0.075, 0.085, blue, 26, 12);
+    // 肺动脉（蓝，从右心室发出，向上分左右入两肺）
+    taper(g, [[-0.20, 0.02, 0.24], [-0.22, 0.38, 0.22], [-0.28, 0.62, 0.18], [-0.42, 0.76, 0.12], [-0.58, 0.82, 0.08]], 0.075, 0.055, blue, 22, 12);
+    taper(g, [[-0.28, 0.62, 0.18], [-0.08, 0.74, 0.14], [0.16, 0.78, 0.12], [0.38, 0.80, 0.10]], 0.058, 0.05, blue, 18, 10);
+    // 肺静脉（红，由两肺回到左心房）
+    taper(g, [[0.56, 0.74, 0.10], [0.50, 0.62, 0.14], [0.46, 0.46, 0.17], [0.40, 0.30, 0.19], [0.34, 0.22, 0.21]], 0.052, 0.058, red, 18, 10);
+    taper(g, [[0.02, 0.66, 0.14], [0.16, 0.52, 0.17], [0.26, 0.38, 0.19], [0.30, 0.26, 0.21]], 0.05, 0.055, red, 16, 10);
+    // 到腹腔器官的动脉分支（红，从腹主动脉发出）
+    taper(g, [[0.68, -0.48, 0.12], [0.56, -0.58, 0.13], [0.40, -0.68, 0.14], [0.20, -0.72, 0.14]], 0.048, 0.04, red, 14, 8);
+    taper(g, [[0.66, -0.62, 0.12], [0.48, -0.76, 0.13], [0.24, -0.82, 0.13]], 0.042, 0.034, red, 12, 8);
+    taper(g, [[0.68, -0.58, 0.12], [0.60, -0.74, 0.13], [0.42, -0.86, 0.13]], 0.04, 0.032, red, 12, 8);
+    // 腹腔内器官毛细血管（中部 3 个器官，左蓝右红网状）
+    [[-0.34, -0.64], [0.04, -0.62], [0.40, -0.68]].forEach(function (p) {
+      capNet(p[0], p[1], 0.10, 0.20, 0.16, true);
+      // 小器官轮廓（淡褐）
+      blob(g, P({ color: 0xd8a27f, roughness: 0.55, transparent: true, opacity: 0.45 }), p[0], p[1], 0.02, 0.15, 0.12, 0.10, 18);
     });
-    // 大核、小核
-    const mac = add(g, new THREE.SphereGeometry(0.3, 24, 18), S({ color: 0x8a63d2, roughness: 0.35 }), -0.02, 0.06, 0);
-    mac.scale.set(1.05, 0.62, 0.5);
-    add(g, new THREE.SphereGeometry(0.085, 14, 10), S({ color: 0x6a45b0, roughness: 0.4 }), 0.3, 0.12, 0.12);
+    // 腹腔毛细血管 → 肝门静脉/下腔静脉（蓝，汇入下腔静脉）
+    taper(g, [[-0.34, -0.72, 0.08], [-0.46, -0.58, 0.09], [-0.56, -0.40, 0.10], [-0.62, -0.26, 0.11]], 0.042, 0.05, blue, 12, 8);
+    taper(g, [[0.04, -0.70, 0.08], [-0.22, -0.60, 0.09], [-0.50, -0.36, 0.10]], 0.04, 0.045, blue, 14, 8);
+    taper(g, [[0.40, -0.74, 0.08], [0.10, -0.72, 0.09], [-0.30, -0.52, 0.10], [-0.58, -0.30, 0.11]], 0.04, 0.045, blue, 16, 8);
+    // 腹主动脉 → 身体下部（观者右侧红色下行）
+    taper(g, [[0.68, -0.88, 0.08], [0.66, -1.08, 0.08], [0.54, -1.26, 0.07], [0.34, -1.36, 0.06]], 0.075, 0.062, red, 16, 10);
+    taper(g, [[0.68, -0.95, 0.08], [0.46, -1.16, 0.07], [0.20, -1.28, 0.06]], 0.06, 0.05, red, 16, 10);
+    // 身体下部毛细血管（底端 y≈-1.58，左蓝右红）
+    capNet(0, -1.56, 0.06, 0.60, 0.20, true);
+    // 血流方向箭头（橙色/蓝色小锥体）
+    function arrow(x, y, z, dir, col) {
+      const m = add(g, new THREE.ConeGeometry(0.045, 0.13, 12), P({ color: col, roughness: 0.35, emissive: col, emissiveIntensity: 0.25 }), x, y, z);
+      m.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2; return m;
+    }
+    arrow(0.68, -0.62, 0.22, -1, 0xf07a2a);   // 主动脉下行
+    arrow(-0.68, -0.52, 0.22, 1, 0x2f6fe0);   // 下腔静脉上行
+    arrow(0.46, 0.62, 0.20, 1, 0xf07a2a);     // 主动脉弓向头部
+    arrow(-0.52, 0.66, 0.20, -1, 0x2f6fe0);   // 上腔静脉下行
+    arrow(-0.48, 0.84, 0.16, 0, 0x2f6fe0);
     return [
-      { loc: '纤毛', desc: '草履虫体表密布纤毛，靠纤毛的摆动在水中旋转前进。', p: [1.42, 0.4, 0.15] },
-      { loc: '表膜', desc: '身体最外层的膜，能控制物质进出，草履虫靠它进行呼吸。', p: [-1.0, 0.56, 0.2] },
-      { loc: '口沟', desc: '体侧凹陷形成的口沟，食物（细菌、单细胞藻类）由此进入体内形成食物泡。', p: [0.36, -0.34, 0.5] },
-      { loc: '食物泡', desc: '食物在食物泡中被消化吸收，残渣由胞肛排出。', p: [0.76, -0.12, 0.3] },
-      { loc: '伸缩泡', desc: '体内前后各有一个伸缩泡，能把体内多余的水分和废物排到体外。', p: [-0.86, 0.34, 0.2] },
-      { loc: '大核（小核）', desc: '大核控制营养代谢，小核控制生殖，是草履虫的细胞核。', p: [-0.04, 0.36, 0.25] }
+      { loc: '身体上部的毛细血管', desc: '位于身体上部（头颈、上肢）组织中的毛细血管网；动脉血在此与组织细胞进行物质交换后变成静脉血，经上腔静脉流回右心房。', p: [0.42, 1.72, 0.12] },
+      { loc: '肺部的毛细血管', desc: '包绕在肺泡外的毛细血管网；静脉血在此与肺泡进行气体交换，排出二氧化碳、获得氧气，变成动脉血后经肺静脉流回左心房。', p: [-0.86, 1.06, 0.12] },
+      { loc: '主动脉', desc: '从左心室发出的最粗大动脉，管壁厚、弹性大；先向上弓起再下行，把动脉血送往全身各处（观者右侧红色血管）。', p: [0.82, 0.34, 0.14] },
+      { loc: '肺静脉', desc: '把肺部毛细血管出来的动脉血送回左心房的血管（观者右上红色血管）。', p: [0.60, 0.70, 0.12] },
+      { loc: '上腔静脉', desc: '汇集身体上部毛细血管的静脉血，沿观者左侧下行流入右心房（蓝色血管）。', p: [-0.68, 0.72, 0.14] },
+      { loc: '肺动脉', desc: '从右心室发出，把静脉血送到肺部毛细血管的血管（蓝色，向上分支进入两肺）。', p: [-0.36, 0.48, 0.26] },
+      { loc: '左心房', desc: '心脏右上部（观者右上，红色）的腔，接收来自肺静脉的动脉血。', p: [0.36, 0.26, 0.34] },
+      { loc: '右心房', desc: '心脏左上部（观者左上，蓝色）的腔，接收来自上、下腔静脉的静脉血。', p: [-0.34, 0.26, 0.34] },
+      { loc: '左心室', desc: '心脏右下部（观者右下，红色）的腔，壁最厚，收缩时把动脉血泵入主动脉。', p: [0.34, -0.24, 0.36] },
+      { loc: '右心室', desc: '心脏左下部（观者左下，蓝色）的腔，收缩时把静脉血泵入肺动脉。', p: [-0.32, -0.26, 0.36] },
+      { loc: '下腔静脉', desc: '汇集身体下部及腹腔内器官的静脉血，沿观者左侧上行流入右心房（蓝色血管）。', p: [-0.78, -0.96, 0.14] },
+      { loc: '腹腔内器官的毛细血管', desc: '腹腔内器官（胃、肠、肝等）组织中的毛细血管网；动脉血在此完成物质交换后变为静脉血，汇入下腔静脉。', p: [0.04, -0.86, 0.20] },
+      { loc: '身体下部的毛细血管', desc: '位于身体下部（躯干下部、下肢）组织中的毛细血管网；动脉血在此变为静脉血，经下腔静脉流回右心房。', p: [0.48, -1.78, 0.12] }
     ];
   };
 
-  BUILDERS['chlamydomonas'] = function (g) {
-    /* 衣藻：单细胞绿藻，卵形，前端有两根鞭毛，杯状叶绿体里有一块眼点（感光）和淀粉核。 */
-    const wall = add(g, new THREE.SphereGeometry(1, 36, 26), P({ color: 0xcfe8d2, roughness: 0.16, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
-    wall.scale.set(0.6, 0.8, 0.58);
-    const cyto = add(g, new THREE.SphereGeometry(1, 28, 20), P({ color: 0xf2e4c6, roughness: 0.3, transparent: true, opacity: 0.14, depthWrite: false }));
-    cyto.scale.set(0.56, 0.76, 0.54);
-    // 杯状叶绿体：开口朝上的绿色杯
-    const cup = add(g, new THREE.SphereGeometry(0.5, 40, 26, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.66), S({ color: 0x2f9e5b, roughness: 0.5, side: THREE.DoubleSide }), 0, -0.12, 0);
-    cup.scale.set(1, 1.34, 0.9);
-    const cupIn = add(g, new THREE.SphereGeometry(0.45, 32, 22, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.62), S({ color: 0x4bb86b, roughness: 0.5, side: THREE.DoubleSide }), 0, -0.1, 0);
-    cupIn.scale.set(1, 1.3, 0.86);
-    // 细胞核
-    add(g, new THREE.SphereGeometry(0.16, 20, 16), S({ color: 0x8a63d2, roughness: 0.35 }), 0, 0.04, 0.06);
-    // 眼点
-    add(g, new THREE.SphereGeometry(0.075, 16, 12), S({ color: 0xe2483a, roughness: 0.35, emissive: 0x5a120c, emissiveIntensity: 0.5 }), 0.38, 0.3, 0.3);
-    // 淀粉核
-    add(g, new THREE.SphereGeometry(0.1, 16, 12), S({ color: 0xf3e2a9, roughness: 0.5 }), 0.05, -0.52, 0.05);
-    // 两根鞭毛
-    [-1, 1].forEach(function (side) {
+  /* ============================================================
+     7. 神经元（神经细胞）—— 八上·第六章 人体生命活动的调节（图4-10，第14页）
+     教材图：两个相邻的神经元；标注 神经末梢、胞体、细胞核、突起；
+     正文：短而分支多的突起是树突（接受信息），长而分支少的突起是轴突（传出信息），
+     长突起外面套有一层鞘组成神经纤维，末端细小分支为神经末梢。共 6 个标注。
+     ============================================================ */
+  BUILDERS['neuron'] = function (g) {
+    const somaMat = P({ color: 0xe9a04a, roughness: 0.42 });      // 胞体：橙黄/肉色
+    const soma2Mat = P({ color: 0xeda14c, roughness: 0.42 });
+    const dendMat = S({ color: 0xd98a36, roughness: 0.5 });
+    const axonMat = P({ color: 0xf0b866, roughness: 0.45 });
+    const myelinMat = P({ color: 0xf7efd9, roughness: 0.4, transparent: true, opacity: 0.86 }); // 髓鞘：浅米白
+    const nuclMat = P({ color: 0x8a5bd0, roughness: 0.3 });
+    const nucleoMat = S({ color: 0x4a2a88, roughness: 0.4 });
+    const bulbMat = P({ color: 0xd9782e, roughness: 0.45 });       // 神经末梢膨大
+    const termMat = S({ color: 0xc47a3a, roughness: 0.5 });
+    // 树突：从胞体表面发出的短而多分支的突起
+    function dendrite(cx, cy, dir, len, r0) {
       const pts = [];
-      for (let i = 0; i <= 26; i++) {
-        const t = i / 26;
-        pts.push([side * (0.1 + t * 0.34 + Math.sin(t * 6) * 0.08), 0.72 + t * 0.95, Math.sin(t * 7 + side) * 0.12]);
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6, a = dir + Math.sin(t * 2.2 + dir * 3) * 0.28;
+        pts.push([cx + Math.cos(a) * len * t, cy + Math.sin(a) * len * t, Math.sin(t * 3 + dir) * 0.10]);
       }
-      tube(g, pts, 0.022, S({ color: 0xe8f4ec, roughness: 0.4 }), 60);
+      taper(g, pts, r0, r0 * 0.38, dendMat, 18, 8);
+      // 端部分叉
+      const end = pts[pts.length - 1], a2 = dir + Math.sin(2.2 + dir * 3) * 0.28;
+      [[0.42, 0.55], [-0.42, -0.55]].forEach(function (b) {
+        const d = a2 + b[0];
+        taper(g, [end, [end[0] + Math.cos(d) * len * 0.28, end[1] + Math.sin(d) * len * 0.28, end[2] + b[1] * 0.08], [end[0] + Math.cos(d + b[0] * 0.5) * len * 0.46, end[1] + Math.sin(d + b[0] * 0.5) * len * 0.46, end[2]]], r0 * 0.36, r0 * 0.14, dendMat, 10, 7);
+      });
+      // 中段小分支
+      const mid = pts[3], dm = dir + 0.9 * Math.sign(Math.cos(dir) || 1);
+      taper(g, [mid, [mid[0] + Math.cos(dm) * len * 0.20, mid[1] + Math.sin(dm) * len * 0.20, mid[2] + 0.06], [mid[0] + Math.cos(dm - 0.4) * len * 0.34, mid[1] + Math.sin(dm - 0.4) * len * 0.34, mid[2]]], r0 * 0.3, r0 * 0.12, dendMat, 8, 6);
+    }
+    // 主神经元（左侧，胞体大）
+    const s1x = -1.02, s1y = 0.28;
+    blob(g, somaMat, s1x, s1y, 0, 0.40, 0.38, 0.34, 32);
+    // 树突（从胞体四周放射）
+    [2.30, 1.72, 1.15, 0.62, -0.25, -0.86, -1.52, -2.15, 2.95].forEach(function (a, i) {
+      dendrite(s1x, s1y, a, 0.62 + (i % 3) * 0.10, 0.095);
+    });
+    // 细胞核（切开，露出核仁）
+    cutNucleus(g, s1x, s1y, 0.08, 0.22, 0.2);
+    // 轴突（长突起，从胞体右侧发出，水平向右）
+    const axPts = [[s1x + 0.32, s1y - 0.02, 0.02], [-0.50, s1y - 0.06, 0.03], [-0.10, s1y - 0.06, 0.04], [0.28, s1y - 0.02, 0.04], [0.42, s1y + 0.04, 0.04]];
+    taper(g, axPts, 0.062, 0.052, axonMat, 30, 10);
+    // 髓鞘（分节包裹轴突的浅色鞘，节间为郎飞结）
+    const segs = [[-0.50, -0.02, 0.18], [-0.15, -0.05, 0.19], [0.20, -0.02, 0.17]];
+    segs.forEach(function (s) {
+      const m = add(g, new THREE.CapsuleGeometry(0.105, s[2], 8, 18), myelinMat, s[0] + 0.02, s1y + s[1], 0.04);
+      m.rotation.z = Math.PI / 2;
+    });
+    // 轴突终末：分枝成多个细小分支，末端膨大形成神经末梢（突触小体），与第二个神经元胞体接触
+    const axEnd = [0.42, s1y + 0.04, 0.04];
+    const s2x = 0.84, s2y = 0.20;
+    [[0.10, 0.20], [0.18, 0.04], [0.14, -0.14], [0.26, -0.26]].forEach(function (t, i) {
+      const tx = s2x - 0.34 + t[0] * 0.3, ty = s2y + t[1];
+      const pts = [axEnd, [axEnd[0] + 0.14, axEnd[1] + t[1] * 0.25, 0.06], [tx - 0.08, ty, 0.07], [tx, ty, 0.07]];
+      taper(g, pts, 0.030, 0.018, termMat, 12, 6);
+      blob(g, bulbMat, tx, ty, 0.07, 0.050, 0.050, 0.042, 14);
+    });
+    // 第二神经元（右侧，胞体较小，树突接收第一个神经元的神经末梢）
+    blob(g, soma2Mat, s2x, s2y, 0, 0.30, 0.29, 0.26, 28);
+    [2.45, 1.9, 1.35, 0.95, 0.25, -0.45, -1.1, -1.75, -2.35, 2.95].forEach(function (a, i) {
+      const pts = [];
+      for (let k = 0; k <= 5; k++) {
+        const t = k / 5, ang = a + Math.sin(t * 2 + a) * 0.22;
+        pts.push([s2x + Math.cos(ang) * (0.30 + 0.34 * t), s2y + Math.sin(ang) * (0.30 + 0.34 * t), Math.sin(t * 3 + i) * 0.08]);
+      }
+      taper(g, pts, 0.070, 0.026, dendMat, 14, 7);
+    });
+    cutNucleus(g, s2x, s2y, 0.06, 0.16, -0.15);
+    // 第二个神经元的短轴突向右延伸出画面（示意继续传导）
+    taper(g, [[s2x + 0.26, s2y - 0.02, 0.02], [1.42, s2y - 0.04, 0.03], [1.72, s2y - 0.02, 0.03]], 0.05, 0.035, axonMat, 16, 9);
+    add(g, new THREE.CapsuleGeometry(0.082, 0.20, 6, 14), myelinMat, 1.42, s2y - 0.04, 0.03).rotation.z = Math.PI / 2;
+    [[1.80, 0.14], [1.84, -0.10], [1.78, -0.24]].forEach(function (p) {
+      taper(g, [[1.70, s2y - 0.02, 0.03], [1.76, p[1] * 0.5 + 0.04, 0.04], [p[0], p[1], 0.05]], 0.026, 0.014, termMat, 8, 6);
+      blob(g, bulbMat, p[0], p[1], 0.05, 0.042, 0.042, 0.036, 12);
     });
     return [
-      { loc: '鞭毛', desc: '前端的两根鞭毛摆动，使衣藻能在水中游动。', p: [0.5, 1.55, 0.1] },
-      { loc: '眼点', desc: '叶绿体前端的一颗红色小点，能感受光线强弱，使衣藻向光亮处游动。', p: [0.46, 0.38, 0.34] },
-      { loc: '叶绿体', desc: '杯状叶绿体，是衣藻进行光合作用的场所。', p: [-0.42, -0.36, 0.3] },
-      { loc: '细胞核', desc: '位于杯状叶绿体的开口处，内含遗传物质。', p: [0.06, 0.3, 0.2] },
-      { loc: '细胞壁', desc: '最外层的细胞壁，起保护和支持作用。', p: [-0.56, 0.44, 0.2] }
+      { loc: '细胞核', desc: '位于胞体中央，内含遗传物质，是神经元代谢和营养的中心。', p: [s1x + 0.05, s1y + 0.30, 0.18] },
+      { loc: '胞体', desc: '神经元的细胞体，内含细胞核，是神经元的代谢和营养中心；树突和轴突都由胞体发出。', p: [s1x - 0.42, s1y - 0.18, 0.20] },
+      { loc: '树突', desc: '从胞体发出的短而分支多的突起，能接受刺激并将兴奋传向胞体。', p: [s1x - 0.72, s1y + 0.72, 0.10] },
+      { loc: '轴突', desc: '从胞体发出的长而分支少的突起，能把兴奋从胞体传出；其外面套有一层髓鞘时组成神经纤维。', p: [-0.12, s1y + 0.22, 0.18] },
+      { loc: '髓鞘', desc: '套在长轴突外面的一层鞘，具有绝缘和保护作用，使兴奋传导更快；轴突与髓鞘共同组成神经纤维。', p: [-0.62, s1y - 0.28, 0.20] },
+      { loc: '神经末梢', desc: '轴突末端细小分支的膨大末端，分布在全身各处；兴奋传到神经末梢后，通过突触传给下一个神经元。', p: [s2x - 0.36, s2y + 0.26, 0.16] }
     ];
   };
 
+  /* ============================================================
+     8. 细菌（大肠杆菌）—— 七上·第二单元 第三章 微生物（图，第108页）
+     教材图：黄色/橙色杆状菌；由外到内：荚膜（黄，厚而透明）、细胞壁（绿线）、细胞膜（蓝线）；
+     中央浅黄色细胞质内含红色盘曲的 DNA（无成形细胞核）；周身伸出许多金黄色短菌毛；
+     一端有一根长而弯曲的金黄色鞭毛。共 7 个标注。
+     ============================================================ */
+  BUILDERS['bacterium'] = function (g) {
+    // 菌体沿 x 轴横放，半径 0.44，圆柱长 1.18，两端半球
+    const cx = 0, cy = 0.06, R = 0.44, L = 1.18;
+    const ang = Math.PI / 2; // CapsuleGeometry 沿 y，旋转 z=90° 沿 x
+    // 荚膜（厚的外层，半透明黄）
+    const cap = add(g, new THREE.CapsuleGeometry(R + 0.14, L + 0.10, 12, 36), P({ color: 0xf2cf52, roughness: 0.22, transparent: true, opacity: 0.34, depthWrite: false }), cx, cy, 0);
+    cap.rotation.z = ang; cap.renderOrder = 4;
+    // 细胞壁（绿色，透明外壳）
+    const wall = add(g, new THREE.CapsuleGeometry(R + 0.055, L + 0.02, 10, 32), P({ color: 0x7fbf4a, roughness: 0.35, transparent: true, opacity: 0.55 }), cx, cy, 0);
+    wall.rotation.z = ang; wall.renderOrder = 3;
+    // 细胞膜（蓝色紧邻内侧的薄层）
+    const mem = add(g, new THREE.CapsuleGeometry(R, L, 10, 30), P({ color: 0x3f8fd9, roughness: 0.35, transparent: true, opacity: 0.50 }), cx, cy, 0);
+    mem.rotation.z = ang; mem.renderOrder = 2;
+    // 细胞质（浅黄橙色，半透明，露出内部 DNA）
+    const cyt = add(g, new THREE.CapsuleGeometry(R - 0.09, L - 0.06, 10, 28), P({ color: 0xf6d98a, roughness: 0.42, transparent: true, opacity: 0.62 }), cx, cy, 0);
+    cyt.rotation.z = ang;
+    // 环状切面高光（让层次分明）
+    add(g, new THREE.TorusGeometry(R + 0.055, 0.012, 6, 36), S({ color: 0x4c9a3a, roughness: 0.4 }), cx - L / 2 + 0.05, cy, 0, 0, Math.PI / 2, 0);
+    add(g, new THREE.TorusGeometry(R + 0.055, 0.012, 6, 36), S({ color: 0x4c9a3a, roughness: 0.4 }), cx + L / 2 - 0.05, cy, 0, 0, Math.PI / 2, 0);
+    // DNA：红色盘曲的丝状（拟核，无核膜）
+    const dnaPts = [];
+    for (let i = 0; i <= 90; i++) {
+      const t = i / 90, x = -0.52 + t * 1.04;
+      const ph = t * Math.PI * 10, env = Math.sin(t * Math.PI);
+      dnaPts.push([x, cy + Math.sin(ph) * 0.20 * env + Math.sin(t * Math.PI * 3) * 0.10, Math.cos(ph * 1.1) * 0.22 * env]);
+    }
+    taper(g, dnaPts, 0.032, 0.030, P({ color: 0xd83a32, roughness: 0.35, emissive: 0x3a0806, emissiveIntensity: 0.3 }), 120, 6);
+    // 另一条小环（质粒）
+    const plPts = [];
+    for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2; plPts.push([0.34 + Math.cos(a) * 0.11, cy - 0.20 + Math.sin(a) * 0.11, 0.18]); }
+    taper(g, plPts, 0.016, 0.016, P({ color: 0xe0534a, roughness: 0.4 }), 28, 5);
+    // 菌毛（周身金黄色短直毛）
+    const piliMat = S({ color: 0xe8b63a, roughness: 0.45 });
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.39996, j = ((i * 7) % 9) / 9;
+      const x = -L / 2 - 0.22 + j * (L + 0.44);
+      const y0 = cy + Math.cos(a) * R, z0 = Math.sin(a) * R;
+      const dir = new THREE.Vector3(x * 0.12, Math.cos(a), Math.sin(a)).normalize();
+      const len = 0.17 + (i % 3) * 0.05;
+      strut(g, [x, y0, z0], [x + dir.x * len, y0 + dir.y * len, z0 + dir.z * len], 0.017, piliMat, 5);
+      add(g, new THREE.SphereGeometry(0.022, 6, 5), piliMat, x + dir.x * len, y0 + dir.y * len, z0 + dir.z * len);
+    }
+    // 鞭毛（一极生出的单根长波浪形金黄色鞭毛）
+    const fx0 = L / 2 + R - 0.04;
+    const flPts = [];
+    for (let i = 0; i <= 56; i++) {
+      const t = i / 56, x = fx0 + t * 1.18;
+      flPts.push([x, cy + Math.sin(t * Math.PI * 4.2) * 0.22 * (0.25 + 0.75 * t), Math.cos(t * Math.PI * 4.2) * 0.20 * (0.25 + 0.75 * t) * 0.6]);
+    }
+    taper(g, flPts, 0.032, 0.014, P({ color: 0xe9b93c, roughness: 0.4, emissive: 0x4a3400, emissiveIntensity: 0.2 }), 80, 7);
+    return [
+      { loc: '荚膜', desc: '细菌细胞壁外面的一层黏液性物质，能保护细菌、抵抗吞噬，还与致病性有关（图中黄色厚外层）。', p: [0, cy + R + 0.30, 0.20] },
+      { loc: '细胞壁', desc: '位于荚膜内侧、细胞膜外侧的坚韧结构，起保护和支持作用（图中绿色层）。', p: [-0.70, cy + R + 0.14, 0.10] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧的一层薄膜，控制物质进出（图中蓝色层）。', p: [0.78, cy + R + 0.12, 0.12] },
+      { loc: '细胞质', desc: '细胞膜以内的胶状物质，含有 DNA 和核糖体等，是细菌代谢的主要场所（图中浅黄色区域）。', p: [-0.52, cy - R + 0.06, 0.22] },
+      { loc: 'DNA', desc: '细菌的遗传物质，呈环状盘曲集中在细胞质中央（拟核区），没有核膜包被，不形成真正的细胞核（图中红色盘曲丝）。', p: [0.06, cy + 0.30, 0.26] },
+      { loc: '菌毛', desc: '细菌表面许多短而细的丝状结构，能帮助细菌附着在物体表面或宿主细胞上（图中周身金黄色短毛）。', p: [-0.20, cy + R + 0.30, 0.02] },
+      { loc: '鞭毛', desc: '细菌一端生出的细长波浪状丝状物，能摆动使细菌在液体中运动（图中右端金黄色长丝）。', p: [fx0 + 0.90, cy + 0.34, 0.10] }
+    ];
+  };
+
+  /* ============================================================
+     9. 病毒 —— 七上·第二单元 第三章 微生物（图2-40，第115页）
+     教材图：三类病毒并列，标注共同的 蛋白质外壳 与 遗传物质：
+     ①烟草花叶病毒：紫色螺旋圆柱状蛋白质（堆叠壳粒），顶端伸出红色 RNA；
+     ②腺病毒：绿色二十面体衣壳，各顶点伸出黄色纤突（末端球状），剖开处露出红色遗传物质；
+     ③大肠杆菌噬菌体：淡蓝色二十面体头部（内有红色 DNA）、橙色环纹尾鞘、蓝色基板、
+     6 根淡蓝色折角尾丝。共 6 个标注（每种病毒各 2 项）。
+     ============================================================ */
+  BUILDERS['virus'] = function (g) {
+    const protein = P({ color: 0x8e72c9, roughness: 0.42 });
+    const rnaMat = P({ color: 0xd9423b, roughness: 0.4, emissive: 0x4a0c0a, emissiveIntensity: 0.3 });
+    const green = P({ color: 0x4fa46a, roughness: 0.4, transparent: true, opacity: 0.82 });
+    const yellow = P({ color: 0xf0c43c, roughness: 0.4 });
+    const blueHead = P({ color: 0x7fb6e8, roughness: 0.32, transparent: true, opacity: 0.62 });
+    const blueHeadRim = S({ color: 0x4a86c4, roughness: 0.4 });
+    const orange = P({ color: 0xf08a3a, roughness: 0.45 });
+    const bluePlate = P({ color: 0x4f8fd0, roughness: 0.45 });
+    const tailMat = P({ color: 0x86b6e0, roughness: 0.45 });
+    // ---------- ① 烟草花叶病毒（左侧，竖立的螺旋棒） ----------
+    const tmx = new THREE.Group(); tmx.position.set(-1.32, 0.42, 0); g.add(tmx);
+    for (let i = 0; i < 16; i++) {
+      const r = 0.185 - i * 0.0012;
+      add(tmx, new THREE.CylinderGeometry(r, r, 0.072, 26, 1), i % 2 ? P({ color: 0x9a80d4, roughness: 0.42 }) : P({ color: 0x7f63bd, roughness: 0.42 }), 0, -0.74 + i * 0.088, 0, 0, i * 0.25, 0);
+      add(tmx, new THREE.TorusGeometry(r, 0.022, 8, 26), P({ color: 0x6a4fae, roughness: 0.45 }), 0, -0.74 + i * 0.088, 0, Math.PI / 2, 0, 0);
+    }
+    // 中空孔洞
+    add(tmx, new THREE.CylinderGeometry(0.04, 0.04, 1.42, 12, 1, true), P({ color: 0x3a2866, roughness: 0.6, side: THREE.DoubleSide }), 0, 0, 0);
+    // 顶端伸出的红色 RNA 螺旋
+    const rnaPts = [];
+    for (let i = 0; i <= 42; i++) { const t = i / 42, a = t * Math.PI * 5; rnaPts.push([Math.cos(a) * 0.11 * (1 - t * 0.25), 0.66 + t * 0.46, Math.sin(a) * 0.11 * (1 - t * 0.25)]); }
+    taper(tmx, rnaPts, 0.036, 0.028, rnaMat, 60, 8);
+    // ---------- ② 腺病毒（中上，二十面体 + 12 根纤突） ----------
+    const aden = new THREE.Group(); aden.position.set(0.03, 0.92, 0); g.add(aden);
+    const ico = add(aden, new THREE.IcosahedronGeometry(0.48, 0), green);
+    // 内部遗传物质 DNA（红色盘绕）
+    const dnaA = [];
+    for (let i = 0; i <= 46; i++) { const t = i / 46, a = t * Math.PI * 9; dnaA.push([Math.sin(a) * 0.24 * (0.4 + 0.6 * Math.sin(t * Math.PI)), (t - 0.5) * 0.56, Math.cos(a) * 0.24 * (0.4 + 0.6 * Math.sin(t * Math.PI))]); }
+    taper(aden, dnaA, 0.030, 0.028, rnaMat, 70, 6);
+    // 20 个三角面棱线（浅绿）
+    const icoV = [];
+    for (let k = 0; k < 12; k++) {
+      const v = new THREE.Vector3(0, 0, 1); // 由 Icosahedron 的顶点方向：用公式生成
+    }
+    const phi = (1 + Math.sqrt(5)) / 2;
+    [[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]].forEach(function (v, i) {
+      const n = new THREE.Vector3(v[0], v[1], v[2]).normalize();
+      const s = n.clone().multiplyScalar(0.48), e = n.clone().multiplyScalar(0.94);
+      strut(aden, [s.x, s.y, s.z], [e.x, e.y, e.z], 0.032, yellow, 8);
+      add(aden, new THREE.SphereGeometry(0.085, 14, 10), yellow, e.x, e.y, e.z);
+    });
+    // 棱（绿）用线状圆柱连接相邻顶点
+    const verts = [[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]].map(function (v) { return new THREE.Vector3(v[0], v[1], v[2]).normalize().multiplyScalar(0.49); });
+    const edges = [];
+    for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) if (verts[i].distanceTo(verts[j]) < 1.05) edges.push([verts[i], verts[j]]);
+    edges.forEach(function (e) { strut(aden, [e[0].x, e[0].y, e[0].z], [e[1].x, e[1].y, e[1].z], 0.024, S({ color: 0x2f7a4a, roughness: 0.45 }), 6); });
+    // ---------- ③ 大肠杆菌噬菌体（右侧） ----------
+    const ph = new THREE.Group(); ph.position.set(1.28, 0.80, 0); g.add(ph);
+    // 头部（二十面体，淡蓝半透明，内见红色 DNA）
+    const head = add(ph, new THREE.IcosahedronGeometry(0.44, 0), blueHead);
+    head.scale.set(1.24, 1.06, 1.0);
+    edges.forEach(function (e) { strut(ph, [e[0].x * 1.24, e[0].y * 1.06, e[0].z], [e[1].x * 1.24, e[1].y * 1.06, e[1].z], 0.022, blueHeadRim, 6); });
+    const dnaP = [];
+    for (let i = 0; i <= 52; i++) { const t = i / 52, a = t * Math.PI * 10; dnaP.push([Math.sin(a) * 0.24 * (0.35 + 0.65 * Math.sin(t * Math.PI)), Math.sin(a * 0.7 + 1.2) * 0.22 * (0.4 + 0.6 * Math.sin(t * Math.PI)), Math.cos(a) * 0.24 * (0.35 + 0.65 * Math.sin(t * Math.PI))]); }
+    taper(ph, dnaP, 0.028, 0.026, rnaMat, 76, 6);
+    // 颈圈
+    add(ph, new THREE.CylinderGeometry(0.10, 0.13, 0.07, 20), P({ color: 0x9ac2e8, roughness: 0.4 }), 0, -0.50, 0);
+    // 尾鞘（橙色，带环纹）
+    for (let i = 0; i < 9; i++) {
+      add(ph, new THREE.CylinderGeometry(0.105, 0.105, 0.058, 22), i % 2 ? P({ color: 0xf29548, roughness: 0.45 }) : P({ color: 0xe0762e, roughness: 0.45 }), 0, -0.57 - i * 0.072, 0);
+      add(ph, new THREE.TorusGeometry(0.105, 0.014, 6, 22), orange, 0, -0.60 - i * 0.072, 0, Math.PI / 2, 0, 0);
+    }
+    add(ph, new THREE.CylinderGeometry(0.06, 0.06, 0.10, 14), P({ color: 0x86b6e0, roughness: 0.45 }), 0, -1.21, 0);
+    // 基板（六边形蓝色板）
+    add(ph, new THREE.CylinderGeometry(0.26, 0.30, 0.075, 6, 1), bluePlate, 0, -1.29, 0, 0, Math.PI / 6, 0);
+    add(ph, new THREE.CylinderGeometry(0.075, 0.05, 0.16, 12, 1), bluePlate, 0, -1.40, 0);
+    // 6 根折角尾丝
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3 + 0.26, ca = Math.cos(a), sa = Math.sin(a);
+      const p0 = [ca * 0.28, -1.28, sa * 0.28];
+      const p1 = [ca * 0.62, -1.44, sa * 0.62];
+      const p2 = [ca * 0.70, -1.72, sa * 0.70];
+      const p3 = [ca * 0.56, -1.96, sa * 0.56];
+      taper(ph, [p0, p1], 0.036, 0.032, tailMat, 6, 7);
+      taper(ph, [p1, p2], 0.032, 0.028, tailMat, 6, 7);
+      taper(ph, [p2, p3], 0.028, 0.022, tailMat, 6, 7);
+    }
+    return [
+      { loc: '烟草花叶病毒 · 蛋白质外壳', desc: '由蛋白质壳粒螺旋堆叠成的圆柱状外壳，保护内部的遗传物质。', p: [-1.32, 0.10, 0.24] },
+      { loc: '烟草花叶病毒 · 遗传物质（RNA）', desc: '藏在蛋白质外壳内的 RNA，是烟草花叶病毒的遗传物质，能传递和表达遗传信息。', p: [-1.18, 1.62, 0.12] },
+      { loc: '腺病毒 · 蛋白质外壳', desc: '由蛋白质亚单位构成的二十面体衣壳，各顶点伸出纤突，帮助病毒吸附宿主细胞。', p: [0.28, 1.52, 0.20] },
+      { loc: '腺病毒 · 遗传物质（DNA）', desc: '位于二十面体衣壳内部的 DNA，是腺病毒的遗传物质，控制病毒的繁殖。', p: [0.04, 0.82, 0.26] },
+      { loc: '大肠杆菌噬菌体 · 蛋白质外壳', desc: '包括二十面体头部外壳、尾鞘和尾丝等，由蛋白质构成，尾丝帮助噬菌体识别并吸附在大肠杆菌表面。', p: [1.86, 0.62, 0.12] },
+      { loc: '大肠杆菌噬菌体 · 遗传物质（DNA）', desc: '噬菌体头部内的 DNA；侵染时 DNA 注入大肠杆菌，利用细菌体内的物质合成新的噬菌体。', p: [1.30, 1.22, 0.16] }
+    ];
+  };
+
+  /* ============================================================
+     10. DNA 双螺旋 —— 八下·第二章 生物的遗传与变异（第27页）
+     教材图：扭转的双螺旋梯状结构，两条浅色骨架（脱氧核糖与磷酸交替连接）在外侧，
+     横档为配对的碱基（A-T、G-C）；框选出其中一段标注“基因”。
+     标注：DNA（双螺旋/骨架）、碱基对、基因（有效片段）。
+     ============================================================ */
+  BUILDERS['dna'] = function (g) {
+    const turns = 2.25, R = 0.44, H = 1.62, N = 150;
+    const sugarMat = P({ color: 0xa9b6cc, roughness: 0.32 });
+    const sugarMat2 = P({ color: 0x8f9fbb, roughness: 0.32 });
+    const baseMats = [
+      P({ color: 0xe25c53, roughness: 0.4 }),  // A 红
+      P({ color: 0xf0c04a, roughness: 0.4 }),  // T 黄
+      P({ color: 0x4f8fd9, roughness: 0.4 }),  // G 蓝
+      P({ color: 0x57b36a, roughness: 0.4 })   // C 绿
+    ];
+    const geneGold = P({ color: 0xf4b63a, roughness: 0.3, emissive: 0x6a4000, emissiveIntensity: 0.35 });
+    function helixPts(phase, t0, t1, seg) {
+      const pts = [];
+      for (let i = 0; i <= seg; i++) { const t = t0 + (t1 - t0) * i / seg, a = t * Math.PI * 2 * turns + phase; pts.push([Math.cos(a) * R, -H + t * 2 * H, Math.sin(a) * R]); }
+      return pts;
+    }
+    // 两条磷酸-脱氧核糖骨架（管状带，盘旋）
+    taper(g, helixPts(0, 0, 1, 90), 0.085, 0.085, sugarMat, 110, 8);
+    taper(g, helixPts(Math.PI, 0, 1, 90), 0.085, 0.085, sugarMat2, 110, 8);
+    // 基因片段：t ∈ [0.56, 0.78] 的骨架涂成金色
+    const g0 = 0.56, g1 = 0.78;
+    taper(g, helixPts(0, g0, g1, 26), 0.092, 0.092, geneGold, 30, 8);
+    taper(g, helixPts(Math.PI, g0, g1, 26), 0.092, 0.092, geneGold, 30, 8);
+    // 碱基对横档（每层由两半组成，各连在一条骨架上）
+    const layers = 15;
+    for (let k = 0; k < layers; k++) {
+      const t = (k + 0.5) / layers, a = t * Math.PI * 2 * turns, y = -H + t * 2 * H;
+      const p1 = [Math.cos(a) * R, y, Math.sin(a) * R], p2 = [-Math.cos(a) * R, y, -Math.sin(a) * R];
+      const mid = [0, y, 0];
+      const inGene = t >= g0 && t <= g1;
+      const pair = (k * 3 + 1) % 4, c1 = baseMats[pair], c2 = baseMats[3 - pair];
+      const r = inGene ? 0.062 : 0.045;
+      strut(g, p1, mid, r, inGene ? geneGold : c1, 8);
+      strut(g, mid, p2, r, inGene ? geneGold : c2, 8);
+      add(g, new THREE.SphereGeometry(r * 1.15, 10, 8), inGene ? geneGold : c1, p1[0] * 0.86, y, p1[2] * 0.86);
+      add(g, new THREE.SphereGeometry(r * 1.15, 10, 8), inGene ? geneGold : c2, p2[0] * 0.86, y, p2[2] * 0.86);
+    }
+    // 基因片段的框选标记（金色括号环）
+    const gy = -H + (g0 + g1) / 2 * 2 * H;
+    add(g, new THREE.TorusGeometry(R + 0.22, 0.045, 8, 44), geneGold, 0, gy, 0, Math.PI / 2, 0, 0).scale.set(1, 1, 1.35);
+    // 标注锚点
+    return [
+      { loc: 'DNA', desc: '脱氧核糖核酸，是主要的遗传物质；由两条长链盘旋成规则的双螺旋结构，外侧是交替连接的脱氧核糖和磷酸，内侧是配对的碱基。', p: [R + 0.02, -1.05, 0.30] },
+      { loc: '碱基对', desc: '两条链上的碱基通过氢键连接成碱基对，遵循 A—T、G—C 的配对原则，储存着遗传信息。', p: [0.57, -0.38, 0.05] },
+      { loc: '基因', desc: 'DNA 上有遗传效应的片段（图中金色框选段），是控制生物性状的基本遗传单位。', p: [R + 0.36, gy + 0.42, 0.22] }
+    ];
+  };
+
+  /* ============================================================
+     11. 草履虫 —— 七上·第一单元 第三章 从细胞到生物体（图1-22，第49页）
+     教材图：拖鞋形（前端钝圆、后端稍尖），青蓝色胞体，外被表膜、周身金黄纤毛；
+     左上侧口沟（漏斗状，带橙色排状纤毛）内通胞咽形成食物泡（绿色带点）；
+     后端附近有胞肛；中央偏右紫色肾形大核，紧贴一粒小核；
+     前后各一个星状伸缩泡（淡黄绿小球 + 5~6 条放射状收集管）。
+     标注：前端/后端、表膜、纤毛、口沟、食物泡、胞肛、细胞质、大核、小核、伸缩泡、收集管。
+     ============================================================ */
+  BUILDERS['paramecium'] = function (g) {
+    // 体形：拖鞋形（前端 -x 钝圆而宽，后端 +x 收窄稍尖），单壳参数曲面
+    const LEN = 1.22, RY = 0.46, RZ = 0.335;
+    function profile(t) { const a = Math.min(1, Math.abs(t)); return Math.sqrt(Math.max(0, 1 - Math.pow(a, 2.6))) * (1 - 0.20 * t); }
+    function surf(t, ang, rs) { const pr = profile(t) * (rs == null ? 1 : rs); return [t * LEN, RY * pr * Math.cos(ang), RZ * pr * Math.sin(ang)]; }
+    function bodyGeo(scale) {
+      const nt = 60, na = 40, pos = [], idx = [], sc = scale || 1;
+      for (let i = 0; i <= nt; i++) {
+        const t = -1 + 2 * i / nt, pr = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t), 2.6))) * (1 - 0.20 * t);
+        for (let j = 0; j <= na; j++) { const a = j / na * Math.PI * 2; pos.push(t * LEN * sc, RY * pr * Math.cos(a) * sc, RZ * pr * Math.sin(a) * sc); }
+      }
+      for (let i = 0; i < nt; i++) for (let j = 0; j < na; j++) { const a = i * (na + 1) + j, b = a + na + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return geo;
+    }
+    const body = add(g, bodyGeo(1), P({ color: 0x8ad4dc, roughness: 0.32, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0); body.renderOrder = 3;
+    const pel = add(g, bodyGeo(1.035), P({ color: 0xa4e6c6, roughness: 0.28, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0); pel.renderOrder = 6;
+    // 纤毛：周身金黄短毛（口沟区域留空）
+    const cilMat = S({ color: 0xe8be3a, roughness: 0.42 });
+    const TM0 = -0.56, TM1 = 0.44;
+    function mouthAng(t) { return 1.08 - 0.32 * (t - TM0) / (TM1 - TM0); }
+    const slices = []; for (let i = 0; i < 21; i++) slices.push(-0.94 + i * 0.094);
+    slices.forEach(function (t, si) {
+      const n = 20;
+      for (let j = 0; j < n; j++) {
+        const a = j / n * Math.PI * 2 + (si % 2) * 0.12;
+        if (t > TM0 && t < TM1 && Math.abs(a - mouthAng(t)) < 0.30) continue;
+        const b = surf(t, a, 1.012);
+        const dir = new THREE.Vector3(0.02, Math.cos(a) * 0.85, Math.sin(a)).normalize();
+        const len = 0.10 + (si % 3) * 0.018;
+        strut(g, b, [b[0] + dir.x * len, b[1] + dir.y * len, b[2] + dir.z * len], 0.0105, cilMat, 5);
+      }
+    });
+    // 口沟（左上侧斜向漏斗状凹沟，内有橙色排状纤毛），向胞内通胞咽
+    const groovePts = [], lipA = [], lipB = [], oralCil = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = TM0 + (TM1 - TM0) * i / 16, a = mouthAng(t);
+      groovePts.push(surf(t, a, 0.945)); lipA.push(surf(t, a + 0.17, 0.985)); lipB.push(surf(t, a - 0.17, 0.985)); oralCil.push([t, a]);
+    }
+    taper(g, groovePts, 0.085, 0.050, P({ color: 0x2a7a8b, roughness: 0.45 }), 26, 10);
+    taper(g, lipA, 0.030, 0.022, P({ color: 0x7fd0b0, roughness: 0.35 }), 22, 7);
+    taper(g, lipB, 0.030, 0.022, P({ color: 0x7fd0b0, roughness: 0.35 }), 22, 7);
+    const oralMat = P({ color: 0xf09332, roughness: 0.42 });
+    oralCil.forEach(function (q) {
+      const t = q[0], a = q[1];
+      [-0.085, 0.085].forEach(function (da) {
+        const b = surf(t, a + da, 0.995), o = surf(t, a + da, 1.16);
+        strut(g, b, [o[0] + 0.02, o[1], o[2]], 0.0145, oralMat, 5);
+      });
+    });
+    // 胞咽：口沟后端向内延伸
+    const ph0 = surf(TM1 - 0.02, mouthAng(TM1 - 0.02), 0.90);
+    taper(g, [ph0, [0.42, 0.02, 0.10], [0.30, -0.04, 0.05]], 0.060, 0.035, P({ color: 0x2f8d9b, roughness: 0.45 }), 18, 8);
+    // 食物泡（绿色带点小球）
+    const fvMat = P({ color: 0x7fb84a, roughness: 0.42 });
+    [[0.34, -0.02, 0.17, 0.125], [0.55, -0.12, 0.11, 0.112], [0.68, -0.02, 0.05, 0.092], [0.12, -0.19, 0.13, 0.10], [-0.22, -0.13, 0.18, 0.092], [0.46, 0.08, -0.10, 0.095]].forEach(function (p) {
+      blob(g, fvMat, p[0], p[1], p[2], p[3], p[3] * 0.94, p[3] * 0.9, 18);
+      add(g, new THREE.SphereGeometry(p[3] * 0.32, 8, 6), S({ color: 0x4b8a2a, roughness: 0.5 }), p[0] + p[3] * 0.3, p[1] + p[3] * 0.2, p[2] + p[3] * 0.55);
+      add(g, new THREE.SphereGeometry(p[3] * 0.24, 8, 6), S({ color: 0xa9d76c, roughness: 0.5 }), p[0] - p[3] * 0.3, p[1] - p[3] * 0.22, p[2] + p[3] * 0.62);
+    });
+    // 胞肛（后端附近的小孔）
+    const ab = surf(0.86, 0.45, 1.005);
+    add(g, new THREE.TorusGeometry(0.050, 0.017, 8, 18), P({ color: 0xc26b55, roughness: 0.5 }), ab[0], ab[1], ab[2] + 0.005, 1.05, 0.4, 0.5);
+    // 大核（肾形紫色）+ 小核（紧贴小球）
+    const macMat = P({ color: 0x9a6fd8, roughness: 0.32 });
+    const mac = blob(g, macMat, 0.16, 0.03, 0.11, 0.25, 0.18, 0.16, 26); mac.rotation.z = 0.35;
+    const mac2 = blob(g, macMat, 0.31, 0.11, 0.11, 0.145, 0.135, 0.125, 22); mac2.rotation.z = 0.35;
+    blob(g, P({ color: 0x6a45b0, roughness: 0.3 }), 0.00, 0.17, 0.11, 0.070, 0.070, 0.066, 16);
+    // 伸缩泡（前、后各一个，星状：淡黄绿球 + 6 条放射收集管）
+    function vacuole(x, y, z, scale) {
+      const grp = new THREE.Group(); grp.position.set(x, y, z); g.add(grp);
+      blob(grp, P({ color: 0xfaf6b2, roughness: 0.25, transparent: true, opacity: 0.92 }), 0, 0, 0.03, 0.13 * scale, 0.125 * scale, 0.11 * scale, 20);
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3 + 0.3, ca = Math.cos(a), sa = Math.sin(a);
+        const pts = [[ca * 0.10 * scale, sa * 0.10 * scale, 0.03], [ca * 0.24 * scale, sa * 0.24 * scale, 0.04], [ca * 0.36 * scale, sa * 0.36 * scale, 0.04]];
+        taper(grp, pts, 0.032 * scale, 0.016 * scale, P({ color: 0xf0ec98, roughness: 0.38 }), 8, 6);
+        add(grp, new THREE.SphereGeometry(0.028 * scale, 8, 6), P({ color: 0xe8e69c, roughness: 0.35 }), ca * 0.37 * scale, sa * 0.37 * scale, 0.04);
+      }
+      return grp;
+    }
+    vacuole(-0.82, -0.04, 0.18, 1.02);
+    vacuole(0.66, -0.02, 0.15, 0.84);
+    // 细胞质颗粒
+    for (let i = 0; i < 14; i++) {
+      const q = surf(-0.7 + i * 0.11, 1.2 + (i * 1.7) % 3.0, 0.62);
+      if (q[2] > 0.05) add(g, new THREE.SphereGeometry(0.022 + (i % 3) * 0.006, 8, 6), P({ color: 0x56a8b6, roughness: 0.5, transparent: true, opacity: 0.75 }), q[0], q[1], q[2]);
+    }
+    return [
+      { loc: '前端', desc: '草履虫身体前端较钝圆而宽（图中左端），后端较尖。它靠纤毛摆动在水中旋转前进。', p: [-1.30, -0.02, 0.06] },
+      { loc: '后端', desc: '草履虫身体后端收窄稍尖（图中右端），胞肛位于其后端附近。', p: [1.25, 0.02, 0.06] },
+      { loc: '表膜', desc: '草履虫细胞最外层的膜，有保护和呼吸（气体交换）的功能。', p: [-0.45, 0.47, 0.15] },
+      { loc: '纤毛', desc: '表膜上密布的细短毛状结构，靠其摆动使草履虫在水中旋转前进。', p: [-0.93, 0.34, 0.10] },
+      { loc: '口沟', desc: '身体一侧（图中左上侧）的斜向漏斗状凹陷，内有橙色纤毛摆动，把水中的细菌和微小浮游植物送入口内。', p: [-0.04, 0.52, 0.22] },
+      { loc: '食物泡', desc: '食物在胞咽末端形成的小泡，随细胞质流动，其中的食物被消化吸收。', p: [0.73, -0.22, 0.17] },
+      { loc: '胞肛', desc: '位于身体后端附近的小孔，不能消化的食物残渣由此排出。', p: [1.12, 0.22, 0.12] },
+      { loc: '细胞质', desc: '细胞膜以内、细胞核以外的部分，能流动，食物泡随其流动完成消化和营养运输。', p: [-0.36, -0.33, 0.23] },
+      { loc: '大核', desc: '肾形的大细胞核，控制营养代谢和生长分裂。', p: [0.21, 0.33, 0.22] },
+      { loc: '小核', desc: '紧贴大核的小球状核，与生殖（接合生殖）有关。', p: [-0.03, 0.28, 0.18] },
+      { loc: '伸缩泡', desc: '前后各一个，淡黄绿色小球，收集细胞质中多余的水分和废物，借表膜小孔排出体外，维持细胞内外水分平衡。', p: [-0.84, 0.36, 0.20] },
+      { loc: '收集管', desc: '围绕伸缩泡的 5~6 条放射状细管，收集多余水分和含氮废物，注入伸缩泡。', p: [-0.50, 0.22, 0.21] }
+    ];
+  };
+
+  /* ============================================================
+     12. 衣藻
+
+  /* ============================================================
+     12. 衣藻 —— 七上·第二单元 第一章 藻类、苔藓植物和蕨类植物（图1-21，第46页）
+     教材图：单细胞绿色藻类，梨形/卵形；前端 2 条等长鞭毛；
+     杯状叶绿体占据细胞大部和底部，基部有橙黄色淀粉核；
+     前端侧面有红色眼点；中央紫色细胞核。共 7 个标注。
+     ============================================================ */
+  BUILDERS['chlamydomonas'] = function (g) {
+    // 细胞壁（外层半透明黄绿）
+    const wallMat = P({ color: 0xa8d46f, roughness: 0.3, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const cell = blob(g, wallMat, 0, -0.05, 0, 0.60, 0.82, 0.56, 36); cell.renderOrder = 5;
+    // 细胞膜（内层薄绿）
+    const memMat = P({ color: 0x7fbf58, roughness: 0.35, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false });
+    const mem = blob(g, memMat, 0, -0.05, 0, 0.55, 0.77, 0.51, 36); mem.renderOrder = 4;
+    // 细胞质（浅黄绿透明）
+    const cytMat = P({ color: 0xcfe9a0, roughness: 0.45, transparent: true, opacity: 0.45 });
+    const cyt = blob(g, cytMat, 0, -0.05, 0, 0.50, 0.72, 0.46, 32); cyt.renderOrder = 2;
+    // 杯状叶绿体：占据细胞下半部及侧壁的绿色杯（半球形切壳 + 两个向上延伸的侧片）
+    const chMat = P({ color: 0x3f9a4a, roughness: 0.4, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
+    // 杯底：下半球（朝上开口）
+    const cup = add(g, new THREE.SphereGeometry(0.48, 40, 24, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54), chMat, 0, -0.04, 0);
+    cup.scale.set(1.02, 1.42, 0.95);
+    // 杯壁：左右两片向上抱起的叶绿体侧片
+    [-1, 1].forEach(function (s) {
+      const pts = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12, a = Math.PI * 0.55 + t * Math.PI * 0.55; pts.push([Math.cos(a) * 0.47 * s, -0.04 + Math.sin(a) * 0.62 + 0.06, 0]); }
+      // 用扁椭球贴壁
+      const flap = add(g, new THREE.SphereGeometry(1, 24, 16), chMat, s * 0.43, 0.02, 0);
+      flap.scale.set(0.10, 0.56, 0.42); flap.rotation.z = -s * 0.18;
+    });
+    // 淀粉核（杯状叶绿体基部中央的橙黄色球，周围一圈淀粉粒）
+    blob(g, S({ color: 0xf0b63c, roughness: 0.4 }), 0, -0.60, 0.06, 0.135, 0.12, 0.12, 20);
+    add(g, new THREE.TorusGeometry(0.15, 0.032, 8, 22), S({ color: 0xd99a2a, roughness: 0.45 }), 0, -0.60, 0.06, Math.PI / 2, 0, 0);
+    // 细胞核（中央偏上，紫色，切开）
+    cutNucleus(g, 0.02, -0.04, 0.10, 0.17, 0.1);
+    // 眼点（前端侧面的红色小球）
+    blob(g, P({ color: 0xe8452e, roughness: 0.3, emissive: 0x5a0e06, emissiveIntensity: 0.35 }), 0.34, 0.30, 0.33, 0.095, 0.075, 0.05, 16);
+    // 两条等长鞭毛（从前端顶端伸出，向外弯曲）
+    [[-1, 0.2], [1, -0.1]].forEach(function (d) {
+      const pts = [[d[0] * 0.08, 0.68, 0.02], [d[0] * 0.22, 1.02, 0.05], [d[0] * 0.38, 1.32, 0.08], [d[0] * 0.62, 1.58, 0.10], [d[0] * 0.86, 1.72, 0.08]];
+      taper(g, pts, 0.030, 0.012, P({ color: 0x5a9a5a, roughness: 0.4 }), 22, 6);
+    });
+    return [
+      { loc: '细胞壁', desc: '衣藻细胞最外层的壁，较薄，起保护和支持作用。', p: [-0.52, 0.24, 0.28] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧的一层薄膜，控制物质进出细胞。', p: [0.56, 0.02, 0.22] },
+      { loc: '细胞质', desc: '细胞内的胶状物质，叶绿体、细胞核等分布其中。', p: [-0.30, 0.34, 0.34] },
+      { loc: '叶绿体', desc: '杯状（占据细胞大部和基部），含叶绿素，是光合作用的场所。', p: [0.48, -0.30, 0.34] },
+      { loc: '淀粉核', desc: '位于叶绿体基部，与淀粉的合成和贮藏有关（图中橙黄色球）。', p: [0.02, -0.78, 0.12] },
+      { loc: '细胞核', desc: '位于细胞中央偏上，控制细胞的代谢和遗传（图中紫色结构）。', p: [0.20, 0.10, 0.30] },
+      { loc: '眼点', desc: '位于细胞前端侧面的红色感光结构，能感知光线强弱，使衣藻趋向适宜光照。', p: [0.46, 0.36, 0.36] },
+      { loc: '鞭毛', desc: '前端伸出的 2 条等长鞭毛，能摆动使衣藻在水中游动。', p: [-0.52, 1.50, 0.12] }
+    ];
+  };
+
+  /* ============================================================
+     13. 酵母菌 —— 七上·第二单元 第三章 微生物（第111页正文、图1-21）
+     教材图：卵圆形单细胞真菌，橙黄色；细胞壁（外）、细胞膜（内）；细胞质；
+     细胞核（紫色，位于一侧）；液泡（大而明显，淡黄）；线粒体（红褐色短棒）；
+     细胞一端长出大小不一的突起——芽体（出芽生殖）。共 7 个标注。
+     ============================================================ */
   BUILDERS['yeast'] = function (g) {
-    /* 酵母菌：单细胞真菌，卵圆形；有细胞壁、细胞膜、细胞核和液泡，环境适宜时会长出芽体进行出芽生殖。 */
-    const wall = add(g, new THREE.SphereGeometry(1, 36, 26), P({ color: 0xdcb96e, roughness: 0.3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }));
-    wall.scale.set(0.62, 0.78, 0.62);
-    const mem = add(g, new THREE.SphereGeometry(1, 28, 20), P({ color: 0xf2d79a, roughness: 0.25, transparent: true, opacity: 0.22, depthWrite: false }));
-    mem.scale.set(0.58, 0.74, 0.58);
-    // 细胞核
-    add(g, new THREE.SphereGeometry(0.2, 22, 16), S({ color: 0x8a63d2, roughness: 0.35 }), -0.12, 0.08, 0.02);
-    // 液泡
-    add(g, new THREE.SphereGeometry(0.26, 22, 16), P({ color: 0x8fd3ee, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false }), 0.18, -0.16, 0.1);
-    // 营养颗粒
-    [[-0.3, -0.3, 0.15], [-0.24, 0.38, 0.2], [0.3, 0.26, 0.2], [0.04, -0.48, 0.1], [0.32, -0.44, 0.12]].forEach(function (p) {
-      add(g, new THREE.SphereGeometry(0.055, 12, 8), S({ color: 0xf3e2a9, roughness: 0.5 }), p[0], p[1], p[2]);
+    // 细胞壁（外层厚壁，半透明橙黄）
+    const wallMat = P({ color: 0xf0b95a, roughness: 0.38, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+    const wall = blob(g, wallMat, -0.18, -0.08, 0, 0.72, 0.84, 0.68, 36); wall.renderOrder = 6;
+    // 细胞膜（薄层）
+    const memMat = P({ color: 0xf7d98a, roughness: 0.35, transparent: true, opacity: 0.22, depthWrite: false });
+    blob(g, memMat, -0.18, -0.08, 0, 0.66, 0.78, 0.62, 32).renderOrder = 5;
+    // 细胞质（浅橙）
+    const ycyto = blob(g, P({ color: 0xf5cf7a, roughness: 0.5, transparent: true, opacity: 0.30, depthWrite: false }), -0.18, -0.08, 0, 0.61, 0.73, 0.57, 30); ycyto.renderOrder = 3;
+    // 液泡（大，淡黄白色，位于上方偏一侧）
+    const vac = blob(g, P({ color: 0xfaf3c4, roughness: 0.18, transparent: true, opacity: 0.86 }), -0.12, 0.22, 0.06, 0.40, 0.42, 0.36, 28); vac.renderOrder = 4;
+    // 细胞核（紫色圆球，位于下方）
+    cutNucleus(g, -0.32, -0.38, 0.10, 0.25, 0.15);
+    // 线粒体（红褐色短棒）
+    mito(g, 0.30, -0.10, 0.24, 0.5, 0.4, 0.16, 0.075);
+    mito(g, 0.36, 0.22, -0.06, -0.3, 0.8, 0.15, 0.07);
+    mito(g, -0.56, 0.06, 0.20, 1.0, 0.2, 0.15, 0.065);
+    mito(g, -0.04, -0.34, -0.34, 0.4, 0.9, 0.15, 0.065);
+    // 小颗粒（贮藏物/核糖体）
+    [[0.05, 0.06, 0.46, 0.045], [0.24, -0.36, 0.32, 0.045], [-0.50, -0.44, 0.26, 0.04], [-0.55, 0.34, 0.22, 0.04], [0.02, 0.38, -0.32, 0.04], [0.38, -0.26, -0.26, 0.04]].forEach(function (p) {
+      add(g, new THREE.SphereGeometry(p[3], 10, 8), P({ color: 0xf0c97c, roughness: 0.5 }), p[0], p[1], p[2]);
     });
-    // 芽体（出芽生殖）
-    const bud = add(g, new THREE.SphereGeometry(1, 26, 18), P({ color: 0xdcb96e, roughness: 0.3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 0.66, 0.46, 0.05);
-    bud.scale.set(0.3, 0.36, 0.3);
-    add(g, new THREE.SphereGeometry(0.11, 14, 10), S({ color: 0x8a63d2, roughness: 0.35 }), 0.68, 0.48, 0.06);
-    // 芽颈
-    add(g, new THREE.CylinderGeometry(0.14, 0.18, 0.16, 18), S({ color: 0xd7b56a, roughness: 0.4 }), 0.44, 0.33, 0.03, 0, 0, -0.72);
+    // 芽体（母细胞右上方出芽形成的大小不一的突起）：大芽体 + 小芽体
+    const bud1 = blob(g, P({ color: 0xf3c56a, roughness: 0.4, transparent: true, opacity: 0.90 }), 0.74, 0.48, 0.06, 0.34, 0.36, 0.32, 26);
+    blob(g, P({ color: 0xf7e0a4, roughness: 0.4, transparent: true, opacity: 0.55 }), 0.74, 0.48, 0.06, 0.37, 0.39, 0.35, 22).renderOrder = 4;
+    cutNucleus(g, 0.78, 0.48, 0.14, 0.12, 0.2);
+    const bud2 = blob(g, P({ color: 0xf3c56a, roughness: 0.4 }), 0.96, 0.72, 0.04, 0.16, 0.17, 0.15, 18);
     return [
-      { loc: '细胞壁', desc: '酵母菌最外层的细胞壁，起保护和支持作用。', p: [-0.62, 0.5, 0.2] },
-      { loc: '细胞膜', desc: '紧贴细胞壁内侧，控制物质进出细胞。', p: [0.5, -0.3, 0.36] },
-      { loc: '细胞核', desc: '酵母菌是单细胞真菌，有成形的细胞核，属于真核生物。', p: [-0.26, 0.36, 0.24] },
-      { loc: '液泡', desc: '细胞质中的液泡，储存水分和营养物质。', p: [0.3, -0.24, 0.36] },
-      { loc: '芽体', desc: '条件适宜时，酵母菌从母体上长出芽体进行出芽生殖。', p: [0.84, 0.72, 0.2] }
+      { loc: '细胞壁', desc: '酵母菌细胞最外层较厚的壁，起保护和支持作用（图中外层半透明橙黄色厚壁）。', p: [-0.84, 0.30, 0.26] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧的薄层，控制物质进出细胞。', p: [0.34, -0.42, 0.44] },
+      { loc: '细胞质', desc: '细胞膜以内的胶状物质，内含液泡、线粒体、细胞核等。', p: [-0.10, -0.10, 0.64] },
+      { loc: '细胞核', desc: '位于细胞内一侧的紫色球状结构，内含遗传物质，是遗传信息库。', p: [-0.34, -0.58, 0.30] },
+      { loc: '液泡', desc: '大而明显的泡状结构（图中淡黄白色大泡），内含细胞液。', p: [-0.02, 0.56, 0.26] },
+      { loc: '线粒体', desc: '细胞质中的红褐色短棒状结构，是进行呼吸作用的主要场所，为生命活动提供能量。', p: [0.46, 0.28, 0.18] },
+      { loc: '芽体', desc: '酵母菌在环境适宜时，从母细胞一端长出的突起（图中右上方大小不一的芽体）；芽体长大后脱离母体成为新个体，这种生殖方式叫出芽生殖。', p: [0.92, 0.86, 0.18] }
     ];
   };
 
+  /* ============================================================
+     14. 水绵 —— 七上·第二单元 第一章 藻类、苔藓植物和蕨类植物（图2-1，第59页）
+     教材图：细长绿色丝状多细胞藻类，由圆柱形细胞连接成丝；
+     每个细胞内有螺旋带状叶绿体；细胞中央有细胞核；
+     叶绿体上有淀粉粒；细胞壁外有胶质层。共 6 个标注。
+     ============================================================ */
   BUILDERS['spirogyra'] = function (g) {
-    /* 水绵：淡绿色丝状藻类，体细胞圆柱形连成丝；细胞内有一条带状、螺旋盘绕的叶绿体。 */
-    const wallMat = P({ color: 0xbfe3c8, roughness: 0.18, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
-    const segMat = S({ color: 0x7fbf93, roughness: 0.5 });
-    [-0.86, 0, 0.86].forEach(function (x) {
-      const cell = add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.84, 30, 1, true), wallMat, x, 0, 0, 0, 0, Math.PI / 2);
-      cell.castShadow = false;
-    });
-    [-1.3, -0.43, 0.43, 1.3].forEach(function (x) {
-      add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.045, 30), segMat, x, 0, 0, 0, 0, Math.PI / 2);
-    });
-    // 带状螺旋叶绿体：绕圆柱一圈圈盘上去
-    const pts = [];
-    const turns = 3.4;
-    for (let i = 0; i <= 150; i++) {
-      const t = i / 150;
-      const x = -1.16 + t * 2.32;
-      const a = t * Math.PI * 2 * turns;
-      pts.push([x, Math.cos(a) * 0.31, Math.sin(a) * 0.31]);
+    // 细长丝状体：4 个长圆柱形细胞首尾相连（总长 4.08，直径约 0.63）
+    const R = 0.28, n = 4, cellLen = 1.02, x0 = -n * cellLen / 2, total = n * cellLen;
+    const wallMat = P({ color: 0xa8d47c, roughness: 0.3, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
+    const memMat = P({ color: 0x84c060, roughness: 0.3, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false });
+    const cytoMat = P({ color: 0xd4eab4, roughness: 0.45, transparent: true, opacity: 0.12, depthWrite: false });
+    const outer = add(g, new THREE.CylinderGeometry(R + 0.035, R + 0.035, total, 36, 1, false), wallMat, 0, 0, 0, 0, 0, Math.PI / 2); outer.renderOrder = 8;
+    const inner = add(g, new THREE.CylinderGeometry(R + 0.005, R + 0.005, total - 0.02, 36, 1, false), memMat, 0, 0, 0, 0, 0, Math.PI / 2); inner.renderOrder = 7;
+    const cyto = add(g, new THREE.CylinderGeometry(R - 0.03, R - 0.03, total - 0.04, 32, 1, false), cytoMat, 0, 0, 0, 0, 0, Math.PI / 2); cyto.renderOrder = 2;
+    const sepMat = P({ color: 0x7fb45a, roughness: 0.45, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+    const colA = [0x4aad4a, 0x3fa246, 0x54b552, 0x46a84a];
+    for (let c = 0; c < n; c++) {
+      const xc = x0 + cellLen * (c + 0.5);
+      if (c < n - 1) {
+        const sx = x0 + cellLen * (c + 1);
+        add(g, new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.022, 34, 1, false), sepMat, sx - 0.016, 0, 0, 0, 0, Math.PI / 2);
+        add(g, new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.022, 34, 1, false), sepMat, sx + 0.016, 0, 0, 0, 0, Math.PI / 2);
+      }
+      // 螺旋带状叶绿体：贴壁盘绕约 1.55 圈的连续绿色带（窄径向厚度、宽沿轴/切向）
+      const L = cellLen - 0.10, turns = 1.55, seg = 48;
+      const ribbonMat = P({ color: colA[c], roughness: 0.36, emissive: 0x0a260c, emissiveIntensity: 0.25 });
+      for (let i = 0; i <= seg; i++) {
+        const t = i / seg, a = t * Math.PI * 2 * turns, rad = R - 0.060;
+        const m = add(g, new THREE.SphereGeometry(1, 10, 7), ribbonMat, xc - L / 2 + t * L, Math.cos(a) * rad, Math.sin(a) * rad);
+        m.scale.set(0.095, 0.10, 0.028);
+        m.rotation.x = a + Math.PI / 2;
+      }
+      // 淀粉粒：嵌在叶绿体带上的黄绿色小颗粒
+      for (let k = 0; k < 10; k++) {
+        const t = (k + 0.5) / 10, a = t * Math.PI * 2 * turns, rad = R - 0.032;
+        blob(g, P({ color: 0xf0da6a, roughness: 0.35, emissive: 0x3a3000, emissiveIntensity: 0.2 }), xc - L / 2 + t * L, Math.cos(a) * rad, Math.sin(a) * rad, 0.030, 0.030, 0.026, 12);
+      }
+      // 细胞核（中央紫色小球）+ 细胞质丝（放射状连接核与细胞壁）
+      cutNucleus(g, xc, 0.0, 0.0, 0.112, 0.2);
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3 + 0.3;
+        strut(g, [xc, Math.cos(a) * 0.08, Math.sin(a) * 0.08], [xc, Math.cos(a) * (R - 0.055), Math.sin(a) * (R - 0.055)], 0.008, P({ color: 0xcbe6a8, roughness: 0.5 }), 5);
+      }
+      strut(g, [xc - L / 2 + 0.03, 0.045, 0.03], [xc + L / 2 - 0.03, 0.045, 0.03], 0.006, P({ color: 0xcbe6a8, roughness: 0.5 }), 5);
     }
-    tube(g, pts, 0.078, S({ color: 0x3fae5d, roughness: 0.45 }), 300);
-    // 淀粉粒（叶绿体上的小亮点）
-    for (let i = 0; i <= 150; i += 15) {
-      const p = pts[i];
-      add(g, new THREE.SphereGeometry(0.042, 10, 8), S({ color: 0xf3e2a9, roughness: 0.5 }), p[0], p[1] * 1.02, p[2] * 1.02);
-    }
-    // 细胞核（每节一个）
-    [-0.86, 0, 0.86].forEach(function (x) {
-      add(g, new THREE.SphereGeometry(0.1, 14, 10), S({ color: 0x8a63d2, roughness: 0.35 }), x, 0, 0);
-    });
-    // 细胞质丝
-    [-0.86, 0, 0.86].forEach(function (x) {
-      add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.7, 8), S({ color: 0xd8efdc, roughness: 0.5 }), x, 0, 0);
-    });
+    // 端部隔膜
+    add(g, new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.024, 34, 1), sepMat, x0 + 0.02, 0, 0, 0, 0, Math.PI / 2);
+    add(g, new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.024, 34, 1), sepMat, -x0 - 0.02, 0, 0, 0, 0, Math.PI / 2);
     return [
-      { loc: '带状叶绿体', desc: '水绵细胞里有一条带状的叶绿体，呈螺旋形盘绕在细胞质中，是它进行光合作用的场所。', p: [0.42, 0.44, 0.3] },
-      { loc: '细胞壁', desc: '每个细胞外面都有细胞壁，起保护和支持作用。', p: [-1.3, 0.36, 0.2] },
-      { loc: '细胞核', desc: '每个细胞都有一个细胞核，位于细胞中央。', p: [-0.86, 0.26, 0.2] },
-      { loc: '淀粉粒', desc: '叶绿体上分布着淀粉粒，是光合作用产生的淀粉储存处。', p: [0.05, -0.42, 0.3] }
+      { loc: '细胞壁', desc: '水绵每个细胞最外层的壁，外有一层胶质使丝体滑腻；细胞呈长圆柱形，首尾相连成细长的丝。', p: [-2.02, 0.36, 0.06] },
+      { loc: '细胞膜', desc: '紧贴细胞壁内侧的一层薄层，控制物质进出细胞。', p: [-1.30, 0.31, 0.10] },
+      { loc: '细胞质', desc: '细胞内的胶状物质，叶绿体、细胞核、液泡等分布其中，并形成细胞质丝连接细胞核与周围。', p: [-0.86, 0.06, 0.20] },
+      { loc: '细胞核', desc: '位于每个细胞中央的紫色球状结构，控制细胞的代谢和遗传。', p: [-0.51, 0.17, 0.07] },
+      { loc: '叶绿体', desc: '呈绿色的螺旋带状，缠绕在细胞内的细胞质中，是进行光合作用的场所（水绵的重要特征）。', p: [0.06, 0.27, 0.07] },
+      { loc: '淀粉粒', desc: '叶绿体上的一串黄绿色小颗粒，是光合作用制造的有机物（淀粉）贮藏处，也具鉴定意义。', p: [-0.92, 0.27, 0.12] }
     ];
   };
 
+  /* ============================================================
+     15. 变形虫
+
+  /* ============================================================
+     15. 变形虫 —— 七上·第一单元 第三章 从细胞到生物体（图1-21，第46页）
+     教材图：淡蓝色不规则形单细胞生物，伸出多个钝圆形的伪足；
+     中央偏上有紫色椭圆细胞核；细胞质中散布多个粉红色食物泡；
+     右下方有一个较大的浅蓝色伸缩泡。共 6 个标注。
+     ============================================================ */
   BUILDERS['amoeba'] = function (g) {
-    /* 变形虫：单细胞动物，身体没有固定形状，伸出伪足运动和摄食；体内有细胞核、食物泡等。 */
-    const skin = P({ color: 0x9fd8c2, roughness: 0.18, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
-    const core = P({ color: 0xe8f6ee, roughness: 0.3, transparent: true, opacity: 0.14, depthWrite: false });
-    const blob = add(g, new THREE.SphereGeometry(1, 32, 24), skin, 0, 0, 0);
-    blob.scale.set(0.84, 0.66, 0.74);
-    [[0.62, 0.36, 0.05, 0.62, 0.34, 0.34, 0.5], [-0.72, 0.1, 0.1, 0.62, 0.36, 0.36, -0.35], [-0.2, -0.56, 0.1, 0.36, 0.62, 0.34, 0.2], [0.24, 0.52, -0.2, 0.4, 0.5, 0.34, -0.4]].forEach(function (p) {
-      const l = add(g, new THREE.SphereGeometry(1, 26, 18), skin, p[0], p[1], p[2]);
-      l.scale.set(p[3], p[4], p[5]); l.rotation.z = p[6];
-      const c = add(g, new THREE.SphereGeometry(1, 22, 16), core, p[0] * 0.92, p[1] * 0.92, p[2] * 0.9);
-      c.scale.set(p[3] * 0.84, p[4] * 0.84, p[5] * 0.84);
+    // 伪足方向（单位球面方向 + 突出长度/宽度）
+    const lobes = [
+      [1.0, 0.25, 0.15, 0.38, 0.38],    // 右前大伪足
+      [0.55, 0.85, 0.10, 0.32, 0.36],   // 右上伪足
+      [-0.35, 0.95, 0.12, 0.32, 0.35],  // 顶部伪足
+      [-0.95, 0.45, 0.05, 0.30, 0.36],  // 左上伪足
+      [-1.0, -0.20, 0.15, 0.34, 0.38],  // 左侧伪足
+      [-0.55, -0.85, 0.10, 0.30, 0.35], // 左下伪足
+      [0.30, -0.95, 0.05, 0.30, 0.36],  // 底部伪足
+      [0.92, -0.42, 0.15, 0.30, 0.35]   // 右下伪足
+    ].map(function (l) { const v = new THREE.Vector3(l[0], l[1], l[2]).normalize(); return { d: v, len: l[3], w: l[4] }; });
+    // 基础球体，顶点沿伪足方向向外鼓出
+    const geo = new THREE.SphereGeometry(1, 72, 48);
+    const pos = geo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).normalize();
+      let r = 0.72;
+      for (let k = 0; k < lobes.length; k++) {
+        const L = lobes[k], dot = Math.max(-1, Math.min(1, v.dot(L.d)));
+        const ang = Math.acos(dot);
+        r += L.len * Math.exp(-(ang / L.w) * (ang / L.w));
+      }
+      // 伪足之间的轻微凹陷
+      r -= 0.05 * Math.cos(v.x * 9 + 1.2) * Math.cos(v.y * 8.3 + 0.4);
+      pos.setXYZ(i, v.x * r * 1.02, v.y * r * 0.94, v.z * r * 0.80);
+    }
+    geo.computeVertexNormals();
+    const body = add(g, geo, P({ color: 0x7db8de, roughness: 0.34, transparent: true, opacity: 0.40, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0); body.renderOrder = 3;
+    // 细胞膜外缘（略大的同形淡蓝层，模拟膜轮廓）
+    const geo2 = geo.clone();
+    const pos2 = geo2.attributes.position;
+    for (let i = 0; i < pos2.count; i++) pos2.setXYZ(i, pos2.getX(i) * 1.035, pos2.getY(i) * 1.035, pos2.getZ(i) * 1.035);
+    geo2.computeVertexNormals();
+    const mem = add(g, geo2, P({ color: 0xa8d8f0, roughness: 0.25, transparent: true, opacity: 0.22, side: THREE.BackSide, depthWrite: false }), 0, 0, 0);
+    mem.renderOrder = 5;
+    // 细胞质内颗粒（浅蓝小点）
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.39996, r = 0.30 + 0.30 * ((i * 7) % 10) / 10, yy = Math.sin(i * 1.7) * 0.44;
+      add(g, new THREE.SphereGeometry(0.030 + (i % 3) * 0.008, 8, 6), P({ color: 0x5a9ec8, roughness: 0.5, transparent: true, opacity: 0.7 }), Math.cos(a) * r, yy, Math.sin(a) * r * 0.55 + 0.30);
+    }
+    // 细胞核（中央偏上，紫色椭圆）
+    const nuc = blob(g, P({ color: 0x8a5fd0, roughness: 0.3 }), 0.02, 0.20, 0.36, 0.23, 0.17, 0.16, 26); nuc.rotation.z = 0.3;
+    add(g, new THREE.TorusGeometry(0.155, 0.022, 8, 30), S({ color: 0x6a44b0, roughness: 0.4 }), 0.02, 0.20, 0.36, Math.PI / 2, 0, 0).scale.set(1.35, 1, 1);
+    // 食物泡（粉红色球，数量较多，分布在不同伪足基部）
+    const fvMat = P({ color: 0xe8a3b8, roughness: 0.38, transparent: true, opacity: 0.85 });
+    [[-0.44, 0.44, 0.40, 0.14], [0.46, 0.50, 0.38, 0.125], [-0.62, -0.14, 0.38, 0.13], [0.22, -0.42, 0.40, 0.12], [-0.20, -0.52, 0.34, 0.11], [0.66, 0.16, 0.30, 0.10], [-0.34, 0.14, 0.50, 0.095]].forEach(function (p) {
+      blob(g, fvMat, p[0], p[1], p[2], p[3], p[3] * 0.92, p[3] * 0.86, 18);
+      add(g, new THREE.SphereGeometry(p[3] * 0.34, 8, 6), S({ color: 0xb96a86, roughness: 0.5 }), p[0] + p[3] * 0.25, p[1] + p[3] * 0.2, p[2] + p[3] * 0.45);
     });
-    const inr = add(g, new THREE.SphereGeometry(1, 26, 18), core, 0, 0, 0);
-    inr.scale.set(0.78, 0.6, 0.68);
-    // 细胞核
-    add(g, new THREE.SphereGeometry(0.25, 24, 18), S({ color: 0x8a63d2, roughness: 0.35 }), 0.02, 0.06, 0.06);
-    // 食物泡
-    [[0.34, -0.28, 0.24, 0.1], [-0.36, 0.22, 0.36, 0.08], [0.1, 0.32, 0.34, 0.07]].forEach(function (p) {
-      add(g, new THREE.SphereGeometry(p[3], 14, 10), S({ color: 0xd9a441, roughness: 0.55 }), p[0], p[1], p[2]);
-    });
-    // 伸缩泡
-    add(g, new THREE.SphereGeometry(0.13, 16, 12), S({ color: 0x86d7ee, roughness: 0.25, transparent: true, opacity: 0.85 }), 0.05, -0.05, 0.38);
+    // 伸缩泡（右下方一个较大的浅蓝色泡）
+    const cv = blob(g, P({ color: 0xc4ecf8, roughness: 0.16, transparent: true, opacity: 0.70 }), 0.46, -0.30, 0.44, 0.21, 0.20, 0.17, 26); cv.renderOrder = 4;
+    add(g, new THREE.TorusGeometry(0.205, 0.020, 8, 28), P({ color: 0x8fd0e8, roughness: 0.3, transparent: true, opacity: 0.7 }), 0.46, -0.30, 0.44, Math.PI / 2, 0, 0);
     return [
-      { loc: '伪足', desc: '变形虫伸出伪足，既能靠它运动，也能把食物包围起来形成食物泡。', p: [0.92, 0.56, 0.2] },
-      { loc: '细胞膜', desc: '最外层是细胞膜，能变形、控制物质进出。', p: [-0.86, 0.32, 0.3] },
-      { loc: '细胞核', desc: '体内有一个细胞核，控制着细胞的各项生命活动。', p: [0.06, 0.32, 0.3] },
-      { loc: '食物泡', desc: '食物泡在细胞质中慢慢移动，里面的食物被消化吸收。', p: [0.42, -0.3, 0.36] }
+      { loc: '细胞膜', desc: '变形虫最外层的膜，能随着细胞质的流动而改变形状，伸出伪足。', p: [-0.22, 0.74, 0.36] },
+      { loc: '细胞质', desc: '细胞膜以内的部分，能流动；流动时把细胞质推向一方伸出伪足，使变形虫缓慢移动并摄取食物。', p: [0.72, 0.36, 0.44] },
+      { loc: '细胞核', desc: '位于细胞中央略偏上，呈紫色的椭圆形，控制细胞的代谢和遗传。', p: [0.16, 0.42, 0.50] },
+      { loc: '食物泡', desc: '伪足包围食物形成的小泡，食物泡内的食物被消化吸收，残渣由细胞膜排出。', p: [-0.66, 0.48, 0.50] },
+      { loc: '伸缩泡', desc: '位于细胞右下方的浅蓝色大泡，收集细胞质内多余的水分和含氮废物，排出体外。', p: [0.66, -0.46, 0.58] },
+      { loc: '伪足', desc: '细胞质流动时向外伸出的临时性突起，用于运动和摄取食物（图中多个钝圆形突起）。', p: [1.20, 0.30, 0.32] }
     ];
   };
 
@@ -673,21 +1334,21 @@ function boot() {
      模型目录（教材对应）
      ============================================================ */
   const META = [
-    { id: 'animal-cell', name: '动物细胞', cat: '细胞', icon: '🧫', book: '七上 · 第二单元 第一章', desc: '动物细胞的基本结构：细胞膜、细胞质、细胞核和线粒体。与植物细胞相比，没有细胞壁、液泡和叶绿体。' },
-    { id: 'plant-cell', name: '植物细胞', cat: '细胞', icon: '🌿', book: '七上 · 第二单元 第一章', desc: '植物细胞具有细胞壁、细胞膜、细胞质、细胞核、液泡和叶绿体，是进行光合作用的基本单位。' },
-    { id: 'leaf', name: '叶片的结构', cat: '植物', icon: '🍃', book: '七下 · 第三单元 第二章', desc: '叶片由表皮、叶肉（栅栏组织、海绵组织）和叶脉组成，气孔是气体交换和水分散失的门户。' },
-    { id: 'flower', name: '花的结构', cat: '植物', icon: '🌸', book: '七下 · 第三单元 第一章', desc: '一朵花由萼片、花瓣、雄蕊（花药、花丝）和雌蕊（柱头、花柱、子房）构成。' },
-    { id: 'digestive', name: '人体消化系统', cat: '人体', icon: '🍽️', book: '七下 · 第四单元 第二章', desc: '消化道（口腔→咽→食道→胃→小肠→大肠→肛门）和消化腺（唾液腺、肝脏、胰腺等）协同完成消化和吸收。' },
-    { id: 'circulation', name: '血液循环', cat: '人体', icon: '🫀', book: '七下 · 第四单元 第四章', desc: '心脏是血液循环的动力器官。体循环和肺循环同时进行，在心脏处连通，共同完成物质运输。' },
-    { id: 'neuron', name: '神经元', cat: '人体', icon: '🧠', book: '八上 · 第四单元 第六章', desc: '神经元是神经系统结构和功能的基本单位，由细胞体、树突和轴突组成，能接受刺激、产生并传导兴奋。' },
-    { id: 'bacterium', name: '细菌', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第三章', desc: '细菌是单细胞生物，有细胞壁、细胞膜、细胞质，但没有成形的细胞核，属于原核生物；有些有荚膜和鞭毛。' },
-    { id: 'paramecium', name: '草履虫', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第二章', desc: '草履虫是单细胞动物，身体像倒置的草鞋，靠纤毛摆动旋转前进；通过口沟摄食形成食物泡，体内有前后两个伸缩泡和细胞核。' },
-    { id: 'chlamydomonas', name: '衣藻', cat: '微生物', icon: '🟢', book: '七上 · 第二单元 第一章', desc: '衣藻是单细胞绿藻，卵形，前端有两根鞭毛，杯状叶绿体中进行光合作用，叶绿体上有眼点和淀粉核。' },
-    { id: 'yeast', name: '酵母菌', cat: '微生物', icon: '🍞', book: '七上 · 第二单元 第三章', desc: '酵母菌是单细胞真菌，有细胞壁、细胞膜、细胞核和液泡；条件适宜时长出芽体进行出芽生殖，常用于蒸馒头和酿酒。' },
-    { id: 'spirogyra', name: '水绵', cat: '微生物', icon: '🌿', book: '七上 · 第二单元 第一章', desc: '水绵是多细胞丝状绿藻，每个细胞里有一条带状、螺旋盘绕的叶绿体，常生活在池塘等淡水中。' },
-    { id: 'amoeba', name: '变形虫', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第二章', desc: '变形虫是单细胞动物，身体没有固定形状，靠伸出伪足运动和摄食；体内有细胞核、食物泡和伸缩泡。' },
-    { id: 'virus', name: '病毒', cat: '微生物', icon: '🧬', book: '七上 · 第二单元 第三章', desc: '病毒没有细胞结构，由蛋白质外壳和内部的遗传物质组成，只能寄生在活细胞内生活。' },
-    { id: 'dna', name: 'DNA 双螺旋', cat: '遗传', icon: '🧬', book: '八下 · 第六单元 第二章', desc: 'DNA 分子由两条长链盘旋成双螺旋结构，碱基通过氢键按 A—T、G—C 互补配对。' }
+    { id: 'animal-cell', name: '动物细胞', cat: '细胞', icon: '🧫', book: '七上 · 第一单元 第二章 认识细胞', desc: '教材图（第26页 图1-13）：动物细胞基本结构为细胞膜、细胞质、细胞核和线粒体；与植物细胞相比，没有细胞壁、液泡和叶绿体。' },
+    { id: 'plant-cell', name: '植物细胞', cat: '细胞', icon: '🌿', book: '七上 · 第一单元 第二章 认识细胞', desc: '教材图（第21页 图1-12）：植物细胞有细胞壁、细胞膜、细胞质、细胞核、液泡和叶绿体，绿色部分还有线粒体；叶绿体是光合作用场所。' },
+    { id: 'leaf', name: '叶片的结构', cat: '植物', icon: '🍃', book: '七下 · 第二章 植物体内的物质与能量变化', desc: '教材图（第25页 图3-15）：叶片由表皮（上、下表皮）、叶肉（栅栏组织、海绵组织）和叶脉组成；气孔由一对保卫细胞围成，是气体交换和水分散失的门户。' },
+    { id: 'flower', name: '花的结构', cat: '植物', icon: '🌸', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第17页 图3-7，桃花纵剖）：花由花柄、花托、花萼、花瓣（5枚）、雄蕊（花药+花丝）和雌蕊（柱头+花柱+子房，子房内有胚珠）组成。' },
+    { id: 'digestive', name: '人体消化系统', cat: '人体', icon: '🍽️', book: '七下 · 第四单元 第二章 人体的营养', desc: '教材图（第82页 图4-18）：消化道包括口腔、咽、食管、胃、小肠、大肠、肛门；消化腺有唾液腺、肝、胰及胃腺、肠腺。小肠是消化和吸收的主要场所。' },
+    { id: 'circulation', name: '血液循环', cat: '人体', icon: '🫀', book: '七下 · 第四章 人体内物质的运输', desc: '教材示意图（第119页）：心脏四腔（右心房、右心室、左心房、左心室）是血液循环的动力器官；体循环和肺循环同时进行，在心脏处连通，肺循环使静脉血变成动脉血。' },
+    { id: 'neuron', name: '神经元', cat: '人体', icon: '🧠', book: '八上 · 第六章 人体生命活动的调节', desc: '教材图（第14页 图4-10）：神经元是神经系统结构和功能的基本单位，由胞体（内有细胞核）和突起（短的树突、长的轴突）组成；长突起外套髓鞘组成神经纤维，末端为神经末梢。' },
+    { id: 'bacterium', name: '细菌', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第三章 微生物', desc: '教材图（第108页）：细菌是单细胞生物，基本结构有细胞壁、细胞膜、细胞质和 DNA 集中的区域（无成形细胞核）；有些还有荚膜（保护）和鞭毛（运动），菌毛帮助附着。' },
+    { id: 'paramecium', name: '草履虫', cat: '微生物', icon: '🦠', book: '七上 · 第一单元 第三章 从细胞到生物体', desc: '教材图（第49页 图1-22）：草履虫是单细胞动物，前端钝圆、后端稍尖，靠纤毛摆动旋转前进；口沟摄食形成食物泡，前端和后端各有一个伸缩泡，大核肾形、小核紧贴大核。' },
+    { id: 'chlamydomonas', name: '衣藻', cat: '微生物', icon: '🟢', book: '七上 · 第二单元 第一章 藻类、苔藓植物和蕨类植物', desc: '教材图（第46页 图1-21）：衣藻是单细胞绿藻，卵形/梨形，前端有两条等长鞭毛，杯状叶绿体占细胞大部，基部有淀粉核，前端侧面有红色眼点，中央有细胞核。' },
+    { id: 'yeast', name: '酵母菌', cat: '微生物', icon: '🍞', book: '七上 · 第二单元 第三章 微生物', desc: '教材内容（第111页 正文、第46页 图1-21）：酵母菌是单细胞真菌，有细胞壁、细胞膜、细胞质、细胞核、液泡和线粒体；环境适宜时从母细胞长出芽体进行出芽生殖。' },
+    { id: 'spirogyra', name: '水绵', cat: '微生物', icon: '🌿', book: '七上 · 第二单元 第一章 藻类、苔藓植物和蕨类植物', desc: '教材图（第59页 图2-1）：水绵是多细胞丝状绿藻，细胞长圆柱形、首尾相连；每个细胞内有呈螺旋带状盘绕的叶绿体，叶绿体上有淀粉粒，细胞中央有细胞核。' },
+    { id: 'amoeba', name: '变形虫', cat: '微生物', icon: '🦠', book: '七上 · 第一单元 第三章 从细胞到生物体', desc: '教材图（第46页 图1-21）：变形虫是单细胞动物，没有固定形状，靠伸出伪足运动并摄食；体内有细胞核、多个食物泡和一个较大的伸缩泡。' },
+    { id: 'virus', name: '病毒', cat: '微生物', icon: '🧬', book: '七上 · 第二单元 第三章 微生物', desc: '教材图（第115页 图2-40）：病毒没有细胞结构，由蛋白质外壳和内部的遗传物质组成；图示烟草花叶病毒（RNA）、腺病毒（DNA）和大肠杆菌噬菌体（DNA）三类。' },
+    { id: 'dna', name: 'DNA 双螺旋', cat: '遗传', icon: '🧬', book: '八下 · 第二章 生物的遗传与变异', desc: '教材图（第27页）：DNA 分子由两条长链盘旋成规则的双螺旋，外侧是交替连接的脱氧核糖和磷酸，内侧碱基按 A—T、G—C 互补配对；基因是 DNA 上有遗传效应的片段。' }
   ];
 
   /* ---------- 相机、交互与标签 ---------- */
