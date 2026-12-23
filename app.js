@@ -11,6 +11,27 @@
   var pad3 = function (n) { return ('00' + n).slice(-3); };
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* ?dbg=1：把关键加载事件写到可见日志，供实机无控制台时排查 */
+  var DBG = /[?&]dbg=1/.test(location.search);
+  var dbgLines = [];
+  function dbg(msg) {
+    if (!DBG) return;
+    dbgLines.push(new Date().toISOString().slice(11, 19) + ' ' + msg);
+    if (dbgLines.length > 4) dbgLines.shift();
+    try { fetch('/__dbg?m=' + encodeURIComponent(msg)); } catch (e) {}
+    var el = document.getElementById('dbgLog');
+    if (!el) {
+      el = document.createElement('pre');
+      el.id = 'dbgLog';
+      el.style.cssText = 'position:fixed;left:8px;top:70px;z-index:99999;max-width:76vw;max-height:30vh;overflow:hidden;margin:0;padding:6px 8px;background:rgba(0,0,0,.78);color:#9f9;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none;border-radius:6px';
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent = dbgLines.join('\n');
+  }
+  window.BioDebug = dbg;
+  window.addEventListener('error', function (e) { dbg('ERR ' + (e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; dbg('REJ ' + ((r && (r.message || r.name)) || r)); });
+
   /* 八上已换成彩色版，加版本号让浏览器自动跳过旧图缓存 */
   var PAGE_V = { 'g8shang-2025': 2 };
   function pageSrc(book, n) {
@@ -19,6 +40,7 @@
     return 'assets/pages/' + book.id + '/page-' + pad3(n) + EXT + v;
   }
 
+  function thumbSrc(b) { return 'assets/thumbs-hd/' + b.id + '.webp'; }
   var VEC = { id: 'g7shang-2025', pdf: null, boot: null, cache: {}, order: [], busy: {} };
 
   /* ---------------- 3D 书桌 ---------------- */
@@ -47,13 +69,13 @@
         '<div class="book3d" role="button" tabindex="0" data-book="' + b.id + '" ' +
           'aria-label="打开 ' + b.short + '" ' +
           'style="--rz:' + rz + 'deg;--ry:' + ry + 'deg;--rx:2deg;--lift:0px;--bc:' + b.color + '">' +
-          '<span class="face bcover"><img src="' + pageSrc(b, 1) + '" alt="' + b.short + ' 封面" loading="lazy"></span>' +
+          '<span class="face bcover"><img src="' + thumbSrc(b) + '" alt="' + b.short + ' 封面" loading="lazy"></span>' +
           '<span class="face bback"></span>' +
           '<span class="bspine">' + b.short + '</span>' +
           '<span class="bpages"></span>' +
           '<span class="bedge"></span>' +
         '</div>' +
-        '<span class="breflect" aria-hidden="true"><img src="' + pageSrc(b, 1) + '" alt=""></span>' +
+        '<span class="breflect" aria-hidden="true"><img src="' + thumbSrc(b) + '" alt=""></span>' +
         '<div class="blabel"><b>' + b.short + '</b><i>' + b.pages + ' 页 · 点开摊平</i></div>' +
         '</div>';
     }).join('');
@@ -1040,14 +1062,77 @@
 
   window.BioApp = { reader: Reader };
 
-  /* ---------------- 3D 模块就绪等待 ---------------- */
+  /* Service Worker：线上（HTTPS）二次访问时直接命中本地缓存，翻过的书页不再重新下载 */
+  try {
+    if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  } catch (e) {}
+  /* ---------------- 3D 模块按需加载与就绪等待 ---------------- */
+  /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
+  var MOD3D = {
+    0: { file: 'scene3d.js?v=28', name: '3D 书桌' },
+    1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
+    2: { file: 'models3d.js?v=10', name: '3D 模型库' }
+  };
+  var load3dState = {};
+  function load3dEl(k) {
+    if (k === 0) return $('#glBusy');
+    if (k === 1) return $('#labLoad');
+    return $('#modelLoad');
+  }
+  function load3dMsg(k, text) {
+    var el = load3dEl(k); if (!el) return;
+    if (k === 0) {
+      var sp = el.querySelector('span'); if (sp) sp.textContent = text;
+      el.classList.add('on');
+    } else { el.classList.remove('off'); el.textContent = text; }
+  }
+  function load3D(k, force) {
+    k = +k;
+    if (!MOD3D[k]) return;
+    if (load3dState[k] === 'loading' || load3dState[k] === 'ok') return;
+    load3dState[k] = 'loading';
+    load3dMsg(k, '正在加载 ' + MOD3D[k].name + '…');
+    var url = './' + MOD3D[k].file + (force ? '&r=' + Date.now() : '');
+    var _t0 = Date.now();
+    dbg('load3D start ' + MOD3D[k].file);
+    import(url).then(function () {
+      dbg('load3D ok ' + MOD3D[k].file + ' ' + (Date.now() - _t0) + 'ms');
+      load3dState[k] = 'ok';
+      if (k === 0) { var el0 = load3dEl(0); if (el0) el0.classList.remove('on'); }
+      try { document.dispatchEvent(new CustomEvent('bio3d-ready', { detail: { panel: k } })); } catch (e) {}
+      if (k === 0 && window.BioApp && window.BioApp.reader && window.BioApp.reader.glReady) window.BioApp.reader.glReady();
+    }).catch(function (err) {
+      dbg('load3D fail ' + MOD3D[k].file + ' ' + (Date.now() - _t0) + 'ms: ' + ((err && (err.message || err.name)) || err));
+      load3dState[k] = 'error';
+      var el = load3dEl(k);
+      load3dMsg(k, '加载失败，点此重试');
+      if (el && !el.__retry) {
+        el.__retry = true;
+        el.style.pointerEvents = 'auto';
+        el.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (load3dState[k] === 'error') { el.__retry = false; load3D(k, true); }
+        });
+      }
+      try { console.warn('3D load failed:', err); } catch (e) {}
+    });
+  }
   function whenReady(prop, cb) {
-    var tries = 0;
-    (function tick() {
-      if (window[prop] && window[prop].ok) { cb(window[prop]); return; }
-      if (++tries > 80) { cb(null); return; }
+    var tries = 0, done = false;
+    function finish(m) { if (done) return; done = true; cb(m); }
+    function tick() {
+      if (window[prop] && window[prop].ok) { finish(window[prop]); return; }
+      if (++tries > 1500) { finish(null); return; }
       setTimeout(tick, 100);
-    })();
+    }
+    document.addEventListener('bio3d-ready', function () {
+      if (window[prop] && window[prop].ok) finish(window[prop]);
+    });
+    tick();
   }
 
   /* ---------------- 3D 虚拟实验室 ---------------- */
@@ -1667,6 +1752,7 @@
       if (!track) return;
       k = Math.max(0, Math.min(n - 1, k));
       i = k;
+      load3D(k);
       document.body.dataset.panel = String(k);
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
       if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);

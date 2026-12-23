@@ -2,13 +2,27 @@
    lab3d.js — 3D 虚拟实验室（three.js 程序化器材）
    每个实验是一张 3D 实验台：拖动旋转、捏合/滚轮缩放、点选器材看说明
    ============================================================ */
-import * as THREE from './vendor/three.module.js';
+const THREE = await (async () => {
+  const CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  const LOCAL = './vendor/three.module.min.js';
+  function load(u, ms) {
+    return Promise.race([
+      import(u),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('three load timeout')), ms))
+    ]);
+  }
+  if (window.BioDebug) window.BioDebug('lab: three import begin');
+  try { const m = await load(LOCAL, 30000); if (window.BioDebug) window.BioDebug('lab: three LOCAL ok'); return m; }
+  catch (e) { if (window.BioDebug) window.BioDebug('lab: LOCAL fail ' + (e && e.message)); const m = await load(CDN, 9000); if (window.BioDebug) window.BioDebug('lab: three CDN ok'); return m; }
+})();
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const canvas = document.getElementById('labCanvas');
 const api = (window.BioLab3D = { ok: false });
 
+if (window.BioDebug) window.BioDebug('lab: module evaluated, canvas=' + !!canvas);
 if (canvas) boot();
+if (window.BioDebug) window.BioDebug('lab: boot returned, ok=' + api.ok);
 
 function boot() {
   let renderer;

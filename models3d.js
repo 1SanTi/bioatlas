@@ -2,7 +2,19 @@
    models3d.js — 生物模型库（three.js 程序化建模 + 标注）
    27 个教材核心模型：动物细胞 / 植物细胞 / 叶片 / 花 / 消化 / 循环 / 神经元 / 细菌 / 病毒 / DNA / 草履虫 / 衣藻 / 酵母菌 / 水绵 / 变形虫
    ============================================================ */
-import * as THREE from './vendor/three.module.js';
+const THREE = await (async () => {
+  const LOCAL = './vendor/three.module.min.js';
+  const CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  function load(u, ms) {
+    return Promise.race([
+      import(u),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('three load timeout')), ms))
+    ]);
+  }
+  /* 优先同源（GitHub Pages gzip ~167KB，且可被 Service Worker 缓存）；失败再走 CDN */
+  try { return await load(LOCAL, 30000); }
+  catch (e) { return await load(CDN, 9000); }
+})();
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const canvas = document.getElementById('modelCanvas');

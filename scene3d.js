@@ -2,13 +2,27 @@
    scene3d.js — 真 WebGL 3D 书桌（开始界面 + 3D 阅读界面）
    俯视视角、可自由拖动旋转、滚轮缩放、翻页动画
    ============================================================ */
-import * as THREE from './vendor/three.module.js';
+const THREE = await (async () => {
+  const LOCAL = './vendor/three.module.min.js';
+  const CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  function load(u, ms) {
+    return Promise.race([
+      import(u),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('three load timeout')), ms))
+    ]);
+  }
+  /* 优先同源（GitHub Pages gzip ~167KB，且可被 Service Worker 缓存）；失败再走 CDN */
+  try { return await load(LOCAL, 30000); }
+  catch (e) { return await load(CDN, 9000); }
+})();
 
 const $ = (s) => document.querySelector(s);
 const pad3 = (n) => ('00' + n).slice(-3);
 const PAGE_V = { 'g8shang-2025': 2 };
-const pageSrc = (b, n) => 'assets/pages/' + b.id + '/page-' + pad3(n) + '.webp' +
-  (PAGE_V[b && b.id] ? '?v=' + PAGE_V[b.id] : '');
+const LOW_V = { 'g8shang-2025': 2 };
+/* 低清（正常阅读，约 1000×1400）与高清（放大 ≥155% 时按需加载）分离：翻页更快、首读更省流量 */
+const pageSrc = (b, n, hi) => (hi ? 'assets/pages/' : 'assets/pages-low/') + b.id + '/page-' + pad3(n) + '.webp' +
+  ((hi ? PAGE_V : LOW_V)[b.id] ? '?v=' + (hi ? PAGE_V : LOW_V)[b.id] : '');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeIO = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -207,7 +221,7 @@ function loadPageTex(book, n, hi) {
     const im = new Image();
     im.crossOrigin = 'anonymous';
     /* 超时兜底：某张图请求卡住时最多等 12 秒，回退纸面（不缓存，下次再试），绝不卡死打开/翻页 */
-    tm = setTimeout(() => { try { im.onload = im.onerror = null; } catch (e) {} finish(paperTex); }, api.texTimeout || 12000);
+    tm = setTimeout(() => { try { im.onload = im.onerror = null; } catch (e) {} finish(paperTex); }, api.texTimeout || 20000);
     im.onload = () => {
       if (done) return;
       try {
@@ -241,13 +255,13 @@ function loadPageTex(book, n, hi) {
       const delays = [600, 1600];
       if (tries < delays.length) {
         const wait = delays[tries++];
-        const u = pageSrc(book, n);
+        const u = pageSrc(book, n, hi);
         setTimeout(() => { if (!done) im.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }, wait);
         return;
       }
       finish(paperTex);
     };
-    im.src = pageSrc(book, n);
+    im.src = pageSrc(book, n, hi);
   });
   busyMap.set(key, p); return p;
 }
@@ -1027,6 +1041,8 @@ async function openFrom(g) {
   Object.assign(goal, { tx: from.x, ty: .25, tz: from.z, dist: 4.3, el: 1.08, az: 0 });
   try {
     const pages = Promise.all([1, 2].map((n) => pageTex(b, n)));
+    let pagesReady = false;
+    pages.then(() => { pagesReady = true; if (state === 'reader' && openB && openSpread === 0 && api.onWait) api.onWait(false); }).catch(() => {});
     /* 只等首跨两页，且最多等 2.4 秒：图片慢/卡住也照常翻开，到齐后再补上 */
     await Promise.all([
       tween(720, (t) => {
@@ -1046,6 +1062,7 @@ async function openFrom(g) {
     openB.position.copy(from); openB.rotation.y = yaw;
     state = 'reader';
     Object.assign(goal, preset(viewMode));
+    if (!pagesReady && api.onWait) api.onWait(true);
     /* 首跨页若还在路上，到了自动补上（不阻塞进入阅读） */
     pages.then((ts) => {
       if (!openB || openB.userData.book !== b || openSpread !== 0 || hiMode) return;

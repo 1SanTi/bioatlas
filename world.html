@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=53">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<link rel="stylesheet" href="style.css?v=54">
+
 </head>
 <body class="room">
 
@@ -401,12 +403,10 @@
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
 <script src="data.js?v=9"></script>
-<script src="app.js?v=49"></script>
+<script src="app.js?v=53"></script>
 <script src="exam-data.js?v=1"></script>
 <script src="shelf.js?v=16"></script>
-<script type="module" src="scene3d.js?v=26"></script>
-<script type="module" src="lab3d.js?v=9"></script>
-<script type="module" src="models3d.js?v=9"></script>
+<!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>
 </html>
