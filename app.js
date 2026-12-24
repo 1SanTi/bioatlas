@@ -1088,7 +1088,7 @@
   /* ---------------- 3D 模块按需加载与就绪等待 ---------------- */
   /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
   var MOD3D = {
-    0: { file: 'scene3d.js?v=31', name: '3D 书桌' },
+    0: { file: 'scene3d.js?v=32', name: '3D 书桌' },
     1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
     2: { file: 'models3d.js?v=11', name: '3D 模型库' }
   };

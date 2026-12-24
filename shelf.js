@@ -2049,10 +2049,14 @@
       paintInkAll();
       applyZoomAnchor(st._anchor); st._anchor = null;
     } else if (st.kind === 'docx' || st.kind === 'pptx' || st.kind === 'text') {
-      // Word / PPT / 文本：字号按比例放大，同时在超大倍率时放宽阅读栏宽
-      docBody.style.fontSize = (15 * z) + 'px';
+      // Word / PPT / 文本：子元素字号与表格宽度都是固定 px，改父级字号无效；
+      // 这里对整张纸用 CSS zoom 等比缩放，正文、标题、图片、表格一起变大变小，墨迹坐标也随纸张缩放。
+      docBody.style.fontSize = '';
       var art = docBody.querySelector('.dv-doc');
-      if (art) art.style.maxWidth = z > 1.2 ? 'none' : '';
+      if (art) {
+        art.style.zoom = String(z);
+        art.style.maxWidth = '';
+      }
       docCounterType(st.kind);
       paintInkAll();
       applyZoomAnchor(st._anchor); st._anchor = null;

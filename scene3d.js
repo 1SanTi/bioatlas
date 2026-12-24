@@ -49,13 +49,37 @@ window.Bio3D = api;
 if (renderer) boot();
 
 function boot() {
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-/* WebGL 上下文异常（显存紧张 / 切后台）时：阻止默认丢失并自动恢复，而不是留一块黑屏 */
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
-canvas.addEventListener('webglcontextrestored', () => { try { resize(); } catch (err) {} }, false);
+/* WebGL 上下文异常（显存紧张 / 切后台 / 大窗口）时：阻止默认丢失、给出恢复提示，恢复后自动降分辨率重绘。
+   电脑上最大化窗口或放大页面时最容易触发，所以恢复时强制走一次 resize() 限制画布像素总量。 */
+let glLostTip = null;
+function showGlLostTip() {
+  if (!glLostTip) {
+    glLostTip = document.createElement('div');
+    glLostTip.id = 'glLostTip';
+    glLostTip.style.cssText = 'position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(10,8,6,.92);color:#f3ecdd;font:14px/1.7 system-ui,sans-serif;text-align:center;padding:24px;';
+    glLostTip.innerHTML = '<div>3D 画面正在自动恢复…<br><span style="opacity:.65;font-size:12px">已开启省显存模式；若长时间无响应可点下面按钮重新载入</span></div>';
+    const rb = document.createElement('button');
+    rb.type = 'button'; rb.textContent = '重新载入';
+    rb.style.cssText = 'border:1px solid rgba(255,235,200,.35);background:rgba(255,235,200,.1);color:#f3ecdd;border-radius:999px;padding:8px 20px;font-size:13px;cursor:pointer';
+    rb.addEventListener('click', () => { try { location.reload(); } catch (e) {} });
+    glLostTip.appendChild(rb);
+    wrap.appendChild(glLostTip);
+  }
+  glLostTip.style.display = 'flex';
+}
+function hideGlLostTip() { if (glLostTip) glLostTip.style.display = 'none'; }
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  showGlLostTip();
+}, false);
+canvas.addEventListener('webglcontextrestored', () => {
+  hideGlLostTip();
+  try { resize(); renderer.shadowMap.needsUpdate = true; } catch (err) {}
+}, false);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0806);
@@ -177,8 +201,8 @@ function addProp(mesh, x, z, ry) {
 const W = 1, H = 1.413;
 const texCache = new Map(), texBusy = new Map();      /* 低清 */
 const hiCache = new Map(), hiBusy = new Map();        /* 高清 */
-const MAXTEX = 14, MAXHI = 4;
-const LOW_H = 1400, HI_H = 3072;
+const MAXTEX = 12, MAXHI = 3;
+const LOW_H = 1400, HI_H = 2400;   /* 高清页 2400 高已足够 500% 放大，显存占用比 3072 少约 40% */
 let hiMode = false, hiAskK = -1, hiZoneSince = 0;
 
 function touchMap(map, key) { const v = map.get(key); if (!v) return; map.delete(key); map.set(key, v); }
@@ -285,7 +309,7 @@ function loadPageTex(book, n, hi, bg) {
       }
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      t.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), hi ? 8 : 4);
       t.userData.key = key;
       t.userData.hi = !!hi;
       cache.set(key, t); evictMap(cache, hi ? MAXHI : MAXTEX);
@@ -454,7 +478,9 @@ function preset(name) {
     : { az: 0, el: .74, dist: 4.5, tx: 0, ty: .08, tz: 0 };
 }
 function layout() {
-  const narrow = wrap.clientWidth / Math.max(1, wrap.clientHeight) < .9;
+  const cw = wrap.clientWidth, ch = wrap.clientHeight;
+  if (!cw || !ch) return;   /* 面板隐藏时尺寸为 0，不要按 0 宽窄屏把书摆错位 */
+  const narrow = cw / Math.max(1, ch) < .9;
   const list = booksInZone(activeZone);
   const pos = zonePositions(list.length, narrow);
   const yaw = [.11, -.07, .07, -.12];
@@ -1125,9 +1151,13 @@ let lastPct = -1, lastDbg = 0;
 function resize() {
   const w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
-  /* 高分屏 / 大窗口：限制像素比与像素总量，避免显存吃紧或掉帧 */
-  const pr = Math.min(window.devicePixelRatio || 1, 2, 2200 / Math.max(w, h), Math.sqrt(2.6e6 / Math.max(1, w * h)));
-  renderer.setPixelRatio(Math.max(1, pr));
+  /* 高分屏 / 大窗口：限制像素比与像素总量，避免显存吃紧导致 WebGL 上下文丢失黑屏。
+     关键：允许像素比低于 1（以前 Math.max(1, pr) 会把大屏上限完全抵消，4K/最大化时仍按 1:1 分配整块画布）。 */
+  const dpr = window.devicePixelRatio || 1;
+  let pr = Math.min(dpr, 2);
+  pr = Math.min(pr, 2400 / Math.max(w, h), Math.sqrt(2.4e6 / Math.max(1, w * h)));
+  pr = Math.max(0.25, Math.round(pr * 100) / 100);
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
@@ -1394,7 +1424,7 @@ api.panel = function (on) {
   var deskActive = document.body.dataset.panel == null || document.body.dataset.panel === '0';
   document.body.classList.toggle('gl-clean', !!on && deskActive);
   if (!on) document.body.classList.remove('nav-open');
-  if (on) { resize(); refreshClosedCovers(); }
+  if (on) { layout(); resize(); refreshClosedCovers(); }
 };
 
 (D.books || []).forEach(makeClosed);
@@ -1405,7 +1435,21 @@ if (fbHead) fbHead.style.display = 'none';
 layout();
 resize();
 updateZoneUI();
-window.addEventListener('resize', function () { layout(); resize(); });
+/* 窗口变化 / 全屏切换 / CSS 布局变化统一合并到一帧，避免拖动窗口时连续重建画布造成显存峰值 */
+var resizeRaf = 0;
+function queueResize() {
+  if (resizeRaf) return;
+  resizeRaf = requestAnimationFrame(function () {
+    resizeRaf = 0;
+    if (!wrap.clientWidth || !wrap.clientHeight) return;
+    layout(); resize();
+  });
+}
+window.addEventListener('resize', queueResize);
+document.addEventListener('fullscreenchange', function () { setTimeout(function () { if (wrap.clientWidth && wrap.clientHeight) { layout(); resize(); } }, 90); });
+if (window.ResizeObserver) {
+  try { new ResizeObserver(function () { if (wrap.clientWidth && wrap.clientHeight) queueResize(); }).observe(wrap); } catch (e) {}
+}
 api.panel(document.body.dataset.panel == null || document.body.dataset.panel === '0');
 /* ?dbg=1：屏幕左上角显示状态（自动化验收用，不影响正常使用） */
 if (/[?&]dbg=1/.test(location.search)) {
