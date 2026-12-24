@@ -239,13 +239,14 @@ function applyLoadedTex(book, n, hi, t) {
 }
 /* 纸面回退后继续在后台补拉真正的书页：弱网下先保证翻页/打开不卡死，图到了再替换，避免永久空白 */
 function scheduleTexRetry(book, n, hi, key) {
-  const c = texRetry.get(key) || 0;
+  const rk = (hi ? 'hi:' : 'lo:') + key;
+  const c = texRetry.get(rk) || 0;
   if (c >= 6) return;
-  texRetry.set(key, c + 1);
+  texRetry.set(rk, c + 1);
   setTimeout(() => {
     if (openB && openB.userData.book === book && (hi ? hiCache : texCache).has(key)) return;
     loadPageTex(book, n, hi, true).then((t) => {
-      if (t !== paperTex) texRetry.delete(key);
+      if (t !== paperTex) texRetry.delete(rk);
       else scheduleTexRetry(book, n, hi, key);
     });
   }, 2500 + c * 1500);
@@ -257,8 +258,10 @@ function loadPageTex(book, n, hi, bg) {
   if (busyMap.has(key)) return busyMap.get(key);
   const p = (async () => {
     if (n < 1 || n > book.pages) return paperTex;
-    const urls = pageAttempts(book, n, hi);
-    const perMs = Math.min(api.texTimeout || 12000, 12000);
+    /* 前台（打开/翻页）只在 CDN 与本站各等一次，尽快回退并继续；后台补拉再试更多轮 */
+    const allUrls = pageAttempts(book, n, hi);
+    const urls = bg ? allUrls : allUrls.slice(0, 2);
+    const perMs = Math.min(api.texTimeout || 12000, bg ? 12000 : 7500);
     let im = null;
     for (let i = 0; i < urls.length && !im; i++) {
       if (i) await new Promise((r) => setTimeout(r, 250 * i));
@@ -286,7 +289,7 @@ function loadPageTex(book, n, hi, bg) {
       t.userData.key = key;
       t.userData.hi = !!hi;
       cache.set(key, t); evictMap(cache, hi ? MAXHI : MAXTEX);
-      texRetry.delete(key);
+      texRetry.delete((hi ? 'hi:' : 'lo:') + key);
       texReady.n++;
       applyLoadedTex(book, n, hi, t);
       if (api.texDelay) await new Promise((r) => setTimeout(r, api.texDelay));
