@@ -6,7 +6,7 @@
    - 试卷 PDF：缓存优先（独立 DOC 缓存，最多保留 8 份），Range 分段请求直接放行
    - JS/CSS：先用缓存、后台更新（stale-while-revalidate）
    ============================================================ */
-const VER = 'v3';
+const VER = 'v4';
 const CORE = 'bioatlas-core-' + VER;
 const IMG = 'bioatlas-img-' + VER;
 const DOC = 'bioatlas-doc-' + VER;
@@ -44,18 +44,23 @@ function cacheFirst(req, cacheName) {
   });
 }
 
-function netFirst(req, timeoutMs) {
+/* 页面导航：强制绕过浏览器 HTTP 缓存（GitHub Pages 页面缓存最长可达 10 分钟），
+   7 秒内拿不到新页面才回退旧缓存，避免「刷新了还是旧版」 */
+function navFetch(req, timeoutMs) {
+  var url = new URL(req.url);
+  var key = new Request(url.origin + url.pathname);
   return new Promise(function (resolve) {
     var settled = false;
     var timer = setTimeout(function () {
       if (settled) return; settled = true;
       caches.match(req, { ignoreSearch: true }).then(function (hit) {
-        if (hit) resolve(hit);
-        else fetch(req).then(resolve).catch(function () { resolve(Response.error()); });
+        resolve(hit || Response.error());
       });
     }, timeoutMs);
-    fetch(req).then(function (res) {
-      put(CORE, req, res);
+    fetch(new Request(req.url, { cache: 'no-store' })).then(function (res) {
+      if (res && res.ok) {
+        caches.open(CORE).then(function (c) { c.put(key, res.clone()).catch(function () {}); });
+      }
       if (settled) return; settled = true; clearTimeout(timer); resolve(res);
     }).catch(function () {
       if (settled) return; settled = true; clearTimeout(timer);
@@ -81,7 +86,7 @@ self.addEventListener('fetch', function (e) {
   var jsd = url.origin === 'https://cdn.jsdelivr.net' && JSD_RE.test(url.pathname);
   if (!same && !jsd) return;
   var path = jsd ? url.pathname.replace(JSD_RE, '/') : url.pathname;
-  if (same && req.mode === 'navigate') { e.respondWith(netFirst(req, 3500)); return; }
+  if (same && req.mode === 'navigate') { e.respondWith(navFetch(req, 7000)); return; }
   if (/\/assets\/(pages|pages-low|thumbs-hd|thumbs)\//.test(path) || /\/vendor\//.test(path)) {
     e.respondWith(cacheFirst(req, IMG)); return;
   }
