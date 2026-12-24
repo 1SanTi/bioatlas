@@ -37,6 +37,8 @@
   function pageSrc(book, n) {
     if (!book || n < 1 || n > book.pages) return '';
     var v = PAGE_V[book.id] ? '?v=' + PAGE_V[book.id] : '';
+    /* 高中 5 本只发布一套 144dpi 书页（pages-low），平面阅读同样从低清目录取图 */
+    if (book.zone === 'senior') return 'assets/pages-low/' + book.id + '/page-' + pad3(n) + EXT;
     return 'assets/pages/' + book.id + '/page-' + pad3(n) + EXT + v;
   }
 

@@ -56,55 +56,55 @@ window.BIO_DATA = {
       id: 'hs-b1-2026', short: '必修1', title: '生物学 · 必修1 分子与细胞',
       subtitle: '普通高中教科书 · 人民教育出版社 2026 年版', pages: 146, color: '#0f9d76', zone: 'senior',
       chapters: [
-        { title: '第1章 走近细胞', page: 11 },
-        { title: '第2章 组成细胞的分子', page: 24 },
-        { title: '第3章 细胞的基本结构', page: 49 },
-        { title: '第4章 细胞的物质输入和输出', page: 72 },
-        { title: '第5章 细胞的能量供应和利用', page: 85 },
-        { title: '第6章 细胞的生命历程', page: 110 }
+        { title: '第1章 走近细胞', page: 10 },
+        { title: '第2章 组成细胞的分子', page: 23 },
+        { title: '第3章 细胞的基本结构', page: 48 },
+        { title: '第4章 细胞的物质输入和输出', page: 71 },
+        { title: '第5章 细胞的能量供应和利用', page: 84 },
+        { title: '第6章 细胞的生命历程', page: 109 }
       ]
     },
     {
       id: 'hs-b2-2026', short: '必修2', title: '生物学 · 必修2 遗传与进化',
       subtitle: '普通高中教科书 · 人民教育出版社 2026 年版', pages: 138, color: '#2563eb', zone: 'senior',
       chapters: [
-        { title: '第1章 遗传因子的发现', page: 11 },
-        { title: '第2章 基因和染色体的关系', page: 27 },
-        { title: '第3章 基因的本质', page: 51 },
-        { title: '第4章 基因的表达', page: 73 },
-        { title: '第5章 基因突变及其他变异', page: 89 },
-        { title: '第6章 生物的进化', page: 109 }
+        { title: '第1章 遗传因子的发现', page: 10 },
+        { title: '第2章 基因和染色体的关系', page: 26 },
+        { title: '第3章 基因的本质', page: 50 },
+        { title: '第4章 基因的表达', page: 72 },
+        { title: '第5章 基因突变及其他变异', page: 88 },
+        { title: '第6章 生物的进化', page: 108 }
       ]
     },
     {
       id: 'hs-x1-2026', short: '选必1', title: '生物学 · 选择性必修1 稳态与调节',
       subtitle: '普通高中教科书 · 人民教育出版社 2026 年版', pages: 123, color: '#db2777', zone: 'senior',
       chapters: [
-        { title: '第1章 人体的内环境与稳态', page: 11 },
-        { title: '第2章 神经调节', page: 25 },
-        { title: '第3章 体液调节', page: 53 },
-        { title: '第4章 免疫调节', page: 75 },
-        { title: '第5章 植物生命活动的调节', page: 99 }
+        { title: '第1章 人体的内环境与稳态', page: 10 },
+        { title: '第2章 神经调节', page: 24 },
+        { title: '第3章 体液调节', page: 52 },
+        { title: '第4章 免疫调节', page: 74 },
+        { title: '第5章 植物生命活动的调节', page: 98 }
       ]
     },
     {
       id: 'hs-x2-2026', short: '选必2', title: '生物学 · 选择性必修2 生物与环境',
       subtitle: '普通高中教科书 · 人民教育出版社 2026 年版', pages: 126, color: '#65a30d', zone: 'senior',
       chapters: [
-        { title: '第1章 种群及其动态', page: 11 },
-        { title: '第2章 群落及其演替', page: 31 },
-        { title: '第3章 生态系统及其稳定性', page: 57 },
-        { title: '第4章 人与环境', page: 91 }
+        { title: '第1章 种群及其动态', page: 10 },
+        { title: '第2章 群落及其演替', page: 30 },
+        { title: '第3章 生态系统及其稳定性', page: 56 },
+        { title: '第4章 人与环境', page: 90 }
       ]
     },
     {
       id: 'hs-x3-2026', short: '选必3', title: '生物学 · 选择性必修3 生物技术与工程',
       subtitle: '普通高中教科书 · 人民教育出版社 2026 年版', pages: 130, color: '#ea580c', zone: 'senior',
       chapters: [
-        { title: '第1章 发酵工程', page: 11 },
-        { title: '第2章 细胞工程', page: 41 },
-        { title: '第3章 基因工程', page: 77 },
-        { title: '第4章 生物技术的安全性与伦理问题', page: 109 }
+        { title: '第1章 发酵工程', page: 10 },
+        { title: '第2章 细胞工程', page: 40 },
+        { title: '第3章 基因工程', page: 76 },
+        { title: '第4章 生物技术的安全性与伦理问题', page: 108 }
       ]
     },
     {

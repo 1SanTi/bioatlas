@@ -1,10 +1,10 @@
 /* 生命经纬 BioAtlas — 考试中心资料目录与上架清单
    目录：01 初中试卷库 / 02 课程资料 / 99 我的上传；文件编号：目录号-序号（如 0101-03）。
-   上架计划：共 50 份，分批进行；当前第 3 批 38 份。 */
+   上架计划：共 50 份，已全部上架完成（中考真题 44 份 + 其他资料 6 份）。 */
 window.BIO_EXAM = {
   version: 1,
   updated: '2026-12-24',
-  plan: { target: 50, done: 38, batch: 3, batches: 5, schedule: '每日 08:30 续传下一批' },
+  plan: { target: 50, done: 50, batch: 5, batches: 5, schedule: '本阶段上架计划已完成' },
   folders: [
     { id: 'papers', code: '01', name: '初中试卷库', desc: '中考真题 · 模拟卷 · 命题设计', parent: null, order: 10, lock: true },
     { id: 'zk', code: '0101', name: '中考真题', desc: '2025 年各省市中考生物真题', parent: 'papers', order: 11, lock: true },
@@ -139,6 +139,42 @@ window.BIO_EXAM = {
       url: 'assets/papers/library/0101-31.pdf', note: 'IMA 知识库 · 2025 贵州中考·真题' },
     { id: 'builtin-zk-2025-qiqihar', folder: 'zk', code: '0101-32', builtin: true,
       name: '2025年黑龙江省齐齐哈尔市中考生物真题.pdf', type: 'pdf', size: 667883, pages: 30,
-      url: 'assets/papers/library/0101-32.pdf', note: 'IMA 知识库 · 2025 黑龙江齐齐哈尔中考·真题' }
+      url: 'assets/papers/library/0101-32.pdf', note: 'IMA 知识库 · 2025 黑龙江齐齐哈尔中考·真题' },
+    { id: 'builtin-zk-2024-neimenggu', folder: 'zk', code: '0101-33', builtin: true,
+      name: '2024年内蒙古自治区中考生物真题.pdf', type: 'pdf', size: 233131, pages: 8,
+      url: 'assets/papers/library/0101-33.pdf', note: 'IMA 知识库 · 2024 内蒙古中考·真题' },
+    { id: 'builtin-zk-2024-shanghai', folder: 'zk', code: '0101-34', builtin: true,
+      name: '2024年上海市中考生物真题.pdf', type: 'pdf', size: 500380, pages: 23,
+      url: 'assets/papers/library/0101-34.pdf', note: 'IMA 知识库 · 2024 上海中考·真题' },
+    { id: 'builtin-zk-2024-yunnan', folder: 'zk', code: '0101-35', builtin: true,
+      name: '2024年云南省中考生物真题.pdf', type: 'pdf', size: 544785, pages: 27,
+      url: 'assets/papers/library/0101-35.pdf', note: 'IMA 知识库 · 2024 云南中考·真题' },
+    { id: 'builtin-zk-2024-changchun', folder: 'zk', code: '0101-36', builtin: true,
+      name: '2024年吉林省长春市中考生物真题.pdf', type: 'pdf', size: 553362, pages: 26,
+      url: 'assets/papers/library/0101-36.pdf', note: 'IMA 知识库 · 2024 吉林长春中考·真题' },
+    { id: 'builtin-zk-2024-chengdu', folder: 'zk', code: '0101-37', builtin: true,
+      name: '2024年四川省成都市中考生物真题.pdf', type: 'pdf', size: 517372, pages: 24,
+      url: 'assets/papers/library/0101-37.pdf', note: 'IMA 知识库 · 2024 四川成都中考·真题' },
+    { id: 'builtin-zk-2024-taian', folder: 'zk', code: '0101-38', builtin: true,
+      name: '2024年山东省泰安市中考生物真题.pdf', type: 'pdf', size: 585045, pages: 26,
+      url: 'assets/papers/library/0101-38.pdf', note: 'IMA 知识库 · 2024 山东泰安中考·真题' },
+    { id: 'builtin-zk-2024-shaanxi', folder: 'zk', code: '0101-39', builtin: true,
+      name: '2024年陕西省中考生物真题.pdf', type: 'pdf', size: 627672, pages: 31,
+      url: 'assets/papers/library/0101-39.pdf', note: 'IMA 知识库 · 2024 陕西中考·真题' },
+    { id: 'builtin-zk-2024-hunan', folder: 'zk', code: '0101-40', builtin: true,
+      name: '2024年湖南省中考生物真题.pdf', type: 'pdf', size: 463665, pages: 26,
+      url: 'assets/papers/library/0101-40.pdf', note: 'IMA 知识库 · 2024 湖南中考·真题' },
+    { id: 'builtin-zk-2024-xinjiang', folder: 'zk', code: '0101-41', builtin: true,
+      name: '2024年新疆维吾尔自治区中考生物真题.pdf', type: 'pdf', size: 684970, pages: 30,
+      url: 'assets/papers/library/0101-41.pdf', note: 'IMA 知识库 · 2024 新疆中考·真题' },
+    { id: 'builtin-zk-2024-lianyungang', folder: 'zk', code: '0101-42', builtin: true,
+      name: '2024年江苏省连云港市中考生物真题.pdf', type: 'pdf', size: 468610, pages: 17,
+      url: 'assets/papers/library/0101-42.pdf', note: 'IMA 知识库 · 2024 江苏连云港中考·真题' },
+    { id: 'builtin-zk-2024-jiangxi', folder: 'zk', code: '0101-43', builtin: true,
+      name: '2024年江西省中考生物真题.pdf', type: 'pdf', size: 439277, pages: 20,
+      url: 'assets/papers/library/0101-43.pdf', note: 'IMA 知识库 · 2024 江西中考·真题' },
+    { id: 'builtin-zk-2024-chongqing', folder: 'zk', code: '0101-44', builtin: true,
+      name: '2024年重庆市中考生物真题.pdf', type: 'pdf', size: 573371, pages: 21,
+      url: 'assets/papers/library/0101-44.pdf', note: 'IMA 知识库 · 2024 重庆中考·真题' }
   ]
 };

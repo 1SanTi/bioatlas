@@ -368,7 +368,7 @@
     if (view.folder && !foldersVisible().some(function (f) { return f.id === view.folder; })) view.folder = null;
     renderCrumb();
     var plan = EXAM.plan;
-    var planText = plan ? '当前已上架 ' + plan.done + ' / ' + plan.target + ' 份，每日 08:30 自动续传下一批。' : '';
+    var planText = plan ? (plan.done >= plan.target ? '已上架 ' + plan.done + ' / ' + plan.target + ' 份，本阶段上架计划已完成。' : '当前已上架 ' + plan.done + ' / ' + plan.target + ' 份，每日 08:30 自动续传下一批。') : '';
     if (!view.folder) {
       var tops = childrenOf(null);
       root.className = 'bk-shelf bk-shelf-root';
