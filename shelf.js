@@ -2931,6 +2931,46 @@
         setZoom(z, viewerState.kind === 'pdf');
       }
     }, { passive: false });
+    // 电脑端拖拽平移：放大后按住左键左右 / 上下拖动查看；触屏沿用原生滚动
+    var panD = null, panClickGuard = 0;
+    function panOverflow() {
+      return docBody.scrollWidth > docBody.clientWidth + 2 || docBody.scrollHeight > docBody.clientHeight + 2;
+    }
+    docBody.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || inkOn() || e.altKey) return;
+      if (!viewerState || !panOverflow()) return;
+      var t = e.target;
+      if (t && t.closest && t.closest('a,button,input,select,textarea,label,.dv-tbl-wrap,.dp-pot,.wb-card')) return;
+      panD = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: docBody.scrollLeft, st: docBody.scrollTop, moved: false };
+      docBody.classList.add('dv-panning');
+    });
+    docBody.addEventListener('pointermove', function (e) {
+      if (!panD || e.pointerId !== panD.id) return;
+      var dx = e.clientX - panD.x, dy = e.clientY - panD.y;
+      if (!panD.moved) {
+        if (Math.abs(dx) + Math.abs(dy) < 4) return;
+        panD.moved = true;
+        try { docBody.setPointerCapture(e.pointerId); } catch (err) {}
+        if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (err) {} }
+      }
+      e.preventDefault();
+      docBody.scrollLeft = panD.sl - dx;
+      docBody.scrollTop = panD.st - dy;
+    });
+    function endPan(e) {
+      if (!panD) return;
+      var d = panD; panD = null;
+      docBody.classList.remove('dv-panning');
+      if (e && e.pointerId !== d.id) return;
+      try { docBody.releasePointerCapture(d.id); } catch (err) {}
+      if (d.moved) panClickGuard = Date.now() + 220;
+    }
+    docBody.addEventListener('pointerup', endPan);
+    docBody.addEventListener('pointercancel', endPan);
+    docBody.addEventListener('pointerleave', endPan);
+    docBody.addEventListener('click', function (e) {
+      if (Date.now() < panClickGuard) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
     // 预览模式双指捏合缩放（笔记模式下双指用于滑动，不触发缩放）
     // 捏合过程只做 transform（GPU 合成，不重排不重绘），松手后一次性按新倍率原位重绘。
     var pinch = null;

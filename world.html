@@ -7,7 +7,7 @@
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=54">
+<link rel="stylesheet" href="style.css?v=55">
 
 </head>
 <body class="room">
@@ -227,16 +227,16 @@
   <button class="gl-fab gl-fs" id="glFs" data-fs type="button" title="全屏显示" aria-label="全屏"><span class="fs-label">全屏</span></button>
   <nav class="gl-zones" id="glZones" aria-label="教材分区">
     <button class="gl-zonebtn on" type="button" data-zone="junior" aria-pressed="true"><b>初中区</b><i>4 本</i></button>
-    <button class="gl-zonebtn" type="button" data-zone="senior" aria-pressed="false"><b>高中区</b><i>0 本</i></button>
+    <button class="gl-zonebtn" type="button" data-zone="senior" aria-pressed="false"><b>高中区</b><i>5 本</i></button>
     <button class="gl-zonebtn" type="button" data-zone="university" aria-pressed="false"><b>大学区</b><i>1 本</i></button>
   </nav>
   <div class="gl-zonebar" id="glZoneBar"><b id="glZoneName">初中区</b><span id="glZoneSub"></span></div>
   <div class="gl-zoneempty" id="glZoneEmpty" aria-live="polite">
     <div class="gze-card">
       <span class="gze-kicker">教材书桌 · 分区提示</span>
-      <h2 id="glZoneEmptyTitle">高中区教材待接入</h2>
+      <h2 id="glZoneEmptyTitle">本区暂无教材</h2>
       <p id="glZoneEmptySub"></p>
-      <button id="glZoneJump" class="gze-btn" type="button">先看大学区 →</button>
+      <button id="glZoneJump" class="gze-btn" type="button">返回初中区 →</button>
     </div>
   </div>
   <div id="glTip"></div>
@@ -402,10 +402,10 @@
 </div>
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
-<script src="data.js?v=10"></script>
-<script src="app.js?v=59"></script>
-<script src="exam-data.js?v=1"></script>
-<script src="shelf.js?v=19"></script>
+<script src="data.js?v=11"></script>
+<script src="app.js?v=60"></script>
+<script src="exam-data.js?v=2"></script>
+<script src="shelf.js?v=20"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>

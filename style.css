@@ -2323,6 +2323,9 @@ body[data-panel="1"] .stage3d::after{background:radial-gradient(120% 90% at 50% 
 .wb-pen .dp-tool{padding:8px 13px}
 /* 文档查看器：允许双指捏合缩放（不触发浏览器页面缩放） */
 .doc-viewer .dv-body{touch-action:pan-x pan-y}
+/* 放大后鼠标拖拽平移：正文仍可读，拖拽时禁止选中文字 */
+.dv-body.dv-panning{cursor:grabbing;-webkit-user-select:none;user-select:none}
+.dv-body.dv-panning *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
 @media (max-width:860px){
   .wb-title em{display:none}
   .wb-title{font-size:18px}

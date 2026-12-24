@@ -22,8 +22,13 @@ const PAGE_V = { 'g8shang-2025': 2 };
 const LOW_V = { 'g8shang-2025': 2 };
 /* 低清（正常阅读，约 1000×1400）与高清（放大 ≥155% 时按需加载）分离：翻页更快、首读更省流量 */
 const ASSET_CDN = 'https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/';
-const pageRel = (b, n, hi) => (hi ? 'assets/pages/' : 'assets/pages-low/') + b.id + '/page-' + pad3(n) + '.webp' +
-  ((hi ? PAGE_V : LOW_V)[b.id] ? '?v=' + (hi ? PAGE_V : LOW_V)[b.id] : '');
+/* 高中 5 本目前只发布一套 144dpi 书页（pages-low），高清模式也回退读取同一套，避免重复体积 */
+const pageRel = (b, n, hi) => {
+  const useHi = hi && b.zone !== 'senior';
+  const dir = useHi ? 'assets/pages/' : 'assets/pages-low/';
+  const v = (useHi ? PAGE_V : LOW_V)[b.id];
+  return dir + b.id + '/page-' + pad3(n) + '.webp' + (v ? '?v=' + v : '');
+};
 const pageSrc = (b, n, hi) => pageRel(b, n, hi);
 /* 线上实测 GitHub Pages 相对路径偶发极慢/断流；jsDelivr 同文件稳定得多，CDN 优先、本站兜底 */
 const pageAttempts = (b, n, hi) => { const rel = pageRel(b, n, hi); return [ASSET_CDN + rel, rel, ASSET_CDN + rel, rel]; };
@@ -1383,15 +1388,9 @@ function updateZoneUI() {
     const es = document.getElementById('glZoneEmptySub');
     const jump = document.getElementById('glZoneJump');
     if (n === 0) {
-      if (activeZone === 'senior') {
-        if (et) et.textContent = '高中区教材待接入';
-        if (es) es.textContent = 'IMA 里的「高中生物教材」属于订阅知识库，技能导出受权限限制（220030）。请在 IMA 客户端把教材导出为 PDF 到本机，之后即可继续转成 3D 教材放进这里。';
-        if (jump) { jump.textContent = '先看大学区 →'; jump.dataset.go = 'university'; }
-      } else {
-        if (et) et.textContent = z.name + '暂无教材';
-        if (es) es.textContent = '这个分区还没有可用的 3D 教材。';
-        if (jump) { jump.textContent = '返回初中区 →'; jump.dataset.go = 'junior'; }
-      }
+      if (et) et.textContent = z.name + '暂无教材';
+      if (es) es.textContent = '这个分区还没有可用的 3D 教材。';
+      if (jump) { jump.textContent = '返回初中区 →'; jump.dataset.go = 'junior'; }
     }
   }
 }
