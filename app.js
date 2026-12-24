@@ -1806,6 +1806,8 @@
       document.body.dataset.panel = String(k);
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
       if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);
+      /* 3D 模块尚未加载时，避免 #glWrap 黑色画布盖住非书桌面板（如直连 #exam/#models） */
+      if (k !== 0 && !(window.Bio3D && window.Bio3D.ok)) { var gwFallback = $('#glWrap'); if (gwFallback) gwFallback.style.display = 'none'; }
       if (window.BioLab3D) LabCtl.setActive(k === 1);
       if (window.BioModels3D) ModelCtl.setActive(k === 2);
       /* 3D 书桌面板：隐藏顶部导航，做纯净全屏 3D 场景（导航由 ☰ 浮动按钮唤出） */
