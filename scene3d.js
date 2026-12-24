@@ -21,8 +21,12 @@ const pad3 = (n) => ('00' + n).slice(-3);
 const PAGE_V = { 'g8shang-2025': 2 };
 const LOW_V = { 'g8shang-2025': 2 };
 /* 低清（正常阅读，约 1000×1400）与高清（放大 ≥155% 时按需加载）分离：翻页更快、首读更省流量 */
-const pageSrc = (b, n, hi) => (hi ? 'assets/pages/' : 'assets/pages-low/') + b.id + '/page-' + pad3(n) + '.webp' +
+const ASSET_CDN = 'https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/';
+const pageRel = (b, n, hi) => (hi ? 'assets/pages/' : 'assets/pages-low/') + b.id + '/page-' + pad3(n) + '.webp' +
   ((hi ? PAGE_V : LOW_V)[b.id] ? '?v=' + (hi ? PAGE_V : LOW_V)[b.id] : '');
+const pageSrc = (b, n, hi) => pageRel(b, n, hi);
+/* 线上实测 GitHub Pages 相对路径偶发极慢/断流；jsDelivr 同文件稳定得多，CDN 优先、本站兜底 */
+const pageAttempts = (b, n, hi) => { const rel = pageRel(b, n, hi); return [ASSET_CDN + rel, rel, ASSET_CDN + rel, rel]; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeIO = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -209,91 +213,119 @@ function warnTaint() {
   document.body.appendChild(w);
   setTimeout(() => w.remove(), 12000);
 }
-function loadPageTex(book, n, hi) {
+function loadImgOnce(url, ms) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    let settled = false;
+    const timer = setTimeout(() => { if (settled) return; settled = true; im.onload = im.onerror = null; resolve(null); }, ms);
+    im.onload = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(im); };
+    im.onerror = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(null); };
+    im.src = url;
+  });
+}
+const texRetry = new Map();
+const texReady = { n: 0 };
+function applyLoadedTex(book, n, hi, t) {
+  if (!openB || openB.userData.book !== book) return;
+  const k = openSpread;
+  if (hi) {
+    if (openSpread === k && zoomRatio() >= HI_MIN * .9) applyHi(k);
+    return;
+  }
+  if (hiMode) return;
+  const want = n === 2 * k + 1 ? 'lm' : n === 2 * k + 2 ? 'rm' : null;
+  if (want) { setMap(openB.userData[want], t); try { redrawInk(); } catch (e) {} }
+}
+/* 纸面回退后继续在后台补拉真正的书页：弱网下先保证翻页/打开不卡死，图到了再替换，避免永久空白 */
+function scheduleTexRetry(book, n, hi, key) {
+  const c = texRetry.get(key) || 0;
+  if (c >= 6) return;
+  texRetry.set(key, c + 1);
+  setTimeout(() => {
+    if (openB && openB.userData.book === book && (hi ? hiCache : texCache).has(key)) return;
+    loadPageTex(book, n, hi, true).then((t) => {
+      if (t !== paperTex) texRetry.delete(key);
+      else scheduleTexRetry(book, n, hi, key);
+    });
+  }, 2500 + c * 1500);
+}
+function loadPageTex(book, n, hi, bg) {
   const cache = hi ? hiCache : texCache, busyMap = hi ? hiBusy : texBusy;
   const key = book.id + ':' + n;
   if (cache.has(key)) { touchMap(cache, key); return Promise.resolve(cache.get(key)); }
   if (busyMap.has(key)) return busyMap.get(key);
-  const p = new Promise((res) => {
-    if (n < 1 || n > book.pages) return res(paperTex);
-    let done = false, tm = 0, tries = 0;
-    const finish = (tex) => { if (done) return; done = true; clearTimeout(tm); busyMap.delete(key); res(tex); };
-    const im = new Image();
-    im.crossOrigin = 'anonymous';
-    /* 超时兜底：某张图请求卡住时最多等 12 秒，回退纸面（不缓存，下次再试），绝不卡死打开/翻页 */
-    tm = setTimeout(() => { try { im.onload = im.onerror = null; } catch (e) {} finish(paperTex); }, api.texTimeout || 20000);
-    im.onload = () => {
-      if (done) return;
-      try {
-        const s = Math.min(1, (hi ? HI_H : LOW_H) / im.naturalHeight);
-        const c = document.createElement('canvas');
-        c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
-        const g = c.getContext('2d');
-        /* 高清档：只做极轻度对比/饱和提升（不改像素尺寸），让 300dpi 放大后字迹更利落 */
-        const useF = hi && g.filter !== undefined;
-        if (useF) g.filter = 'contrast(1.04) saturate(1.03)';
-        g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-        if (useF) g.filter = 'none';
-        try { g.getImageData(0, 0, 1, 1); } catch (e) {
-          /* 画布被污染：WebGL 上传后会得到纯黑页面，改用米白纸面 */
-          warnTaint(); finish(paperTex); return;
-        }
-        const t = new THREE.CanvasTexture(c);
-        t.colorSpace = THREE.SRGBColorSpace;
-        /* 两档都用三线性 + mipmap：3D 倾斜视角下不产生摩尔纹和闪点，放大时也不会出现锯齿闪烁 */
-        t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        t.userData.key = key;
-        t.userData.hi = !!hi;
-        cache.set(key, t); evictMap(cache, hi ? MAXHI : MAXTEX);
-        /* texDelay 仅用于自动化测试：模拟慢速图片加载 */
-        setTimeout(function () { finish(t); }, api.texDelay || 0);
-      } catch (e) { finish(paperTex); }
-    };
-    im.onerror = () => {
-      /* 网络抖动时最多重试两次（0.6s / 1.6s）；仍失败回退纸面且不缓存，下次再试（书桌面板会调用 refreshClosedCovers 重试） */
-      if (done) return;
-      const delays = [600, 1600];
-      if (tries < delays.length) {
-        const wait = delays[tries++];
-        const u = pageSrc(book, n, hi);
-        setTimeout(() => { if (!done) im.src = u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); }, wait);
-        return;
+  const p = (async () => {
+    if (n < 1 || n > book.pages) return paperTex;
+    const urls = pageAttempts(book, n, hi);
+    const perMs = Math.min(api.texTimeout || 12000, 12000);
+    let im = null;
+    for (let i = 0; i < urls.length && !im; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 250 * i));
+      im = await loadImgOnce(urls[i], perMs);
+    }
+    if (!im) {
+      if (!bg) scheduleTexRetry(book, n, hi, key);
+      return paperTex;
+    }
+    try {
+      const s = Math.min(1, (hi ? HI_H : LOW_H) / im.naturalHeight);
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+      const g = c.getContext('2d');
+      const useF = hi && g.filter !== undefined;
+      if (useF) g.filter = 'contrast(1.04) saturate(1.03)';
+      g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      if (useF) g.filter = 'none';
+      try { g.getImageData(0, 0, 1, 1); } catch (e) {
+        warnTaint(); return paperTex;
       }
-      finish(paperTex);
-    };
-    im.src = pageSrc(book, n, hi);
-  });
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      t.userData.key = key;
+      t.userData.hi = !!hi;
+      cache.set(key, t); evictMap(cache, hi ? MAXHI : MAXTEX);
+      texRetry.delete(key);
+      texReady.n++;
+      applyLoadedTex(book, n, hi, t);
+      if (api.texDelay) await new Promise((r) => setTimeout(r, api.texDelay));
+      return t;
+    } catch (e) { return paperTex; }
+  })().catch(() => paperTex).then((t) => { busyMap.delete(key); return t; });
   busyMap.set(key, p); return p;
 }
 function pageTex(book, n) { return loadPageTex(book, n, false); }
 /* 书桌封面贴图：360px 小图（约 30KB），弱网也能秒开；不再用整页 300dpi 大图当封面 */
 function coverSrc(b) { return 'assets/thumbs-hd/' + b.id + '.webp'; }
+const coverAttempts = (b) => { const rel = coverSrc(b); return [ASSET_CDN + rel, rel, ASSET_CDN + rel, rel]; };
 function coverTex(book) {
   const key = book.id + ':cover';
   if (texCache.has(key)) { touchMap(texCache, key); return Promise.resolve(texCache.get(key)); }
   if (texBusy.has(key)) return texBusy.get(key);
-  const p = new Promise((res) => {
-    const im = new Image();
-    let done = false;
-    const finish = (t) => { if (done) return; done = true; texBusy.delete(key); res(t); };
-    im.onload = () => {
-      try {
-        const c = document.createElement('canvas');
-        c.width = im.naturalWidth; c.height = im.naturalHeight;
-        const g = c.getContext('2d');
-        g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height);
-        g.drawImage(im, 0, 0);
-        const t = new THREE.CanvasTexture(c);
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        t.userData.key = key;
-        texCache.set(key, t); evictMap(texCache, MAXTEX);
-        finish(t);
-      } catch (e) { finish(paperTex); }
-    };
-    im.onerror = () => { finish(paperTex); };
-    im.src = coverSrc(book);
-  });
+  const p = (async () => {
+    const urls = coverAttempts(book);
+    let im = null;
+    for (let i = 0; i < urls.length && !im; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 300 * i));
+      im = await loadImgOnce(urls[i], 10000);
+    }
+    if (!im) return paperTex;
+    try {
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(im, 0, 0);
+      g.getImageData(0, 0, 1, 1);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      t.userData.key = key;
+      texCache.set(key, t); evictMap(texCache, MAXTEX);
+      return t;
+    } catch (e) { return paperTex; }
+  })().then((t) => { texBusy.delete(key); return t; });
   texBusy.set(key, p); return p;
 }
 function pageTexHi(book, n) { return loadPageTex(book, n, true); }

@@ -1,13 +1,16 @@
 /* ============================================================
    生命经纬 · Service Worker
-   目的：二次访问/重复翻页时不必重新下载书页与 three.js。
+   目的：二次访问/重复翻页/重复打开试卷时不必重新下载书页、three.js 与 PDF。
    - 页面导航：网络优先（3.5s 超时回退缓存），保证更新能拿到
-   - 书页/封面/vendor：缓存优先（内容不变，路径带版本号）
+   - 书页/封面/vendor：缓存优先（同源 + jsDelivr 镜像同路径共用缓存）
+   - 试卷 PDF：缓存优先（独立 DOC 缓存，最多保留 8 份），Range 分段请求直接放行
    - JS/CSS：先用缓存、后台更新（stale-while-revalidate）
    ============================================================ */
-const VER = 'v2';
+const VER = 'v3';
 const CORE = 'bioatlas-core-' + VER;
 const IMG = 'bioatlas-img-' + VER;
+const DOC = 'bioatlas-doc-' + VER;
+const JSD_RE = /^\/gh\/1SanTi\/bioatlas@[^/]+\//i;
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 
@@ -15,7 +18,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) {
-        return k.indexOf('bioatlas-') === 0 && k !== CORE && k !== IMG;
+        return k.indexOf('bioatlas-') === 0 && k !== CORE && k !== IMG && k !== DOC;
       }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -23,8 +26,15 @@ self.addEventListener('activate', function (e) {
 
 function put(cacheName, req, res) {
   if (!res || res.status !== 200 || res.type === 'opaque') return;
-  var c = caches.open(cacheName);
-  c.then(function (cache) { cache.put(req, res.clone()).catch(function () {}); });
+  caches.open(cacheName).then(function (cache) {
+    return cache.put(req, res.clone()).then(function () {
+      if (cacheName !== DOC) return;
+      return cache.keys().then(function (ks) {
+        if (ks.length <= 8) return;
+        return Promise.all(ks.slice(0, ks.length - 8).map(function (k) { return cache.delete(k); }));
+      });
+    });
+  }).catch(function () {});
 }
 
 function cacheFirst(req, cacheName) {
@@ -65,12 +75,16 @@ function swr(req) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
-  var url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
   if (req.headers.has('range')) return;
-  if (req.mode === 'navigate') { e.respondWith(netFirst(req, 3500)); return; }
-  if (/\/assets\/(pages|pages-low|thumbs-hd|thumbs)\//.test(url.pathname) || /\/vendor\//.test(url.pathname)) {
+  var url = new URL(req.url);
+  var same = url.origin === self.location.origin;
+  var jsd = url.origin === 'https://cdn.jsdelivr.net' && JSD_RE.test(url.pathname);
+  if (!same && !jsd) return;
+  var path = jsd ? url.pathname.replace(JSD_RE, '/') : url.pathname;
+  if (same && req.mode === 'navigate') { e.respondWith(netFirst(req, 3500)); return; }
+  if (/\/assets\/(pages|pages-low|thumbs-hd|thumbs)\//.test(path) || /\/vendor\//.test(path)) {
     e.respondWith(cacheFirst(req, IMG)); return;
   }
-  if (/\.(js|css)$/.test(url.pathname)) { e.respondWith(swr(req)); return; }
+  if (same && /\/assets\/papers\//.test(path)) { e.respondWith(cacheFirst(req, DOC)); return; }
+  if (same && /\.(js|css)$/.test(path)) { e.respondWith(swr(req)); return; }
 });

@@ -10,6 +10,52 @@
 
   var DB_NAME = 'bioatlas-shelf', STORE = 'files', NOTE_STORE = 'notes', FOLDER_STORE = 'folders';
   var EXAM = window.BIO_EXAM || { folders: [], files: [] };
+  /* 大文件优先走 jsDelivr CDN（国内访问 GitHub Pages 极慢），失败自动回退本站相对路径 */
+  var ASSET_CDN = 'https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/';
+  function assetUrls(url) {
+    if (!url || /^(blob:|data:|https?:)/i.test(url)) return [url];
+    var u = String(url).replace(/^\.?\//, '');
+    return [ASSET_CDN + u, u];
+  }
+  function fetchOneStall(url, onProgress, stallMs) {
+    return new Promise(function (resolve, reject) {
+      var ctl = new AbortController(), stall = 0, settled = false;
+      function fail(e) { if (settled) return; settled = true; clearTimeout(stall); try { ctl.abort(); } catch (x) {} reject(e); }
+      function arm() { clearTimeout(stall); stall = setTimeout(function () { fail(new Error('网络超时')); }, stallMs); }
+      arm();
+      fetch(url, { signal: ctl.signal }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var total = +(r.headers.get('content-length') || 0);
+        if (!r.body || !r.body.getReader) return r.arrayBuffer();
+        var rd = r.body.getReader(), chunks = [], got = 0;
+        function pump() {
+          return rd.read().then(function (x) {
+            if (x.done || settled) return null;
+            chunks.push(x.value); got += x.value.length; arm();
+            if (onProgress) onProgress(got, total);
+            return pump();
+          });
+        }
+        return pump().then(function () {
+          var out = new Uint8Array(got), off = 0;
+          for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], off); off += chunks[i].length; }
+          return out.buffer;
+        });
+      }).then(function (buf) {
+        if (settled) return;
+        settled = true; clearTimeout(stall);
+        if (onProgress) onProgress(buf.byteLength, buf.byteLength);
+        resolve(buf);
+      }).catch(fail);
+    });
+  }
+  /* 依次尝试候选地址（CDN → 本站），带进度回调与断流超时 */
+  function fetchArrayBuffer(url, onProgress) {
+    var list = Array.isArray(url) ? url : assetUrls(url);
+    var p = Promise.reject(new Error('no-url'));
+    list.forEach(function (u) { p = p.catch(function () { return fetchOneStall(u, onProgress, 18000); }); });
+    return p;
+  }
   var FOLDERS = (EXAM.folders || []).map(function (f) { return Object.assign({}, f, { builtin: true }); });
   var BUILTIN = (EXAM.files || []).map(function (f) { return Object.assign({ builtin: true }, f); });
 
@@ -666,16 +712,8 @@
         thumbCache[id] = { type: 'img', url: url };
         paintThumb(box, thumbCache[id]);
       } else if (f.kind === 'pdf') {
-        // 延迟渲染首页缩略图
-        setTimeout(function () {
-          if (!box.isConnected) return;
-          pdfThumb(f).then(function (canvas) {
-            if (!canvas) return;
-            thumbCache[id] = { type: 'img', url: canvas.toDataURL('image/jpeg', 0.82) };
-            var b2 = root.querySelector('.doc-thumb[data-thumb="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]') || box;
-            paintThumb(b2, thumbCache[id]);
-          }).catch(function () {});
-        }, 60);
+        // 延迟渲染首页缩略图：一次只跑一张，且用 Range 只取首页所需数据，避免把整份 PDF 都拉下来
+        setTimeout(function () { if (box.isConnected) queuePdfThumb(f, box); }, 60);
       }
     });
   }
@@ -699,32 +737,90 @@
     if (pdfjsP) return pdfjsP;
     pdfjsP = import('./vendor/pdfjs/pdf.min.mjs').then(function (m) {
       var lib = m.default || m;
-      lib.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs';
+      /* 跨域 worker 由 pdf.js 自动包成 blob 模块；jsDelivr 快且支持 CORS，失败时会切回本地 */
+      lib.GlobalWorkerOptions.workerSrc = ASSET_CDN + 'vendor/pdfjs/pdf.worker.min.mjs';
       return lib;
+    }).catch(function () {
+      pdfjsP = null;
+      throw new Error('PDF 引擎载入失败，请检查网络后重试');
     });
     return pdfjsP;
   }
+  function warmPdf() {
+    loadPdf().catch(function () {});
+    fetchOneStall(ASSET_CDN + 'vendor/pdfjs/pdf.worker.min.mjs', null, 25000).catch(function () {});
+  }
   function pdfBytes(f) {
-    if (f.builtin) return fetch(f.url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+    if (f.builtin) return fetchArrayBuffer(f.url);
     return f.blob.arrayBuffer();
   }
-  function pdfThumb(f) {
-    return Promise.all([loadPdf(), pdfBytes(f)]).then(function (a) {
-      var lib = a[0];
-      return lib.getDocument({ data: a[1] }).promise.then(function (doc) {
-        return doc.getPage(1).then(function (p) {
-          var vp = p.getViewport({ scale: 1 });
-          var s = 260 / vp.height;
-          var v2 = p.getViewport({ scale: s });
-          var cv = document.createElement('canvas');
-          cv.width = Math.round(v2.width * 2); cv.height = Math.round(v2.height * 2);
-          return p.render({ canvasContext: cv.getContext('2d'), viewport: v2, transform: [2, 0, 0, 2, 0, 0] }).promise.then(function () {
-            try { doc.destroy(); } catch (e) {}
-            return cv;
-          });
-        });
+  function waitPdfDoc(task, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var tm = setTimeout(function () {
+        if (done) return; done = true;
+        try { task.destroy(); } catch (e) {}
+        reject(new Error('PDF 加载超时'));
+      }, timeoutMs || 25000);
+      task.promise.then(function (doc) {
+        if (done) return; done = true; clearTimeout(tm); resolve(doc);
+      }, function (e) {
+        if (done) return; done = true; clearTimeout(tm); reject(e);
       });
     });
+  }
+  /* 内置 PDF：用 URL + Range 让 pdf.js 按需取页（jsDelivr 支持 206），避免先整包下载 -->
+     上传的 PDF 仍走内存数据 */
+  function openPdfDoc(f, onProgress) {
+    return loadPdf().then(function (lib) {
+      if (!f.builtin) {
+        return f.blob.arrayBuffer().then(function (buf) { return lib.getDocument({ data: buf }).promise; });
+      }
+      var urls = assetUrls(f.url);
+      var p = Promise.reject(new Error('no-url'));
+      urls.forEach(function (u, i) {
+        p = p.catch(function () {
+          if (i > 0) lib.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs';
+          var task = lib.getDocument({ url: u, withCredentials: false });
+          if (onProgress) task.onProgress = function (d) { try { onProgress(d && d.loaded, d && d.total); } catch (e) {} };
+          return waitPdfDoc(task, 25000);
+        });
+      });
+      return p;
+    });
+  }
+  function pdfThumb(f) {
+    return openPdfDoc(f, null).then(function (doc) {
+      return doc.getPage(1).then(function (p) {
+        var vp = p.getViewport({ scale: 1 });
+        var s = 260 / vp.height;
+        var v2 = p.getViewport({ scale: s });
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(v2.width * 2); cv.height = Math.round(v2.height * 2);
+        return p.render({ canvasContext: cv.getContext('2d'), viewport: v2, transform: [2, 0, 0, 2, 0, 0] }).promise.then(function () {
+          try { doc.destroy(); } catch (e) {}
+          return cv;
+        });
+      }).catch(function (e) { try { doc.destroy(); } catch (x) {} throw e; });
+    });
+  }
+  /* 首页缩略图串行队列：弱网下不会同时为多份 PDF 拉整包 */
+  var thumbQ = [], thumbBusy = false;
+  function queuePdfThumb(f, box) {
+    thumbQ.push([f, box]);
+    pumpThumbQ();
+  }
+  function pumpThumbQ() {
+    if (thumbBusy || !thumbQ.length) return;
+    var job = thumbQ.shift(), f = job[0], box = job[1];
+    if (!box || !box.isConnected) { pumpThumbQ(); return; }
+    thumbBusy = true;
+    pdfThumb(f).then(function (canvas) {
+      if (!canvas) return;
+      thumbCache[f.id] = { type: 'img', url: canvas.toDataURL('image/jpeg', 0.82) };
+      var b2 = root && (root.querySelector('.doc-thumb[data-thumb="' + (window.CSS && CSS.escape ? CSS.escape(f.id) : f.id) + '"]') || box);
+      if (b2) paintThumb(b2, thumbCache[f.id]);
+    }).catch(function () {}).then(function () { thumbBusy = false; pumpThumbQ(); });
   }
 
   /* ---------------- 文档解析：ZIP + XML ---------------- */
@@ -1099,8 +1195,8 @@
     }
     return next();
   }
-  function parseDocxOrPptx(f, kind) {
-    return f.blob.arrayBuffer().then(unzip).then(function (zip) {
+  function parseDocxOrPptx(f, kind, ab) {
+    return (ab ? Promise.resolve(ab) : f.blob.arrayBuffer()).then(unzip).then(function (zip) {
       if (kind === 'pptx') return parsePptx(zip);
       return zip.getText('word/document.xml').then(function (xml) {
         if (!xml) throw new Error('no-document-xml');
@@ -1647,7 +1743,8 @@
     docHiddenFoot();
     docCounter.textContent = '文本';
     docBody.innerHTML = dvLoading('正在载入文本…', f.name);
-    f.blob.text().then(function (t) {
+    var p = f.builtin ? fetchArrayBuffer(f.url).then(function (b) { return new TextDecoder().decode(b); }) : f.blob.text();
+    p.then(function (t) {
       if (!viewerState) return;
       var isMd = extOf(f.name) === 'md';
       docBody.innerHTML = '<article class="dv-doc">' + (isMd ? mdLite(t) : t.split(/\n{2,}/).map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('')) + '</article>';
@@ -1689,17 +1786,33 @@
 
   function openOffice(f) {
     docHiddenFoot();
-    docCounter.textContent = '解析中…';
-    docBody.innerHTML = dvLoading(f.kind === 'pptx' ? '正在解析演示文稿…' : '正在解析文档…', f.name);
-    parseDocxOrPptx(f, f.kind).then(function (html) {
-      if (!viewerState) return;
+    var token = ++viewerState.token;
+    docCounter.textContent = '载入中…';
+    docBody.innerHTML = dvLoading(f.kind === 'pptx' ? '正在解析演示文稿…' : '正在载入文档…', f.name);
+    var onProg = function (loaded, total) {
+      if (!viewerState || token !== viewerState.token) return;
+      if (total > 0) docCounter.textContent = '载入中… ' + Math.min(99, Math.round(loaded / total * 100)) + '%';
+      else if (loaded > 0) docCounter.textContent = '载入中… ' + Math.round(loaded / 1024) + ' KB';
+      var sub = docBody.querySelector('.dv-load-sub');
+      if (sub && total > 0) sub.textContent = f.name + ' · ' + Math.min(99, Math.round(loaded / total * 100)) + '%';
+    };
+    var p = f.builtin ? fetchArrayBuffer(f.url, onProg) : f.blob.arrayBuffer();
+    p.then(function (buf) {
+      if (!viewerState || token !== viewerState.token) return null;
+      docCounter.textContent = '解析中…';
+      return parseDocxOrPptx(f, f.kind, buf);
+    }).then(function (html) {
+      if (!viewerState || token !== viewerState.token) return;
       docCounter.textContent = f.kind === 'pptx' ? 'PPT' : 'Word';
       docBody.innerHTML = '<article class="dv-doc dv-office">' + (html || '<p>文档里没有可提取的文字。</p>') + '</article>';
       dvFresh(); paintInkAll();
     }).catch(function (e) {
-      if (!viewerState) return;
-      docBody.innerHTML = '<div class="dv-note"><b>无法在站内解析这份文件</b><p>可能是文档加了密、是旧版格式，或包含不支持的压缩方式。可以点右上角「保存」下载后用本机应用打开。</p></div>';
-      docCounter.textContent = '解析失败';
+      if (!viewerState || token !== viewerState.token) return;
+      docBody.innerHTML = '<div class="dv-note"><b>文档载入失败</b><p>' + esc(String(e && e.message || e)) + '。可能是网络超时，或文档加了密/格式不受支持；可以点右上角「保存」下载后用本机应用打开。</p>' +
+        '<button type="button" class="dv-retry">重新载入</button></div>';
+      var rb = docBody.querySelector('.dv-retry');
+      if (rb) rb.addEventListener('click', function () { if (viewerState && viewerState.file === f) openOffice(f); });
+      docCounter.textContent = '载入失败';
     });
   }
 
@@ -1707,22 +1820,34 @@
     docBody.innerHTML = dvLoading('正在载入 PDF…', f.name);
     docCounter.textContent = '载入中…';
     var token = ++viewerState.token;
-    Promise.all([loadPdf(), pdfBytes(f)]).then(function (a) {
-      if (!viewerState || token !== viewerState.token) return null;
-      return a[0].getDocument({ data: a[1] }).promise.then(function (doc) {
-        if (!viewerState || token !== viewerState.token) { try { doc.destroy(); } catch (e) {} return; }
-        viewerState.doc = doc;
-        viewerState.pages = [];
-        for (var i = 1; i <= doc.numPages; i++) viewerState.pages.push(i);
-        viewerState.cur = 0;
-        viewerState.pageObjs = {};
-        viewerState.hint = '上下滑动翻页 · 拖动滑条缩放 · 点百分比回 100%';
-        docHint.textContent = inkOn() ? '单指书写 · 双指滑动 · 再点图标退出并保存' : viewerState.hint;
-        return buildPdfPages(token, 0);
-      });
+    var onProg = function (loaded, total) {
+      if (!viewerState || token !== viewerState.token) return;
+      if (total > 0) {
+        var pct = Math.min(99, Math.round(loaded / total * 100));
+        docCounter.textContent = '载入中… ' + pct + '%';
+        var sub = docBody.querySelector('.dv-load-sub');
+        if (sub) sub.textContent = f.name + ' · ' + pct + '%';
+      } else if (loaded > 0) {
+        docCounter.textContent = '载入中… ' + Math.round(loaded / 1024) + ' KB';
+      }
+    };
+    openPdfDoc(f, onProg).then(function (doc) {
+      if (!viewerState || token !== viewerState.token) { try { doc.destroy(); } catch (e) {} return null; }
+      viewerState.doc = doc;
+      viewerState.pages = [];
+      for (var i = 1; i <= doc.numPages; i++) viewerState.pages.push(i);
+      viewerState.cur = 0;
+      viewerState.pageObjs = {};
+      viewerState.hint = '上下滑动翻页 · 拖动滑条缩放 · 点百分比回 100%';
+      docHint.textContent = inkOn() ? '单指书写 · 双指滑动 · 再点图标退出并保存' : viewerState.hint;
+      docCounter.textContent = '1 / ' + doc.numPages;
+      return buildPdfPages(token, 0);
     }).catch(function (e) {
-      if (!viewerState) return;
-      docBody.innerHTML = '<div class="dv-note"><b>PDF 载入失败</b><p>' + esc(String(e && e.message || e)) + '</p></div>';
+      if (!viewerState || token !== viewerState.token) return;
+      docBody.innerHTML = '<div class="dv-note"><b>PDF 载入失败</b><p>' + esc(String(e && e.message || e)) + '。请检查网络后重试；也可以点右上角「保存」下载原文件。</p>' +
+        '<button type="button" class="dv-retry">重新载入</button></div>';
+      var rb = docBody.querySelector('.dv-retry');
+      if (rb) rb.addEventListener('click', function () { if (viewerState && viewerState.file === f) openPdf(f); });
       docCounter.textContent = '载入失败';
     });
   }
@@ -2955,7 +3080,7 @@
   }
 
   window.BioShelf = {
-    init: init, openFolder: function (id) { view.folder = id; render(); },
+    init: init, openFolder: function (id) { view.folder = id; render(); }, warmPdf: warmPdf,
     openWhiteboard: wbOpen, closeWhiteboard: wbClose, enablePotDrag: draggablePot,
     /* 解析器直通（供站内自检页 / 调试用，不影响正常流程） */
     _parseDocx: parseDocx, _parseDocxLegacy: parseDocxLegacy, _unzip: unzip

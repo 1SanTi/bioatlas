@@ -238,9 +238,22 @@
     function vecBoot() {
       if (VEC.boot) return VEC.boot;
       var base = 'vendor/pdfjs/';
+      var cdn = 'https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/';
+      var urls = [cdn + 'assets/books/' + VEC.id + '.pdf', 'assets/books/' + VEC.id + '.pdf'];
       VEC.boot = import(base + 'pdf.min.mjs').then(function (m) {
-        m.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
-        return m.getDocument('assets/books/' + VEC.id + '.pdf');
+        var chain = Promise.reject(new Error('start'));
+        urls.forEach(function (u, i) {
+          chain = chain.catch(function () {
+            /* CDN 优先（Range 分段，仅取当前页）；worker 也走 CDN 避免本站 1MB 卡 9 秒，失败再切回本站 */
+            m.GlobalWorkerOptions.workerSrc = i === 0 ? (cdn + 'vendor/pdfjs/pdf.worker.min.mjs') : (base + 'pdf.worker.min.mjs');
+            var task = m.getDocument({ url: u, withCredentials: false });
+            return new Promise(function (res, rej) {
+              var t = setTimeout(function () { rej(new Error('vec pdf timeout')); }, 22000);
+              task.promise.then(function (d) { clearTimeout(t); res(d); }, function (e) { clearTimeout(t); rej(e); });
+            });
+          });
+        });
+        return chain;
       }).then(function (doc) { VEC.pdf = doc; return doc; })
         .catch(function (e) { console.warn('[vec] boot fail', e); VEC.boot = null; throw e; });
       return VEC.boot;
@@ -1073,7 +1086,7 @@
   /* ---------------- 3D 模块按需加载与就绪等待 ---------------- */
   /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
   var MOD3D = {
-    0: { file: 'scene3d.js?v=29', name: '3D 书桌' },
+    0: { file: 'scene3d.js?v=30', name: '3D 书桌' },
     1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
     2: { file: 'models3d.js?v=11', name: '3D 模型库' }
   };
@@ -1787,6 +1800,7 @@
       k = Math.max(0, Math.min(n - 1, k));
       i = k;
       load3D(k);
+      if (k === 3 && window.BioShelf && window.BioShelf.warmPdf) window.BioShelf.warmPdf();
       document.body.dataset.panel = String(k);
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
       if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);
