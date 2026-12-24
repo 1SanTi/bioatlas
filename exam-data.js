@@ -1,10 +1,10 @@
 /* 生命经纬 BioAtlas — 考试中心资料目录与上架清单
    目录：01 初中试卷库 / 02 课程资料 / 99 我的上传；文件编号：目录号-序号（如 0101-03）。
-   上架计划：共 50 份，分批进行；当前第 1 批 12 份。 */
+   上架计划：共 50 份，分批进行；当前第 2 批 22 份。 */
 window.BIO_EXAM = {
   version: 1,
-  updated: '2026-12-23',
-  plan: { target: 50, done: 12, batch: 1, batches: 5, schedule: '每日 08:30 续传下一批' },
+  updated: '2026-12-24',
+  plan: { target: 50, done: 22, batch: 2, batches: 5, schedule: '每日 08:30 续传下一批' },
   folders: [
     { id: 'papers', code: '01', name: '初中试卷库', desc: '中考真题 · 模拟卷 · 命题设计', parent: null, order: 10, lock: true },
     { id: 'zk', code: '0101', name: '中考真题', desc: '2025 年各省市中考生物真题', parent: 'papers', order: 11, lock: true },
@@ -61,6 +61,36 @@ window.BIO_EXAM = {
       url: 'assets/papers/library/0201-01.docx', note: 'IMA 知识库 · 人教版八上教学设计' },
     { id: 'builtin-jx-8a-plan', folder: 'jx', code: '0201-02', builtin: true,
       name: '2026年八年级生物上册学期教学计划.docx', type: 'docx', size: 40987,
-      url: 'assets/papers/library/0201-02.docx', note: 'IMA 知识库 · 2026 八上教学计划' }
+      url: 'assets/papers/library/0201-02.docx', note: 'IMA 知识库 · 2026 八上教学计划' },
+    { id: 'builtin-zk-2024-hebei', folder: 'zk', code: '0101-07', builtin: true,
+      name: '2024年河北省八年级中考生物真题（解析版）_260504215804_1.docx', type: 'docx', size: 693566,
+      url: 'assets/papers/library/0101-07.docx', note: 'IMA 知识库 · 2024 河北中考·解析版' },
+    { id: 'builtin-zk-2024-guangxi', folder: 'zk', code: '0101-08', builtin: true,
+      name: '2024年广西中考生物真题（解析版）.docx', type: 'docx', size: 455896,
+      url: 'assets/papers/library/0101-08.docx', note: 'IMA 知识库 · 2024 广西中考·解析版' },
+    { id: 'builtin-zk-2024-guangdong', folder: 'zk', code: '0101-09', builtin: true,
+      name: '2024年广东省中考生物真题（原卷版）.docx', type: 'docx', size: 587498,
+      url: 'assets/papers/library/0101-09.docx', note: 'IMA 知识库 · 2024 广东中考·原卷版' },
+    { id: 'builtin-zk-2024-fujian', folder: 'zk', code: '0101-10', builtin: true,
+      name: '2024年福建省中考生物真题（解析版）.docx', type: 'docx', size: 720379,
+      url: 'assets/papers/library/0101-10.docx', note: 'IMA 知识库 · 2024 福建中考·解析版' },
+    { id: 'builtin-zk-2024-hubei', folder: 'zk', code: '0101-11', builtin: true,
+      name: '2024年湖北省中考生物真题（解析版）.docx', type: 'docx', size: 330419,
+      url: 'assets/papers/library/0101-11.docx', note: 'IMA 知识库 · 2024 湖北中考·解析版' },
+    { id: 'builtin-zk-2024-anhui', folder: 'zk', code: '0101-12', builtin: true,
+      name: '2024年安徽省中考生物真题（原卷版）.docx', type: 'docx', size: 244599,
+      url: 'assets/papers/library/0101-12.docx', note: 'IMA 知识库 · 2024 安徽中考·原卷版' },
+    { id: 'builtin-zk-2024-qiqihar', folder: 'zk', code: '0101-13', builtin: true,
+      name: '2024年黑龙江省齐齐哈尔市中考生物真题（原卷版）.docx', type: 'docx', size: 469088,
+      url: 'assets/papers/library/0101-13.docx', note: 'IMA 知识库 · 2024 齐齐哈尔中考·原卷版' },
+    { id: 'builtin-zk-2024-longdong', folder: 'zk', code: '0101-14', builtin: true,
+      name: '2024年黑龙江省龙东地区中考生物真题（原卷版）.docx', type: 'docx', size: 222656,
+      url: 'assets/papers/library/0101-14.docx', note: 'IMA 知识库 · 2024 龙东地区中考·原卷版' },
+    { id: 'builtin-zk-2024-baiyin', folder: 'zk', code: '0101-15', builtin: true,
+      name: '2024年甘肃省白银市中考生物真题（原卷版）.docx', type: 'docx', size: 23354,
+      url: 'assets/papers/library/0101-15.docx', note: 'IMA 知识库 · 2024 白银中考·原卷版' },
+    { id: 'builtin-zk-2025-chaoyang', folder: 'zk', code: '0101-16', builtin: true,
+      name: '2025年北京市朝阳区中考生物真题.pdf', type: 'pdf', size: 2395843, pages: 8,
+      url: 'assets/papers/library/0101-16.pdf', note: 'IMA 知识库 · 2025 北京朝阳中考·真题' }
   ]
 };
