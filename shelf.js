@@ -1819,9 +1819,9 @@
   function openPdf(f) {
     docBody.innerHTML = dvLoading('正在载入 PDF…', f.name);
     docCounter.textContent = '载入中…';
-    var token = ++viewerState.token;
+    var token = ++viewerState.token, progDone = false;
     var onProg = function (loaded, total) {
-      if (!viewerState || token !== viewerState.token) return;
+      if (progDone || !viewerState || token !== viewerState.token) return;
       if (total > 0) {
         var pct = Math.min(99, Math.round(loaded / total * 100));
         docCounter.textContent = '载入中… ' + pct + '%';
@@ -1833,6 +1833,7 @@
     };
     openPdfDoc(f, onProg).then(function (doc) {
       if (!viewerState || token !== viewerState.token) { try { doc.destroy(); } catch (e) {} return null; }
+      progDone = true;
       viewerState.doc = doc;
       viewerState.pages = [];
       for (var i = 1; i <= doc.numPages; i++) viewerState.pages.push(i);
@@ -1843,6 +1844,7 @@
       docCounter.textContent = '1 / ' + doc.numPages;
       return buildPdfPages(token, 0);
     }).catch(function (e) {
+      progDone = true;
       if (!viewerState || token !== viewerState.token) return;
       docBody.innerHTML = '<div class="dv-note"><b>PDF 载入失败</b><p>' + esc(String(e && e.message || e)) + '。请检查网络后重试；也可以点右上角「保存」下载原文件。</p>' +
         '<button type="button" class="dv-retry">重新载入</button></div>';
