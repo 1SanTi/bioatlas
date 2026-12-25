@@ -7,7 +7,7 @@
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=56">
+<link rel="stylesheet" href="style.css?v=57">
 
 </head>
 <body class="room">
@@ -114,9 +114,8 @@
         <div class="exam-head-main">
           <span class="s-kicker dark">SHELF · 资料与试卷</span>
           <h2>考试中心</h2>
-          <p>试卷、课堂资料、课程标准与自上传文档，按文件夹收纳在书架上，点开即可阅读。</p>
-          <div class="exam-chips" aria-hidden="true"><span>中考真题</span><span>模拟 · 押题</span><span>课程标准</span><span>教研资料</span></div>
-        </div>
+          <p>试卷、课标与教研资料，按目录收纳，点开即读。</p>
+                </div>
         <div class="exam-actions">
           <button type="button" class="btn-paper ghost exam-fs" data-fs title="全屏显示"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/></svg><span class="fs-label">全屏</span></button>
           <button type="button" class="btn-paper ghost" id="shelfNewFolderBtn" title="新建文件夹">＋ 新建文件夹</button>
@@ -282,10 +281,8 @@
   </nav>
   <div class="gl-zonebar" id="glZoneBar"><b id="glZoneName">初中区</b><span id="glZoneSub"></span></div>
   <div class="gl-stdbar" id="glStdBar" aria-label="课程标准">
-    <button type="button" class="gl-stdbtn" data-std="std-yiwu-2022" data-zone="junior" title="义务教育生物学课程标准（2022版）"><span>📘</span>义务教育课标 · 2022版</button>
-    <button type="button" class="gl-stdbtn" data-std="std-gz-2020" data-zone="senior" title="普通高中生物学课程标准（2017年版2020年修订）"><span>📘</span>高中课标 · 2017版2020修订</button>
-    <button type="button" class="gl-stdbtn" data-std="std-gz-2025" data-zone="senior" title="普通高中生物学课程标准日常修订版（2017年版2025年修订）"><span>📗</span>高中课标 · 2025修订</button>
-    <button type="button" class="gl-stdbtn" data-std="std-gz-plan" data-zone="senior" title="普通高中课程方案（2017年版2020年修订）"><span>📋</span>高中课程方案</button>
+    <button type="button" class="gl-stdbtn" data-std="std-yiwu-2022" data-zone="junior" title="打开义务教育生物学课程标准（2022年版）">义务教育生物学课程标准 · 2022</button>
+    <button type="button" class="gl-stdbtn" data-std="std-gz-2025" data-zone="senior" title="打开普通高中生物学课程标准（2017年版2025年修订）">普通高中生物学课程标准 · 2025</button>
   </div>
   <div class="gl-zoneempty" id="glZoneEmpty" aria-live="polite">
     <div class="gze-card">
@@ -459,9 +456,9 @@
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
 <script src="data.js?v=13"></script>
-<script src="app.js?v=62"></script>
-<script src="exam-data.js?v=4"></script>
-<script src="shelf.js?v=22"></script>
+<script src="app.js?v=63"></script>
+<script src="exam-data.js?v=5"></script>
+<script src="shelf.js?v=23"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>

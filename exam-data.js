@@ -1,16 +1,16 @@
 /* 生命经纬 BioAtlas — 考试中心资料目录与上架清单
-   目录：01 初中试卷库 / 02 课程资料 / 99 我的上传；文件编号：目录号-序号（如 0101-03）。
-   上架计划：共 70 份，已全部上架完成（中考真题 60 份 + 课程资料 6 份 + 课程标准 4 份）。
-   2026-12-25 新增：2024 年各地中考真题 16 份（0101-45..60）、课程标准 4 份（0204-01..04）。 */
+   目录：01 初中试卷库 / 02 课程资料 / 03 高考真题 / 04 每日命题素材 / 99 我的上传。
+   文件编号：目录号-序号（如 0101-03、0301-01、0401-01）。
+   上架：中考真题 60 份 + 高考解析卷 30 份 + 课程资料 6 份 + 课程标准 4 份 + 每日命题素材（每日 08:30 自动更新）。 */
 window.BIO_EXAM = {
-  "version": 2,
+  "version": 3,
   "updated": "2026-12-25",
   "plan": {
-    "target": 70,
-    "done": 70,
-    "batch": 7,
-    "batches": 7,
-    "schedule": "本阶段上架计划已完成（含课程标准 4 份）"
+    "target": 101,
+    "done": 101,
+    "batch": 9,
+    "batches": 9,
+    "schedule": "试卷与每日素材上架已完成，每日 08:30 自动更新一篇命题素材"
   },
   "folders": [
     {
@@ -101,6 +101,42 @@ window.BIO_EXAM = {
       "desc": "课程标准 · 课程方案 · 教材解读",
       "parent": "class",
       "order": 24,
+      "lock": true
+    },
+    {
+      "id": "gaokao",
+      "code": "03",
+      "name": "高考真题",
+      "desc": "全国卷 · 新高考 · 解析卷",
+      "parent": null,
+      "order": 30,
+      "lock": true
+    },
+    {
+      "id": "gk",
+      "code": "0301",
+      "name": "高考真题·解析卷",
+      "desc": "2017–2020 年全国卷与省市卷解析版",
+      "parent": "gaokao",
+      "order": 31,
+      "lock": true
+    },
+    {
+      "id": "daily",
+      "code": "04",
+      "name": "每日命题素材",
+      "desc": "权威可溯源 · 配图 · 命题转化",
+      "parent": null,
+      "order": 40,
+      "lock": true
+    },
+    {
+      "id": "dailyfiles",
+      "code": "0401",
+      "name": "命题素材日报",
+      "desc": "每日一篇 · 湖南中考 / 全国高考导向",
+      "parent": "daily",
+      "order": 41,
       "lock": true
     },
     {
@@ -942,6 +978,378 @@ window.BIO_EXAM = {
       "pages": 25,
       "url": "assets/papers/standards/std-gz-plan.pdf",
       "note": "IMA 知识库 · 高中区 · 课程方案"
+    },
+    {
+      "id": "builtin-gk-0301-01",
+      "folder": "gk",
+      "code": "0301-01",
+      "builtin": true,
+      "name": "2020年高考生物试卷（江苏）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 1105318,
+      "pages": 32,
+      "url": "assets/papers/library/0301-01.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-02",
+      "folder": "gk",
+      "code": "0301-02",
+      "builtin": true,
+      "name": "2020年高考生物试卷（天津）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 682929,
+      "pages": 19,
+      "url": "assets/papers/library/0301-02.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-03",
+      "folder": "gk",
+      "code": "0301-03",
+      "builtin": true,
+      "name": "2020年高考生物试卷（上海）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 967866,
+      "pages": 14,
+      "url": "assets/papers/library/0301-03.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-04",
+      "folder": "gk",
+      "code": "0301-04",
+      "builtin": true,
+      "name": "2020年高考生物试卷（北京）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 3113073,
+      "pages": 24,
+      "url": "assets/papers/library/0301-04.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-05",
+      "folder": "gk",
+      "code": "0301-05",
+      "builtin": true,
+      "name": "2020年高考生物试卷（海南）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 611097,
+      "pages": 20,
+      "url": "assets/papers/library/0301-05.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-06",
+      "folder": "gk",
+      "code": "0301-06",
+      "builtin": true,
+      "name": "2020年高考生物试卷（山东）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 834442,
+      "pages": 26,
+      "url": "assets/papers/library/0301-06.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-07",
+      "folder": "gk",
+      "code": "0301-07",
+      "builtin": true,
+      "name": "2020年高考生物试卷（新课标Ⅱ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 250119,
+      "pages": 12,
+      "url": "assets/papers/library/0301-07.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-08",
+      "folder": "gk",
+      "code": "0301-08",
+      "builtin": true,
+      "name": "2020年高考生物试卷（新课标Ⅰ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 282947,
+      "pages": 14,
+      "url": "assets/papers/library/0301-08.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-09",
+      "folder": "gk",
+      "code": "0301-09",
+      "builtin": true,
+      "name": "2020年高考生物试卷（新课标Ⅲ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 319529,
+      "pages": 13,
+      "url": "assets/papers/library/0301-09.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-10",
+      "folder": "gk",
+      "code": "0301-10",
+      "builtin": true,
+      "name": "2020年高考生物试卷（浙江）【1月】（解析卷）.pdf",
+      "type": "pdf",
+      "size": 494483,
+      "pages": 24,
+      "url": "assets/papers/library/0301-10.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-11",
+      "folder": "gk",
+      "code": "0301-11",
+      "builtin": true,
+      "name": "2020年高考生物试卷（浙江）【7月】（解析卷）.pdf",
+      "type": "pdf",
+      "size": 718186,
+      "pages": 16,
+      "url": "assets/papers/library/0301-11.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-12",
+      "folder": "gk",
+      "code": "0301-12",
+      "builtin": true,
+      "name": "2019年高考生物试卷（北京）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 379712,
+      "pages": 13,
+      "url": "assets/papers/library/0301-12.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-13",
+      "folder": "gk",
+      "code": "0301-13",
+      "builtin": true,
+      "name": "2019年高考生物试卷（海南）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 282492,
+      "pages": 19,
+      "url": "assets/papers/library/0301-13.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-14",
+      "folder": "gk",
+      "code": "0301-14",
+      "builtin": true,
+      "name": "2019年高考生物试卷（江苏）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 599570,
+      "pages": 39,
+      "url": "assets/papers/library/0301-14.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-15",
+      "folder": "gk",
+      "code": "0301-15",
+      "builtin": true,
+      "name": "2019年高考生物试卷（新课标Ⅰ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 250049,
+      "pages": 11,
+      "url": "assets/papers/library/0301-15.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-16",
+      "folder": "gk",
+      "code": "0301-16",
+      "builtin": true,
+      "name": "2019年高考生物试卷（天津）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 286255,
+      "pages": 14,
+      "url": "assets/papers/library/0301-16.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-17",
+      "folder": "gk",
+      "code": "0301-17",
+      "builtin": true,
+      "name": "2019年高考生物试卷（新课标Ⅱ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 250663,
+      "pages": 13,
+      "url": "assets/papers/library/0301-17.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-18",
+      "folder": "gk",
+      "code": "0301-18",
+      "builtin": true,
+      "name": "2019年高考生物试卷（浙江）【4月】（解析卷）.pdf",
+      "type": "pdf",
+      "size": 1009940,
+      "pages": 17,
+      "url": "assets/papers/library/0301-18.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-19",
+      "folder": "gk",
+      "code": "0301-19",
+      "builtin": true,
+      "name": "2019年高考生物试卷（新课标Ⅲ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 285081,
+      "pages": 14,
+      "url": "assets/papers/library/0301-19.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-20",
+      "folder": "gk",
+      "code": "0301-20",
+      "builtin": true,
+      "name": "2018年高考生物试卷（海南）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 426899,
+      "pages": 21,
+      "url": "assets/papers/library/0301-20.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-21",
+      "folder": "gk",
+      "code": "0301-21",
+      "builtin": true,
+      "name": "2018年高考生物试卷（北京）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 332412,
+      "pages": 13,
+      "url": "assets/papers/library/0301-21.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-22",
+      "folder": "gk",
+      "code": "0301-22",
+      "builtin": true,
+      "name": "2018年高考生物试卷（天津）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 318471,
+      "pages": 12,
+      "url": "assets/papers/library/0301-22.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-23",
+      "folder": "gk",
+      "code": "0301-23",
+      "builtin": true,
+      "name": "2018年高考生物试卷（江苏）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 611252,
+      "pages": 38,
+      "url": "assets/papers/library/0301-23.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-24",
+      "folder": "gk",
+      "code": "0301-24",
+      "builtin": true,
+      "name": "2018年高考生物试卷（新课标Ⅱ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 298004,
+      "pages": 16,
+      "url": "assets/papers/library/0301-24.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-25",
+      "folder": "gk",
+      "code": "0301-25",
+      "builtin": true,
+      "name": "2018年高考生物试卷（新课标Ⅰ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 254120,
+      "pages": 16,
+      "url": "assets/papers/library/0301-25.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-26",
+      "folder": "gk",
+      "code": "0301-26",
+      "builtin": true,
+      "name": "2018年高考生物试卷（新课标Ⅲ）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 245759,
+      "pages": 17,
+      "url": "assets/papers/library/0301-26.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-27",
+      "folder": "gk",
+      "code": "0301-27",
+      "builtin": true,
+      "name": "2018年高考生物试卷（浙江）【4月】（解析卷）.pdf",
+      "type": "pdf",
+      "size": 183426,
+      "pages": 6,
+      "url": "assets/papers/library/0301-27.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-28",
+      "folder": "gk",
+      "code": "0301-28",
+      "builtin": true,
+      "name": "2018年高考生物试卷（浙江）【11月】（解析卷）.pdf",
+      "type": "pdf",
+      "size": 804581,
+      "pages": 15,
+      "url": "assets/papers/library/0301-28.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-29",
+      "folder": "gk",
+      "code": "0301-29",
+      "builtin": true,
+      "name": "2017年高考生物试卷（北京）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 381939,
+      "pages": 14,
+      "url": "assets/papers/library/0301-29.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "builtin-gk-0301-30",
+      "folder": "gk",
+      "code": "0301-30",
+      "builtin": true,
+      "name": "2017年高考生物试卷（海南）（解析卷）.pdf",
+      "type": "pdf",
+      "size": 631389,
+      "pages": 17,
+      "url": "assets/papers/library/0301-30.pdf",
+      "note": "IMA 知识库 · 高考真题解析卷"
+    },
+    {
+      "id": "daily-2026-12-25",
+      "folder": "dailyfiles",
+      "code": "0401-01",
+      "builtin": true,
+      "name": "2026-12-25 命题素材：昼夜节律与血糖稳态.docx",
+      "type": "docx",
+      "size": 950180,
+      "pages": 0,
+      "url": "assets/papers/daily/2026-12-25.docx",
+      "note": "每日命题素材 · 权威可溯源 · 配图 · 已通过审核智能体复核"
     }
   ]
 };

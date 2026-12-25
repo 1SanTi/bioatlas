@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-25",
+  "auditor": "source-auditor",
+  "sources": [
+    {
+      "org": "科普中国（中国科协）",
+      "title": "一天中，什么时间运动「降糖」效果好？",
+      "url": "https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=783916",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 77689 bytes / title=一天中，什么时间运动“降糖”效果好？- · 科普中国网"
+    },
+    {
+      "org": "Frontiers in Neuroendocrinology（Elsevier，2026）",
+      "title": "Circadian regulation of glucose homeostasis and insulin resistance: From molecular clocks to chronotherapy in type 2 diabetes",
+      "url": "https://doi.org/10.1016/j.yfrne.2026.101312",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 2762 bytes / title=Redirecting"
+    },
+    {
+      "org": "Europe PMC（EMBL-EBI，权威生物医学文献库）",
+      "title": "Mandal D 等：昼夜节律对血糖稳态与胰岛素抵抗的调控（PMID 43160501）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:43160501&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 947 bytes / title="
+    },
+    {
+      "org": "Chronobiology International（Taylor & Francis，2026）",
+      "title": "Timing the effort: Chronobiological drivers of skeletal muscle adaptation and metabolic health（PMID 42894478）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:42894478&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 847 bytes / title="
+    },
+    {
+      "org": "科普中国",
+      "title": "重庆发现新属种恐龙，1.66亿年前「顶级掠食者」也会团队合作？",
+      "url": "https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=783813",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 73650 bytes / title=重庆发现新属种恐龙，1.66亿年前“顶级掠食者”也会团队合作？- · 科普中国网"
+    },
+    {
+      "org": "科普中国",
+      "title": "《科学》公布2026年度十大突破！中国团队成果榜上有名",
+      "url": "https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=780775",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 92696 bytes / title=《科学》公布2026年度十大突破！中国团队成果榜上有名- · 科普中国网"
+    }
+  ],
+  "images": [
+    {
+      "file": "assets/papers/daily/images/fig1.jpg",
+      "caption": "运动与血糖监测配图（科普中国原文配图，https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=783916）",
+      "ok": true,
+      "bytes": 59614,
+      "sha256": "07298d5ca0f6c58d",
+      "detail": "1080 675 JPEG / 原文哈希一致"
+    },
+    {
+      "file": "assets/papers/daily/images/fig2.png",
+      "caption": "血糖波动曲线配图（Blood sugar control，科普中国原文配图，https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=783916）",
+      "ok": true,
+      "bytes": 676115,
+      "sha256": "9768c62e49150227",
+      "detail": "1080 715 PNG / 原文哈希一致"
+    },
+    {
+      "file": "assets/papers/daily/images/dino1.png",
+      "caption": "华彩江州龙个体复原示意图（科普中国转载配图，https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=783813）",
+      "ok": true,
+      "bytes": 206364,
+      "sha256": "e049b420afc9e5a9",
+      "detail": "1014 410 PNG / 原文哈希一致"
+    }
+  ],
+  "all_ok": true
+}
