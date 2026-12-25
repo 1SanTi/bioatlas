@@ -1090,7 +1090,7 @@
   /* ---------------- 3D 模块按需加载与就绪等待 ---------------- */
   /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
   var MOD3D = {
-    0: { file: 'scene3d.js?v=33', name: '3D 书桌' },
+    0: { file: 'scene3d.js?v=34', name: '3D 书桌' },
     1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
     2: { file: 'models3d.js?v=11', name: '3D 模型库' }
   };
@@ -2018,6 +2018,33 @@
     if (gw) gw.addEventListener('pointerdown', function () { document.body.classList.add('hint-fade'); }, { passive: true });
   }
 
+  /* ---------------- 3D 教材分区 · 课程标准入口 ---------------- */
+  function initStdLinks() {
+    var bar = document.getElementById('glStdBar');
+    if (!bar) return;
+    function sync() {
+      var z = 'junior';
+      try { z = (window.Bio3D && window.Bio3D.activeZone) ? window.Bio3D.activeZone() : 'junior'; } catch (e) {}
+      var n = 0;
+      $$('.gl-stdbtn', bar).forEach(function (b) {
+        var on = b.getAttribute('data-zone') === z;
+        b.hidden = !on;
+        if (on) n++;
+      });
+      bar.classList.toggle('on', n > 0);
+    }
+    window.addEventListener('biozonechange', sync);
+    bar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.gl-stdbtn') : null;
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      if (window.BioApp && window.BioApp.openStandard) window.BioApp.openStandard(b.getAttribute('data-std'));
+    });
+    window.__syncStdBar = sync;
+    sync();
+  }
+
   function init() {
     Reader.init();
     renderShelf();
@@ -2032,7 +2059,14 @@
     initSearch();
     Panel.init();
     initNav();
+    initStdLinks();
     if (window.BioApp) window.BioApp.goPanel = Panel.go;
+    window.BioApp = window.BioApp || {};
+    window.BioApp.openStandard = function (id) {
+      Panel.go(3);
+      setTimeout(function () { if (window.BioShelf && window.BioShelf.openFileId) window.BioShelf.openFileId(id); }, 30);
+      return true;
+    };
     var t = null;
     window.addEventListener('resize', function () {
       clearTimeout(t);

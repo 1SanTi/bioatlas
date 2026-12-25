@@ -206,7 +206,8 @@ function addProp(mesh, x, z, ry) {
 const W = 1, H = 1.413;
 const texCache = new Map(), texBusy = new Map();      /* 低清 */
 const hiCache = new Map(), hiBusy = new Map();        /* 高清 */
-const MAXTEX = 12, MAXHI = 3;
+const coverCache = new Map(), coverBusy = new Map();  /* 合上的封面：单独缓存，不参与书页 LRU */
+const MAXTEX = 24, MAXHI = 3;
 const LOW_H = 1400, HI_H = 2400;   /* 高清页 2400 高已足够 500% 放大，显存占用比 3072 少约 40% */
 let hiMode = false, hiAskK = -1, hiZoneSince = 0;
 
@@ -215,16 +216,28 @@ function liveKeys() {
   const s = new Set();
   const b = openB && openB.userData.book;
   if (b) { s.add(b.id + ':' + (2 * openSpread + 1)); s.add(b.id + ':' + (2 * openSpread + 2)); }
-  /* 书桌上合着的教材封面也正在显示，不能被 LRU 淘汰（淘汰即 dispose，封面会变白） */
-  closed.forEach((g) => { const ub = g.userData && g.userData.book; if (ub) { s.add(ub.id + ':cover'); s.add(ub.id + ':1'); } });
+  /* 只保护书桌上「当前真正贴着的」封面 / 第一页，不能把所有书的 :1 都当常驻页，
+     否则 10 本书 + 当前跨页会占满小缓存，把即将翻到的书页淘汰掉（左页永远不更新）。 */
+  closed.forEach((g) => {
+    const u = g.userData; if (!u) return;
+    [u.face, u.first].forEach((mesh) => {
+      const t = mesh && mesh.material && mesh.material.map;
+      if (t && t.userData && t.userData.key) s.add(t.userData.key);
+    });
+  });
   return s;
 }
 function evictMap(map, max) {
   const live = liveKeys();
-  let guard = map.size + 6;
+  let guard = map.size * 2 + 8, rotated = 0;
   while (map.size > max && guard-- > 0) {
     const k = map.keys().next().value;
-    if (live.has(k)) { touchMap(map, k); continue; }   /* 正在显示的页不淘汰 */
+    if (live.has(k)) {                       /* 正在显示的页不淘汰 */
+      touchMap(map, k);
+      if (++rotated >= map.size) break;      /* 全是常驻页，淘汰结束 */
+      continue;
+    }
+    rotated = 0;
     map.get(k).dispose(); map.delete(k);
   }
 }
@@ -333,8 +346,8 @@ function coverSrc(b) { return 'assets/thumbs-hd/' + b.id + '.webp'; }
 const coverAttempts = (b) => { const rel = coverSrc(b); return [ASSET_CDN + rel, rel, ASSET_CDN + rel, rel]; };
 function coverTex(book) {
   const key = book.id + ':cover';
-  if (texCache.has(key)) { touchMap(texCache, key); return Promise.resolve(texCache.get(key)); }
-  if (texBusy.has(key)) return texBusy.get(key);
+  if (coverCache.has(key)) return Promise.resolve(coverCache.get(key));
+  if (coverBusy.has(key)) return coverBusy.get(key);
   const p = (async () => {
     const urls = coverAttempts(book);
     let im = null;
@@ -354,11 +367,11 @@ function coverTex(book) {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       t.userData.key = key;
-      texCache.set(key, t); evictMap(texCache, MAXTEX);
+      coverCache.set(key, t);
       return t;
     } catch (e) { return paperTex; }
-  })().then((t) => { texBusy.delete(key); return t; });
-  texBusy.set(key, p); return p;
+  })().then((t) => { coverBusy.delete(key); return t; });
+  coverBusy.set(key, p); return p;
 }
 function pageTexHi(book, n) { return loadPageTex(book, n, true); }
 function pageMat() { return new THREE.MeshStandardMaterial({ map: paperTex, roughness: .92 }); }
@@ -498,17 +511,32 @@ function layout() {
 }
 
 /* ---------- 阅读界面：摊开的书 ---------- */
+/* 书下柔和的接触阴影：替代原先由右前方主光把整本书投到桌面左侧的大块硬阴影 */
+let contactShadowTex = null;
+function getContactShadowTex() {
+  if (contactShadowTex) return contactShadowTex;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 18, 128, 128, 126);
+  grd.addColorStop(0, 'rgba(18,11,5,.58)');
+  grd.addColorStop(.52, 'rgba(18,11,5,.34)');
+  grd.addColorStop(.82, 'rgba(18,11,5,.10)');
+  grd.addColorStop(1, 'rgba(18,11,5,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  contactShadowTex = new THREE.CanvasTexture(c);
+  return contactShadowTex;
+}
 function makeOpen(b) {
   const g = new THREE.Group();
   const col = std(new THREE.Color(b.color).getHex(), { roughness: .5 });
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.14, .05, 1.07 * H), col);
-  base.position.y = .025; base.castShadow = true; base.receiveShadow = true;
+  base.position.y = .025; base.castShadow = false; base.receiveShadow = false;
   const lb = new THREE.Mesh(new THREE.BoxGeometry(W, .05, H), edgeMat);
-  lb.position.set(-W / 2, .075, 0); lb.castShadow = true;
+  lb.position.set(-W / 2, .075, 0); lb.castShadow = false;
   const rb = lb.clone(); rb.position.x = W / 2;
   /* 两侧同色封皮立边：把最外侧书口用封面颜色封起来（书皮包住内页） */
   const rimL = new THREE.Mesh(new THREE.BoxGeometry(.024, .1, 1.07 * H), col);
-  rimL.position.set(-1.06, .05, 0); rimL.castShadow = true; rimL.receiveShadow = true;
+  rimL.position.set(-1.06, .05, 0); rimL.castShadow = false; rimL.receiveShadow = false;
   const rimR = rimL.clone(); rimR.position.x = 1.06;
   const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .102, 0);
   const rp = pagePlane(pageMat()); rp.position.set(W / 2, .102, 0);
@@ -540,11 +568,17 @@ function makeOpen(b) {
   const backMat = new THREE.MeshStandardMaterial({ map: paperTex, roughness: .86, side: THREE.BackSide });
   const sf = new THREE.Mesh(fg, frontMat);
   const sb = new THREE.Mesh(bg, backMat);
-  sf.castShadow = sb.castShadow = true;
+  sf.castShadow = sb.castShadow = false;
   sf.receiveShadow = sb.receiveShadow = false;
   sheet.add(sf, sb);
   sheet.visible = false;
-  g.add(base, lb, rb, rimL, rimR, lp, rp, inkL, inkR, sheet);
+  /* 居中柔和接触阴影（左右对称，不再有左侧大黑块） */
+  const contact = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.72, 1.6),
+    new THREE.MeshBasicMaterial({ map: getContactShadowTex(), transparent: true, opacity: .82, depthWrite: false, toneMapped: false })
+  );
+  contact.rotation.x = -Math.PI / 2; contact.position.y = .006; contact.renderOrder = -1;
+  g.add(contact, base, lb, rb, rimL, rimR, lp, rp, inkL, inkR, sheet);
   g.userData = { book: b, lm: lp.material, rm: rp.material, sfm: frontMat, sbm: backMat,
                  ink: { cvL: inkCvL, cvR: inkCvR, texL: inkTexL, texR: inkTexR, L: inkL, R: inkR },
                  sheet: sheet, fg: fg, bg: bg, segX: segX, segY: segY,
@@ -710,6 +744,8 @@ function flip(dir, cb) {
   const destK = k + dir;
   const need = [front, back, 2 * destK + 1, 2 * destK + 2];
   const all = Promise.all(need.map((n) => pageTex(b, n)));
+  let destTex = null;
+  all.then((ts) => { const m = {}; need.forEach((n, i) => { m[n] = ts[i]; }); destTex = m; }).catch(() => {});
   if (hiMode) requestHi(destK);      /* 已在看高清时顺手把下一页的高清贴图备好 */
   let kicked = false;
   const kick = () => {
@@ -731,7 +767,8 @@ function flip(dir, cb) {
       if (!openB) { busy = false; return; }
       const uu = openB.userData;
       const lk = b.id + ':' + (2 * destK + 1), rk = b.id + ':' + (2 * destK + 2);
-      const ntl = texCache.get(lk), ntr = texCache.get(rk);
+      const ntl = (destTex && destTex[2 * destK + 1]) || texCache.get(lk);
+      const ntr = (destTex && destTex[2 * destK + 2]) || texCache.get(rk);
       const hasHi = hiCache.has(lk) && hiCache.has(rk);
       if (hasHi && zoomRatio() >= HI_MIN) { setMap(uu.lm, hiCache.get(lk)); setMap(uu.rm, hiCache.get(rk)); }
       else if (ntl && ntr) { setMap(uu.lm, ntl); setMap(uu.rm, ntr); }
@@ -751,7 +788,8 @@ function flip(dir, cb) {
         all.then(() => {
           if (!openB || openSpread !== destK) { if (api.onWait) api.onWait(false); return; }
           if (!hiMode) {
-            const nl = texCache.get(lk), nr = texCache.get(rk);
+            const nl = (destTex && destTex[2 * destK + 1]) || texCache.get(lk);
+            const nr = (destTex && destTex[2 * destK + 2]) || texCache.get(rk);
             if (nl) setMap(uu.lm, nl);
             if (nr) setMap(uu.rm, nr);
           }
@@ -1393,6 +1431,7 @@ function updateZoneUI() {
       if (jump) { jump.textContent = '返回初中区 →'; jump.dataset.go = 'junior'; }
     }
   }
+  try { window.dispatchEvent(new CustomEvent('biozonechange', { detail: { zone: activeZone } })); } catch (e) {}
 }
 function setZone(id) {
   if (state !== 'start' || busy) return;

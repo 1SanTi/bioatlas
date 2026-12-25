@@ -7,7 +7,7 @@
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=55">
+<link rel="stylesheet" href="style.css?v=56">
 
 </head>
 <body class="room">
@@ -111,12 +111,14 @@
   <section class="panel panel-exam" data-i="3">
     <div class="exam-wrap" id="examWrap">
       <div class="exam-head">
-        <div>
+        <div class="exam-head-main">
           <span class="s-kicker dark">SHELF · 资料与试卷</span>
           <h2>考试中心</h2>
-          <p>试卷、课堂资料与自上传文档，按文件夹收纳在书架上，点开即可阅读。</p>
+          <p>试卷、课堂资料、课程标准与自上传文档，按文件夹收纳在书架上，点开即可阅读。</p>
+          <div class="exam-chips" aria-hidden="true"><span>中考真题</span><span>模拟 · 押题</span><span>课程标准</span><span>教研资料</span></div>
         </div>
         <div class="exam-actions">
+          <button type="button" class="btn-paper ghost exam-fs" data-fs title="全屏显示"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/></svg><span class="fs-label">全屏</span></button>
           <button type="button" class="btn-paper ghost" id="shelfNewFolderBtn" title="新建文件夹">＋ 新建文件夹</button>
           <button type="button" class="btn-paper" id="shelfUploadBtn">＋ 上传资料</button>
           <input type="file" id="shelfUpload" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.jpg,.jpeg,.png,.webp" hidden>
@@ -184,28 +186,76 @@
 
   <!-- 4 · 论文库 -->
   <section class="panel panel-paper" data-i="4">
-    <button class="btn-paper ghost paper-fs" data-fs type="button" title="全屏显示"><span class="fs-label">全屏</span></button>
+    <button class="btn-paper ghost paper-fs" data-fs type="button" title="全屏显示"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/></svg><span class="fs-label">全屏</span></button>
     <div class="paper-wrap">
-      <div class="panel-head">
-        <span class="s-kicker dark">RESEARCH · 教研支撑</span>
-        <h2>论文支撑素材库</h2>
-        <p>教学设计背后的文献、案例与规范格式。</p>
+      <div class="panel-head paper-head">
+        <div class="paper-head-main">
+          <span class="s-kicker dark">RESEARCH · 教研支撑</span>
+          <h2>论文支撑素材库</h2>
+          <p>教学设计背后的文献、案例与规范格式。</p>
+        </div>
+        <div class="paper-head-meta" aria-label="资源概况">
+          <div><b>3</b><span>个支撑模块</span></div>
+          <i></i>
+          <div><b>1</b><span>个引用工具</span></div>
+        </div>
       </div>
       <div class="paper-layout">
-        <div class="sc-grid wide" id="secPaper"></div>
-        <div class="cite-card">
-          <h3>参考文献生成器 <small>GB/T 7714</small></h3>
-          <div class="cite-fields">
-            <input id="citeAuthor" placeholder="作者（张三）">
-            <input id="citeTitle" placeholder="篇名">
-            <input id="citeJournal" placeholder="期刊 / 出版社">
-            <input id="citeYear" placeholder="年份（2025）">
-            <button type="button" class="btn-paper" id="citeBuild">生成引用</button>
+        <div class="paper-main">
+          <div class="paper-block-head">
+            <span class="pb-no">01</span>
+            <div><h3>教研支撑模块</h3><p>从文献检索到课堂实践，再到规范引用，三层支撑一篇教研成果。</p></div>
           </div>
-          <div class="cite-out" id="citeOut">填写上方信息后点击「生成引用」，可一键复制。</div>
-          <div class="cite-actions">
-            <button type="button" class="btn-paper ghost" id="citeCopy">复制引用</button>
+          <div class="paper-modules">
+            <article class="paper-mod">
+              <header><span class="pm-no">01</span><span class="pm-ic">📄</span><span class="pm-tag">论文检索</span></header>
+              <h3>教学论文</h3>
+              <p>精选生物教学研究论文，支撑教学设计。</p>
+              <ul><li>概念教学与学习进阶</li><li>实验探究与评价设计</li><li>情境素材与命题研究</li></ul>
+              <footer><span>从研究结论找设计依据</span><i>→</i></footer>
+            </article>
+            <article class="paper-mod">
+              <header><span class="pm-no">02</span><span class="pm-ic">📚</span><span class="pm-tag">实践参考</span></header>
+              <h3>教研案例</h3>
+              <p>汇总优秀教研案例，借鉴成熟课堂实践。</p>
+              <ul><li>课堂导入与问题链</li><li>分组探究与评价量规</li><li>校本教研与磨课记录</li></ul>
+              <footer><span>从课堂案例找实施路径</span><i>→</i></footer>
+            </article>
+            <article class="paper-mod">
+              <header><span class="pm-no">03</span><span class="pm-ic">📑</span><span class="pm-tag">引用规范</span></header>
+              <h3>参考文献</h3>
+              <p>规范整理参考文献格式，助力论文写作。</p>
+              <ul><li>GB/T 7714 著录规则</li><li>期刊与专著标识</li><li>文内引用与文末列表</li></ul>
+              <footer><span>从规范格式找引用标准</span><i>→</i></footer>
+            </article>
           </div>
+        </div>
+        <aside class="paper-side">
+          <div class="cite-card">
+            <div class="cite-head">
+              <div><span class="cite-no">02</span><h3>参考文献生成器 <small>GB/T 7714</small></h3></div>
+              <span class="cite-badge">引用工具</span>
+            </div>
+            <div class="cite-steps"><span><b>1</b> 填信息</span><span><b>2</b> 生成</span><span><b>3</b> 复制</span></div>
+            <div class="cite-fields">
+              <label class="cf"><span>作者</span><input id="citeAuthor" placeholder="作者（张三）"></label>
+              <label class="cf"><span>篇名</span><input id="citeTitle" placeholder="篇名"></label>
+              <label class="cf"><span>期刊 / 出版社</span><input id="citeJournal" placeholder="期刊 / 出版社"></label>
+              <label class="cf"><span>年份</span><input id="citeYear" placeholder="年份（2025）"></label>
+            </div>
+            <button type="button" class="btn-paper cite-build" id="citeBuild">生成引用</button>
+            <div class="cite-out" id="citeOut">填写上方信息后点击「生成引用」，可一键复制。</div>
+            <div class="cite-actions">
+              <button type="button" class="btn-paper ghost" id="citeCopy">复制引用</button>
+            </div>
+          </div>
+        </aside>
+        <div class="paper-flow" aria-label="使用流程">
+          <div class="pf-step"><b>01</b><div><h4>选文献</h4><p>围绕教学问题，挑选可迁移的研究结论。</p></div></div>
+          <span class="pf-arrow" aria-hidden="true">→</span>
+          <div class="pf-step"><b>02</b><div><h4>配案例</h4><p>用课堂实践案例，把研究结论落到教学环节。</p></div></div>
+          <span class="pf-arrow" aria-hidden="true">→</span>
+          <div class="pf-step"><b>03</b><div><h4>引规范</h4><p>按 GB/T 7714 生成引用，一键复制到论文。</p></div></div>
         </div>
         <div class="paper-note">
           <b>使用说明</b>
@@ -231,6 +281,12 @@
     <button class="gl-zonebtn" type="button" data-zone="university" aria-pressed="false"><b>大学区</b><i>1 本</i></button>
   </nav>
   <div class="gl-zonebar" id="glZoneBar"><b id="glZoneName">初中区</b><span id="glZoneSub"></span></div>
+  <div class="gl-stdbar" id="glStdBar" aria-label="课程标准">
+    <button type="button" class="gl-stdbtn" data-std="std-yiwu-2022" data-zone="junior" title="义务教育生物学课程标准（2022版）"><span>📘</span>义务教育课标 · 2022版</button>
+    <button type="button" class="gl-stdbtn" data-std="std-gz-2020" data-zone="senior" title="普通高中生物学课程标准（2017年版2020年修订）"><span>📘</span>高中课标 · 2017版2020修订</button>
+    <button type="button" class="gl-stdbtn" data-std="std-gz-2025" data-zone="senior" title="普通高中生物学课程标准日常修订版（2017年版2025年修订）"><span>📗</span>高中课标 · 2025修订</button>
+    <button type="button" class="gl-stdbtn" data-std="std-gz-plan" data-zone="senior" title="普通高中课程方案（2017年版2020年修订）"><span>📋</span>高中课程方案</button>
+  </div>
   <div class="gl-zoneempty" id="glZoneEmpty" aria-live="polite">
     <div class="gze-card">
       <span class="gze-kicker">教材书桌 · 分区提示</span>
@@ -402,10 +458,10 @@
 </div>
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
-<script src="data.js?v=12"></script>
-<script src="app.js?v=61"></script>
-<script src="exam-data.js?v=3"></script>
-<script src="shelf.js?v=21"></script>
+<script src="data.js?v=13"></script>
+<script src="app.js?v=62"></script>
+<script src="exam-data.js?v=4"></script>
+<script src="shelf.js?v=22"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>

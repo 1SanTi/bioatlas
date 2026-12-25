@@ -307,25 +307,40 @@
     descendantsOf(pid).forEach(function (c) { out = out.concat(allFiles(c.id)); });
     return out;
   }
+  function scrollExamTop() {
+    var host = document.getElementById('examWrap');
+    if (host) {
+      try { host.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { host.scrollTop = 0; }
+    } else if (root) { root.scrollTop = 0; }
+  }
+  function goFolder(id) {
+    view.folder = id || null;
+    closeCardMenu();
+    render();
+    scrollExamTop();
+  }
   function renderCrumb() {
     if (!crumb) return;
     var chain = view.folder ? folderPath(folderById(view.folder)) : [];
     if (!chain.length) {
-      crumb.innerHTML = '<b>书架</b><span class="crumb-count">共 ' + allFolderFiles().length + ' 份资料</span>';
+      crumb.innerHTML = '<button type="button" class="crumb-back" data-crumb="" aria-label="返回书架首页">' +
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>' +
+        '<span>书架</span></button>' +
+        '<span class="crumb-path"><b class="crumb-now">全部资料</b></span>' +
+        '<span class="crumb-count">共 ' + allFolderFiles().length + ' 份资料</span>';
       return;
     }
-    var html = '<button type="button" class="crumb-back" data-crumb="">‹ 书架</button>';
+    var html = '<button type="button" class="crumb-back" data-crumb="" aria-label="返回书架首页">' +
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>' +
+      '<span>书架</span></button><span class="crumb-path">';
     chain.forEach(function (f, i) {
-      html += '<span class="crumb-sep">/</span>';
-      html += i === chain.length - 1
-        ? '<b>' + esc(folderLabel(f)) + '</b>'
-        : '<button type="button" class="crumb-link" data-crumb="' + esc(f.id) + '">' + esc(folderLabel(f)) + '</button>';
+      if (i) html += '<span class="crumb-sep" aria-hidden="true">›</span>';
+      var now = i === chain.length - 1;
+      html += '<button type="button" class="crumb-link' + (now ? ' is-now' : '') + '" data-crumb="' + esc(f.id) + '"' + (now ? ' aria-current="page"' : '') + '>' +
+        (f.code ? '<small>' + esc(f.code) + '</small>' : '') + '<span>' + esc(f.name) + '</span></button>';
     });
-    html += '<span class="crumb-count">' + subtreeFiles(view.folder).length + ' 份文件</span>';
+    html += '</span><span class="crumb-count">' + subtreeFiles(view.folder).length + ' 份文件</span>';
     crumb.innerHTML = html;
-    crumb.querySelectorAll('[data-crumb]').forEach(function (b) {
-      b.addEventListener('click', function () { view.folder = b.getAttribute('data-crumb') || null; closeCardMenu(); render(); });
-    });
   }
 
   function folderCardHTML(f, idx) {
@@ -397,7 +412,7 @@
       var more = e.target.closest('.card-more');
       if (more) { e.stopPropagation(); openCardMenu(more); return; }
       var fc = e.target.closest('.folder-card');
-      if (fc) { view.folder = fc.getAttribute('data-f'); closeCardMenu(); render(); return; }
+      if (fc) { goFolder(fc.getAttribute('data-f')); return; }
       var dc = e.target.closest('.doc-card');
       if (dc) {
         var id2 = dc.getAttribute('data-id');
@@ -2763,6 +2778,15 @@
     dpColors = document.getElementById('dpColors');
     dpSizes = document.getElementById('dpSizes');
     bindShelf();
+    if (crumb && !crumb.__navBound) {
+      crumb.__navBound = true;
+      crumb.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-crumb]');
+        if (!b) return;
+        e.preventDefault();
+        goFolder(b.getAttribute('data-crumb') || null);
+      });
+    }
 
     var upBtn = document.getElementById('shelfUploadBtn');
     var upInput = document.getElementById('shelfUpload');
@@ -3126,7 +3150,16 @@
   }
 
   window.BioShelf = {
-    init: init, openFolder: function (id) { view.folder = id; render(); }, warmPdf: warmPdf,
+    init: init, openFolder: function (id) { goFolder(id); }, warmPdf: warmPdf,
+    openFileId: function (id) {
+      var f = findFile(id);
+      if (!f) return false;
+      view.folder = f.folder;
+      closeCardMenu();
+      render();
+      openViewer(f);
+      return true;
+    },
     openWhiteboard: wbOpen, closeWhiteboard: wbClose, enablePotDrag: draggablePot,
     /* 解析器直通（供站内自检页 / 调试用，不影响正常流程） */
     _parseDocx: parseDocx, _parseDocxLegacy: parseDocxLegacy, _unzip: unzip
