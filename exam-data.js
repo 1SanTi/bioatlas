@@ -6,11 +6,11 @@ window.BIO_EXAM = {
   "version": 3,
   "updated": "2026-12-26",
   "plan": {
-    "target": 101,
-    "done": 102,
+    "target": 115,
+    "done": 115,
     "batch": 9,
     "batches": 9,
-    "schedule": "试卷与每日素材上架已完成，每日 08:30 自动更新一篇命题素材"
+    "schedule": "试卷、命题配套材料、绘图技能与每日素材已上架，每日 08:30 自动更新一篇命题素材"
   },
   "folders": [
     {
@@ -1362,6 +1362,163 @@ window.BIO_EXAM = {
       "pages": 0,
       "url": "assets/papers/daily/2026-12-26.docx",
       "note": "每日命题素材 · 已审核 · 权威可溯源"
+    }
+,
+    {
+      "id": "exam-2026-hn-0102-02",
+      "folder": "mn",
+      "code": "0102-02",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷.pdf",
+      "type": "pdf",
+      "size": 3171937,
+      "pages": 7,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷.pdf",
+      "note": "湖南中考生物命题样卷 · 8 幅真题风格配图 · 权威溯源"
+    },
+    {
+      "id": "exam-2026-hn-0102-03",
+      "folder": "mn",
+      "code": "0102-03",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷.docx",
+      "type": "docx",
+      "size": 772148,
+      "pages": 0,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷.docx",
+      "note": "湖南中考生物命题样卷 · Word 可编辑版 · 含 8 图"
+    },
+    {
+      "id": "exam-2026-hn-0102-04",
+      "folder": "mn",
+      "code": "0102-04",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷答题卡.pdf",
+      "type": "pdf",
+      "size": 193512,
+      "pages": 2,
+      "url": "assets/papers/exam/2026-hunan-answer-sheet.pdf",
+      "note": "红黑比赛版标准涂卡答题卡 · A4 双面"
+    },
+    {
+      "id": "exam-2026-hn-0102-05",
+      "folder": "mn",
+      "code": "0102-05",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷答题卡.docx",
+      "type": "docx",
+      "size": 4591,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-hunan-answer-sheet.docx",
+      "note": "红黑比赛版标准涂卡答题卡 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-03",
+      "folder": "mt",
+      "code": "0104-03",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷参考答案及评分标准.pdf",
+      "type": "pdf",
+      "size": 1074057,
+      "pages": 2,
+      "url": "assets/papers/exam/参考答案及评分标准.pdf",
+      "note": "逐空答案 · 评分细则 · 解析 · 命题意图"
+    },
+    {
+      "id": "exam-2026-hn-0104-04",
+      "folder": "mt",
+      "code": "0104-04",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷参考答案及评分标准.docx",
+      "type": "docx",
+      "size": 6316,
+      "pages": 0,
+      "url": "assets/papers/exam/参考答案及评分标准.docx",
+      "note": "逐空答案 · 评分细则 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-05",
+      "folder": "mt",
+      "code": "0104-05",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表.pdf",
+      "type": "pdf",
+      "size": 905043,
+      "pages": 2,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表.pdf",
+      "note": "31 题多维度细目表 · 素养 · 难度 · 溯源"
+    },
+    {
+      "id": "exam-2026-hn-0104-06",
+      "folder": "mt",
+      "code": "0104-06",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表.docx",
+      "type": "docx",
+      "size": 6517,
+      "pages": 0,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表.docx",
+      "note": "31 题多维度细目表 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-07",
+      "folder": "mt",
+      "code": "0104-07",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学命题设计与排版规范.pdf",
+      "type": "pdf",
+      "size": 629258,
+      "pages": 1,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学命题设计与排版规范.pdf",
+      "note": "命题标准 · 排版样式 · 答题卡规范 · 溯源表"
+    },
+    {
+      "id": "exam-2026-hn-0104-08",
+      "folder": "mt",
+      "code": "0104-08",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学命题设计与排版规范.docx",
+      "type": "docx",
+      "size": 6028,
+      "pages": 0,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学命题设计与排版规范.docx",
+      "note": "命题标准 · 排版样式 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-09",
+      "folder": "mt",
+      "code": "0104-09",
+      "builtin": true,
+      "name": "湖南中考生物试题绘图技能与真题对照报告.pdf",
+      "type": "pdf",
+      "size": 922973,
+      "pages": 2,
+      "url": "assets/papers/exam/湖南中考生物试题绘图技能与真题对照报告.pdf",
+      "note": "真题绘图风格学习与自绘对比 · hunan-bio-exam-figure 技能"
+    },
+    {
+      "id": "exam-2026-hn-0104-10",
+      "folder": "mt",
+      "code": "0104-10",
+      "builtin": true,
+      "name": "湖南中考生物试题绘图技能与真题对照报告.docx",
+      "type": "docx",
+      "size": 7035,
+      "pages": 0,
+      "url": "assets/papers/exam/湖南中考生物试题绘图技能与真题对照报告.docx",
+      "note": "真题绘图风格学习与自绘对比 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-11",
+      "folder": "mt",
+      "code": "0104-11",
+      "builtin": true,
+      "name": "2026年湖南省初中学业水平考试生物学模拟试卷（知识库合集版）.docx",
+      "type": "docx",
+      "size": 784596,
+      "pages": 0,
+      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷（知识库合集版）.docx",
+      "note": "试题＋答案＋细目表＋规范一站式合集"
     }
   ]
 };
