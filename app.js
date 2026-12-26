@@ -1092,7 +1092,7 @@
   var MOD3D = {
     0: { file: 'scene3d.js?v=34', name: '3D 书桌' },
     1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
-    2: { file: 'models3d.js?v=11', name: '3D 模型库' }
+    2: { file: 'models3d.js?v=12', name: '3D 模型库' }
   };
   var load3dState = {};
   function load3dEl(k) {

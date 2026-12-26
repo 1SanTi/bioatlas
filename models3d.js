@@ -16,6 +16,8 @@ const THREE = await (async () => {
   catch (e) { return await load(CDN, 9000); }
 })();
 
+const GLTF_MOD = import('./vendor/GLTFLoader.js').catch(() => null);
+const GLB_IDS = new Set(['animal-cell', 'plant-cell', 'neuron']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const canvas = document.getElementById('modelCanvas');
 const labelsBox = document.getElementById('modelLabels');
@@ -39,9 +41,27 @@ function boot() {
   renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.14;
 
   const scene = new THREE.Scene();
+  /* 影棚环境贴图：给半透明膜、液泡、细胞器带来柔和镜面高光 */
+  try {
+    const ec = document.createElement('canvas'); ec.width = 256; ec.height = 128;
+    const ex = ec.getContext('2d');
+    const eg = ex.createLinearGradient(0, 0, 0, 128);
+    eg.addColorStop(0, '#f7fbff'); eg.addColorStop(0.42, '#d7e7f5');
+    eg.addColorStop(0.56, '#9b9388'); eg.addColorStop(1, '#3c332b');
+    ex.fillStyle = eg; ex.fillRect(0, 0, 256, 128);
+    ex.fillStyle = 'rgba(255,255,255,0.96)'; ex.fillRect(22, 12, 64, 32); ex.fillRect(150, 16, 78, 26);
+    ex.fillStyle = 'rgba(255,238,210,0.72)'; ex.fillRect(88, 60, 62, 18);
+    const etex = new THREE.CanvasTexture(ec);
+    etex.mapping = THREE.EquirectangularReflectionMapping;
+    etex.colorSpace = THREE.SRGBColorSpace;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromEquirectangular(etex).texture;
+    pmrem.dispose(); etex.dispose();
+  } catch (e) {}
+
   const camera = new THREE.PerspectiveCamera(34, 1.4, 0.1, 60);
 
   scene.add(new THREE.HemisphereLight(0xe9f4ff, 0x2a221a, 1.05));
@@ -1917,6 +1937,57 @@ function boot() {
   }
   api.focusPart = showPartInfo;
 
+  /* ---------- Blender Bridge 高精度 GLB 模型（细胞 / 神经元） ---------- */
+  const glbCache = {};
+  const glbParts = {};
+  GLB_IDS.forEach(function (id) {
+    try { glbParts[id] = BUILDERS[id] ? BUILDERS[id](new THREE.Group()) : []; }
+    catch (e) { glbParts[id] = []; }
+  });
+  (glbParts['animal-cell'] || []).forEach(function (p) {
+    if (p.loc === '细胞核') p.p = [-0.42, 1.18, 0.08];
+  });
+  (glbParts['plant-cell'] || []).forEach(function (p) {
+    if (p.loc === '细胞核') p.p = [0.60, 0.96, -0.26];
+    else if (p.loc === '液泡') p.p = [-0.44, 0.96, 0.12];
+    else if (p.loc === '叶绿体') p.p = [-0.12, 0.52, 0.62];
+    else if (p.loc === '线粒体') p.p = [0.32, 0.46, -0.50];
+  });
+  function loadGLB(id) {
+    return GLTF_MOD.then(function (mod) {
+      if (!mod || !mod.GLTFLoader || glbCache[id]) return glbCache[id] || null;
+      return new Promise(function (res) {
+        new mod.GLTFLoader().load('assets/models/' + id + '.glb', function (gltf) {
+          gltf.scene.traverse(function (o) {
+            if (!o.isMesh || !o.material) return;
+            const m = o.material;
+            o.castShadow = true; o.receiveShadow = true;
+            if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+            const pm = new THREE.MeshPhysicalMaterial({
+              color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
+              map: m.map || null,
+              roughness: m.roughness != null ? m.roughness : 0.35,
+              metalness: m.metalness != null ? m.metalness : 0,
+              transparent: !!m.transparent,
+              opacity: m.opacity != null ? m.opacity : 1,
+              side: m.side || THREE.FrontSide,
+              clearcoat: 0.38, clearcoatRoughness: 0.22,
+              sheen: 0.25, sheenColor: new THREE.Color(0xffffff),
+              emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0),
+              depthWrite: (m.opacity != null ? m.opacity : 1) > 0.88
+            });
+            pm.envMapIntensity = 1.25;
+            o.material = pm;
+            m.dispose();
+          });
+          glbCache[id] = gltf.scene;
+          res(gltf.scene);
+        }, undefined, function () { res(null); });
+      });
+    });
+  }
+  GLB_IDS.forEach(loadGLB);
+
   function select(index) {
     const meta = META[index]; if (!meta) return;
     api.current = index; currentModel = meta;
@@ -1930,7 +2001,17 @@ function boot() {
     }
     const g = new THREE.Group();
     const builder = BUILDERS[meta.id];
-    const parts = builder ? builder(g) : [];
+    let parts = [];
+    if (GLB_IDS.has(meta.id)) {
+      parts = glbParts[meta.id] || [];
+      if (glbCache[meta.id]) g.add(glbCache[meta.id].clone(true));
+      else {
+        if (builder) builder(g);
+        loadGLB(meta.id).then(function (src) { if (src && api.current === index) select(index); });
+      }
+    } else {
+      parts = builder ? builder(g) : [];
+    }
     // 居中并放在底座上
     const box = new THREE.Box3().setFromObject(g);
     const size = box.getSize(new THREE.Vector3());
