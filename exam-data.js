@@ -1395,7 +1395,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026年湖南省初中学业水平考试生物学模拟试卷答题卡.pdf",
       "type": "pdf",
-      "size": 212566,
+      "size": 199048,
       "pages": 2,
       "url": "assets/papers/exam/2026-hunan-answer-sheet.pdf",
       "note": "红黑比赛版标准涂卡答题卡 · A4 双面"
@@ -1407,7 +1407,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026年湖南省初中学业水平考试生物学模拟试卷答题卡.docx",
       "type": "docx",
-      "size": 4813,
+      "size": 4680,
       "pages": 0,
       "url": "assets/papers/exam/2026-hunan-answer-sheet.docx",
       "note": "红黑比赛版标准涂卡答题卡 · Word 版"
