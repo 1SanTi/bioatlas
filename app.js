@@ -1812,6 +1812,7 @@
       if (k !== 0 && !(window.Bio3D && window.Bio3D.ok)) { var gwFallback = $('#glWrap'); if (gwFallback) gwFallback.style.display = 'none'; }
       if (window.BioLab3D) LabCtl.setActive(k === 1);
       if (window.BioModels3D) ModelCtl.setActive(k === 2);
+      if (window.BioWorkbench && window.BioWorkbench.onPanel) window.BioWorkbench.onPanel(k);
       /* 3D 书桌面板：隐藏顶部导航，做纯净全屏 3D 场景（导航由 ☰ 浮动按钮唤出） */
       var glOk = !!(window.Bio3D && window.Bio3D.ok);
       document.body.classList.toggle('gl-clean', k === 0 && glOk);
@@ -1874,11 +1875,14 @@
 
       document.addEventListener('keydown', function (e) {
         if ($('#reader') && $('#reader').classList.contains('open')) return;
+        /* 正在输入框 / 下拉框 / 文本域里打字时，方向键用于移动光标，不切换面板 */
+        var t = e.target;
+        if (t && t.closest && t.closest('input,textarea,select,[contenteditable="true"]')) return;
         if (e.key === 'ArrowRight' || e.key === 'PageDown') go(i + 1);
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(i - 1);
       });
 
-      var hashMap = { '#desk': 0, '#lab': 1, '#models': 2, '#exam': 3, '#paper': 4 };
+      var hashMap = { '#desk': 0, '#lab': 1, '#models': 2, '#exam': 3, '#paper': 4, '#work': 5 };
       var hk = hashMap[(location.hash || '').toLowerCase()];
       go(hk == null ? 0 : hk, true);
       window.addEventListener('hashchange', function () {
@@ -2054,6 +2058,7 @@
     initStages();
     initFullscreen();
     if (window.BioShelf) window.BioShelf.init();
+    if (window.BioWorkbench) window.BioWorkbench.init();
     initExam();
     initCite();
     initSearch();
