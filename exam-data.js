@@ -4,10 +4,10 @@
    上架：中考真题 60 份 + 高考解析卷 30 份 + 课程资料 6 份 + 课程标准 4 份 + 每日命题素材（每日 08:30 自动更新）。 */
 window.BIO_EXAM = {
   "version": 3,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "plan": {
     "target": 101,
-    "done": 101,
+    "done": 102,
     "batch": 9,
     "batches": 9,
     "schedule": "试卷与每日素材上架已完成，每日 08:30 自动更新一篇命题素材"
@@ -1346,10 +1346,22 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-25 命题素材：昼夜节律与血糖稳态.docx",
       "type": "docx",
-      "size": 950180,
+      "size": 952987,
       "pages": 0,
       "url": "assets/papers/daily/2026-12-25.docx",
       "note": "每日命题素材 · 权威可溯源 · 配图 · 已通过审核智能体复核"
+    },
+    {
+      "id": "daily-2026-12-26",
+      "folder": "dailyfiles",
+      "code": "0401-02",
+      "builtin": true,
+      "name": "2026-12-26 命题素材：候鸟迁飞与湿地守护.docx",
+      "type": "docx",
+      "size": 3052092,
+      "pages": 0,
+      "url": "assets/papers/daily/2026-12-26.docx",
+      "note": "每日命题素材 · 已审核 · 权威可溯源"
     }
   ]
 };
