@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d3d29">
+  <meta name="description" content="生命经纬考命析评工作台：面向生物教师的录入识别、智能批改、成绩统计、学情分析、闭环命题与使用帮助。">
+  <title>考命析评工作台 — 生命经纬 BioAtlas</title>
+  <link rel="stylesheet" href="assessment.css?v=2">
+</head>
+<body>
+<svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20.5 3.5c-8.5 0-14 4.2-14 10.5 0 2 .6 3.6 1.6 4.9C9.5 14.5 12.4 11.4 16 9.5c-3 2.7-5.4 6-6.8 9.9 1.2.7 2.7 1.1 4.3 1.1 6.3 0 9-6.5 9-17Z"/><path d="M4 21c1.5-3.7 4.1-6.9 7.3-9.5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6.5h5V21"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/><path d="M7 9h10"/><path d="M7 15h6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12.2 2.7 2.7L16 9.6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-5"/><path d="M12.5 16V7"/><path d="M17 16v-8"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5 4.5-1.9Z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3.5 13.7 9l5.3 1.8-5.3 1.9L12 18l-1.7-5.3L5 10.8 10.3 9 12 3.5Z"/><path d="M19 16.5v3"/><path d="M17.5 18h3"/><path d="M5 4.5v2.5"/><path d="M3.8 5.8h2.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/><path d="M8.5 7.5h7"/><path d="M8.5 11h5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><path d="M12 16.8h.01"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.3 3 7.9 7.5 9.5 4.5-1.6 7.5-5.2 7.5-9.5V6L12 3Z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.5 12h15"/><path d="m13.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4"/><path d="M9 12h6"/><path d="M9 16h6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.8"/><path d="M17.5 14.4c2.1.8 3.5 2.8 3.5 5.6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.3l3.2 1.9"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4 19.5h16"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 4.8-9 4.8-9-4.8L12 3Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16.5 8.5 4.5 8.5-4.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5v-7Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.9l6-.9L12 3.5Z"/></symbol>
+</svg>
+
+<header class="as-topbar">
+  <a class="as-brand" href="world.html" aria-label="返回生命经纬工作台">
+    <span class="as-brand-mark"><svg class="ic"><use href="#i-leaf"/></svg></span>
+    <span class="as-brand-text"><b>生命经纬</b><small>考命析评 · 智慧评价工作台</small></span>
+  </a>
+  <nav class="as-product-tabs" aria-label="产品导航">
+    <a href="world.html">教具工作台</a>
+    <a class="active" href="assessment.html" aria-current="page">考命析评</a>
+  </nav>
+  <label class="top-search">
+    <svg class="ic"><use href="#i-search"/></svg>
+    <input id="globalSearch" type="search" placeholder="搜索学生、题目或帮助…" autocomplete="off" aria-label="全局搜索">
+  </label>
+  <div class="as-top-actions">
+    <span class="privacy-chip"><i></i>本地数据空间</span>
+    <button class="icon-button" id="helpBtn" type="button" title="使用帮助" aria-label="使用帮助"><svg class="ic"><use href="#i-help"/></svg></button>
+    <button class="as-avatar" id="settingsTopBtn" type="button" title="系统设置">生</button>
+  </div>
+</header>
+
+<div class="as-statusbar" role="status">
+  <div class="status-path"><span>教学工作台</span><b>/</b><strong id="statusCurrent">总览</strong></div>
+  <div class="engine-status">
+    <span><i class="ok"></i>识别引擎就绪</span>
+    <span><i class="ok"></i>客观题自动评分</span>
+    <span><i class="warn"></i><b id="aiStatusText">AI 复审待配置</b></span>
+    <span class="teacher-final">教师终审后生效</span>
+  </div>
+</div>
+
+<div class="as-shell">
+  <aside class="as-sidebar">
+    <div class="side-class">
+      <span class="side-class-icon">七</span>
+      <div><small>当前教学空间</small><b>七年级生物 · 演示班</b></div>
+      <button type="button" id="classBtn" aria-label="切换教学空间">⌄</button>
+    </div>
+    <nav class="side-nav" aria-label="考命析评导航">
+      <p class="side-caption">教学闭环</p>
+      <button class="side-link active" data-view="overview" type="button"><span class="side-icon"><svg class="ic"><use href="#i-home"/></svg></span><b>工作台总览</b><small>01</small></button>
+      <button class="side-link" data-view="scan" type="button"><span class="side-icon"><svg class="ic"><use href="#i-scan"/></svg></span><b>录入 · 识别</b><small>02</small></button>
+      <button class="side-link" data-view="grading" type="button"><span class="side-icon"><svg class="ic"><use href="#i-check"/></svg></span><b>智能批改</b><em id="reviewBadge">3</em></button>
+      <button class="side-link" data-view="stats" type="button"><span class="side-icon"><svg class="ic"><use href="#i-chart"/></svg></span><b>成绩统计</b><small>04</small></button>
+      <button class="side-link" data-view="analysis" type="button"><span class="side-icon"><svg class="ic"><use href="#i-compass"/></svg></span><b>学情分析</b><small>05</small></button>
+      <button class="side-link" data-view="design" type="button"><span class="side-icon"><svg class="ic"><use href="#i-sparkles"/></svg></span><b>闭环命题</b><small>06</small></button>
+      <p class="side-caption">资源与管理</p>
+      <button class="side-link" data-view="records" type="button"><span class="side-icon"><svg class="ic"><use href="#i-history"/></svg></span><b>批改记录</b></button>
+      <button class="side-link" data-view="bank" type="button"><span class="side-icon"><svg class="ic"><use href="#i-book"/></svg></span><b>题库</b></button>
+      <p class="side-caption">系统</p>
+      <button class="side-link" data-view="settings" type="button"><span class="side-icon"><svg class="ic"><use href="#i-settings"/></svg></span><b>引擎与设置</b></button>
+      <button class="side-link" data-view="help" type="button"><span class="side-icon"><svg class="ic"><use href="#i-help"/></svg></span><b>使用帮助</b></button>
+    </nav>
+    <div class="side-principle">
+      <span><svg class="ic"><use href="#i-shield"/></svg> AI + 教师</span>
+      <b>机器做计算，教师做判断</b>
+      <p>依标评价 · 计算靠数据<br>参照中高考组织流程</p>
+    </div>
+    <a class="side-back" href="world.html">← 返回教具工作台</a>
+  </aside>
+
+  <main class="as-main">
+    <section class="work-view active" id="view-overview" data-title="总览">
+      <div class="hero-banner">
+        <div class="hero-copy">
+          <span class="hero-eyebrow"><i></i><span id="todayLabel">TEACHING OVERVIEW</span></span>
+          <h1><span id="greetingText">下午好</span>，生物老师</h1>
+          <p>从一张答题卡开始，把「教—考—命—析—评」连成一条清晰的教学证据链。</p>
+          <div class="hero-actions">
+            <button class="btn light" data-go="scan" type="button"><svg class="ic"><use href="#i-upload"/></svg>新建批改任务</button>
+            <button class="btn on-dark" id="exportReportBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>导出班级报告</button>
+          </div>
+        </div>
+        <div class="hero-summary" id="heroSummary"></div>
+        <svg class="hero-vein" viewBox="0 0 320 240" aria-hidden="true"><path d="M320 30C250 55 205 100 180 170c-8 22-12 44-13 70"/><path d="M268 62c-4 26-18 45-43 57"/><path d="M231 94c-2 22-14 38-34 48"/><path d="M200 135c14 2 31 1 48-5"/><path d="M248 74c18 2 37 0 56-8"/><path d="M284 54c10-14 23-24 36-29"/><circle cx="268" cy="62" r="3"/><circle cx="231" cy="94" r="3"/><circle cx="200" cy="135" r="3"/></svg>
+      </div>
+
+      <div class="metric-grid" id="metricGrid"></div>
+
+      <div class="cycle-banner">
+        <div class="cycle-title"><span>CLOSED LOOP</span><b>教—考—命—析—评</b></div>
+        <button class="cycle-step done" data-go="scan" type="button"><i>1</i><span><b>录入识别</b><small>答题卡数字化</small></span></button><em>→</em>
+        <button class="cycle-step doing" data-go="grading" type="button"><i>2</i><span><b>智能批改</b><small>客观题自动判分</small></span></button><em>→</em>
+        <button class="cycle-step" data-go="stats" type="button"><i>3</i><span><b>成绩统计</b><small>程序精准汇总</small></span></button><em>→</em>
+        <button class="cycle-step" data-go="analysis" type="button"><i>4</i><span><b>学情分析</b><small>定位知识薄弱点</small></span></button><em>→</em>
+        <button class="cycle-step" data-go="design" type="button"><i>5</i><span><b>反馈命题</b><small>生成针对性练习</small></span></button>
+      </div>
+
+      <div class="dashboard-grid">
+        <section class="card span-2">
+          <div class="card-head"><div><span class="card-kicker">TASK CENTER</span><h2>最近教学任务</h2></div><button class="text-btn" data-go="scan" type="button">新建任务 →</button></div>
+          <div class="task-list" id="taskList"></div>
+        </section>
+        <section class="card insight-card">
+          <div class="card-head"><div><span class="card-kicker">AI INSIGHT</span><h2>今日教研提示</h2></div><span class="soft-badge">基于作答数据</span></div>
+          <div id="insightSummary"></div>
+          <button class="btn dark full" data-go="analysis" type="button">查看完整学情分析</button>
+        </section>
+        <section class="card span-2">
+          <div class="card-head"><div><span class="card-kicker">MASTERY</span><h2>核心知识掌握概览</h2></div><span class="muted">当前班级 · 25 个选择题考点</span></div>
+          <div class="mastery-list" id="overviewMastery"></div>
+        </section>
+        <section class="card principle-panel">
+          <div class="card-head"><div><span class="card-kicker">QUALITY CONTROL</span><h2>评价质量门</h2></div></div>
+          <ul class="quality-list">
+            <li><i>01</i><div><b>依标评价</b><span>课程标准、评分细则与参考答案绑定</span></div></li>
+            <li><i>02</i><div><b>低置信度必复核</b><span>识别不确定项不会被静默判分</span></div></li>
+            <li><i>03</i><div><b>教师拥有最终决定权</b><span>AI 建议与教师修订全程留痕</span></div></li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="quick-section">
+        <div class="section-line"><div><span class="card-kicker">SHORTCUTS</span><h2>快捷工作区</h2></div><span class="muted">常去的地方，一步直达</span></div>
+        <div class="quick-grid">
+          <button class="quick-tile q-mint" data-go="scan" type="button"><span class="quick-ico"><svg class="ic"><use href="#i-scan"/></svg></span><b>扫描新答卷</b><small>上传标准答题卡，本机 OMR 识别</small><svg class="ic quick-arrow"><use href="#i-arrow"/></svg></button>
+          <button class="quick-tile q-sky" data-go="records" type="button"><span class="quick-ico"><svg class="ic"><use href="#i-history"/></svg></span><b>查看批改记录</b><small>按学生与状态回看每次批改</small><svg class="ic quick-arrow"><use href="#i-arrow"/></svg></button>
+          <button class="quick-tile q-butter" data-go="bank" type="button"><span class="quick-ico"><svg class="ic"><use href="#i-book"/></svg></span><b>浏览题库</b><small>25 道选择题 + 6 道非选择题</small><svg class="ic quick-arrow"><use href="#i-arrow"/></svg></button>
+          <button class="quick-tile q-lilac" data-go="help" type="button"><span class="quick-ico"><svg class="ic"><use href="#i-help"/></svg></span><b>使用帮助</b><small>图文教程、流程说明与常见问题</small><svg class="ic quick-arrow"><use href="#i-arrow"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-scan" data-title="录入 · 识别">
+      <div class="view-heading compact"><div><span class="eyebrow">01 · DIGITIZE</span><h1>录入与识别</h1><p>扫描本站标准答题卡，在本机完成选择题 OMR 识别；低置信度项目由教师确认。</p></div><span class="step-pill">第 1 步 / 共 5 步</span></div>
+      <div class="workflow-strip"><span class="active"><i>1</i>上传答题卡</span><i class="line"></i><span><i>2</i>确认识别</span><i class="line"></i><span><i>3</i>送入批改</span></div>
+      <div class="scan-layout">
+        <section class="card upload-card">
+          <div class="card-head"><div><span class="card-kicker">ANSWER SHEET</span><h2>答题卡影像</h2></div><span class="soft-badge"><svg class="ic"><use href="#i-lock"/></svg> JPG / PNG · 本机处理</span></div>
+          <label class="drop-zone" id="dropZone" for="sheetFile">
+            <input id="sheetFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <span class="upload-icon"><svg class="ic"><use href="#i-upload"/></svg></span>
+            <b>点击上传或拖入答题卡</b>
+            <p>请完整保留四角定位块，避免倾斜、阴影与反光</p>
+            <small>支持本站「2026 湖南生物样卷」标准答题卡</small>
+          </label>
+          <div class="scan-preview" id="scanPreview" hidden><canvas id="sheetCanvas" width="1240" height="1754"></canvas><span class="scan-corner-note">识别区域叠加预览</span></div>
+          <div class="upload-actions"><button class="btn secondary" id="demoScanBtn" type="button"><svg class="ic"><use href="#i-play"/></svg>载入示例扫描件</button><button class="btn primary" id="runOmrBtn" type="button" disabled>开始 OMR 识别</button></div>
+          <div class="tip-row">
+            <span><i>01</i>四角定位块清晰可见</span>
+            <span><i>02</i>避免强反光与阴影</span>
+            <span><i>03</i>低置信度题人工确认</span>
+          </div>
+          <p class="privacy-note">影像只用于当前识别，不会自动上传；保存任务时仅保存识别结果。</p>
+        </section>
+        <section class="card recognition-card">
+          <div class="card-head"><div><span class="card-kicker">RECOGNITION</span><h2>识别与校准</h2></div><span class="engine-badge">Canvas OMR</span></div>
+          <div class="form-grid two">
+            <label><span>学生代号</span><input id="studentAlias" value="扫描学生 01" maxlength="20" autocomplete="off"></label>
+            <label><span>识别状态</span><input id="scanStatus" value="等待答题卡影像" readonly></label>
+          </div>
+          <label class="field"><span>选择题标准答案 <small>25 题，每题 2 分</small></span><textarea id="answerKey" rows="2" spellcheck="false"></textarea></label>
+          <div class="recognition-summary" id="recognitionSummary"><div class="empty-mini"><span><svg class="ic"><use href="#i-scan"/></svg></span><b>尚未开始识别</b><p>可上传真实答题卡，或先用示例验证流程。</p></div></div>
+          <div class="answer-grid" id="recognizedGrid"></div>
+          <div class="recognition-actions"><button class="btn secondary" id="clearScanBtn" type="button">清空</button><button class="btn primary" id="sendGradingBtn" type="button" disabled>教师确认并送批改 →</button></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-grading" data-title="智能批改">
+      <div class="view-heading compact"><div><span class="eyebrow">02 · ASSESS</span><h1>智能批改与教师复核</h1><p>选择题由答案键自动评分；非选择题按评分量规给建议，教师逐题确认。</p></div><span class="step-pill">第 2 步 / 共 5 步</span></div>
+      <div class="grading-toolbar card">
+        <label><span>当前学生</span><select id="gradingStudent"></select></label>
+        <div class="grading-mode"><span>评分方式</span><button class="mode-btn active" data-mode="rule" type="button">本地量规</button><button class="mode-btn" data-mode="ai" type="button">AI 量规复审</button></div>
+        <div class="toolbar-spacer"></div><button class="btn secondary" id="autoGradeBtn" type="button">重新计算客观题</button><button class="btn primary" id="finalizeGradeBtn" type="button"><svg class="ic"><use href="#i-check"/></svg>确认本次批改</button>
+      </div>
+      <div class="grading-grid">
+        <section class="card">
+          <div class="card-head"><div><span class="card-kicker">OBJECTIVE</span><h2>选择题 · 机器评分</h2></div><span class="score-chip" id="objectiveScore">0 / 50</span></div>
+          <div class="objective-grid" id="objectiveGrid"></div>
+          <div class="grading-audit" id="gradingAudit">评分依据：25 题标准答案逐题比对，程序汇总，无人工改分。</div>
+        </section>
+        <section class="card score-overview">
+          <div class="card-head"><div><span class="card-kicker">SCORE</span><h2>本次成绩</h2></div></div>
+          <div class="score-ring" id="scoreRing"><div><b id="totalScore">0</b><span>/ 100 分</span></div></div>
+          <div class="score-parts"><span>客观题 <b id="objPart">0</b></span><span>非选择题 <b id="subjPart">0</b></span></div>
+          <p id="teacherComment">完成非选择题复核后，将自动生成学生反馈。</p>
+        </section>
+        <section class="card span-2">
+          <div class="card-head"><div><span class="card-kicker">SUBJECTIVE · RUBRIC</span><h2>非选择题 · 量规评分</h2></div><button class="btn small secondary" id="aiReviewBtn" type="button"><svg class="ic"><use href="#i-sparkles"/></svg> 生成评分建议</button></div>
+          <div class="subjective-list" id="subjectiveList"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-stats" data-title="成绩统计">
+      <div class="view-heading compact"><div><span class="eyebrow">03 · STATISTICS</span><h1>成绩统计</h1><p>程序自动汇总得分、得分率与分数分布，导出前请确认批改状态。</p></div><div class="heading-actions"><button class="btn secondary" id="exportCsvBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>导出 CSV</button><button class="btn primary" data-go="analysis" type="button">进入学情分析 →</button></div></div>
+      <div class="metric-grid" id="statsMetrics"></div>
+      <div class="stats-layout">
+        <section class="card"><div class="card-head"><div><span class="card-kicker">DISTRIBUTION</span><h2>班级分数分布</h2></div><span class="soft-badge">12 份答卷</span></div><div class="histogram" id="histogram"></div></section>
+        <section class="card"><div class="card-head"><div><span class="card-kicker">QUESTION RATE</span><h2>选择题低得分率题号</h2></div><span class="muted">由低到高</span></div><div class="question-rates" id="questionRates"></div></section>
+        <section class="card span-2"><div class="card-head"><div><span class="card-kicker">CLASS LEDGER</span><h2>学生成绩台账</h2></div><span class="soft-badge">演示别名 · 可替换</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>学生</th><th>客观题 / 50</th><th>非选择题 / 50</th><th>总分 / 100</th><th>班级百分位</th><th>状态</th><th>操作</th></tr></thead><tbody id="statsTable"></tbody></table></div></section>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-analysis" data-title="学情分析">
+      <div class="view-heading compact"><div><span class="eyebrow">04 · DIAGNOSE</span><h1>学情分析与教学建议</h1><p>把分数还原为知识、能力与素养表现，形成可执行的下一步教学行动。</p></div><button class="btn primary" data-go="design" type="button">据此生成补偿练习 →</button></div>
+      <div class="analysis-layout">
+        <section class="card span-2"><div class="card-head"><div><span class="card-kicker">KNOWLEDGE MAP</span><h2>知识主题掌握度</h2></div><span class="muted">掌握度 = 该主题实际得分 / 满分</span></div><div class="knowledge-map" id="knowledgeMap"></div></section>
+        <section class="card diagnosis-card"><div class="card-head"><div><span class="card-kicker">DIAGNOSIS</span><h2>优先干预</h2></div></div><div id="diagnosisList"></div></section>
+        <section class="card"><div class="card-head"><div><span class="card-kicker">COMPETENCY</span><h2>生物学核心素养</h2></div></div><div class="competency-chart" id="competencyChart"></div></section>
+        <section class="card span-2"><div class="card-head"><div><span class="card-kicker">TEACHING ACTION</span><h2>下一课时教学建议</h2></div><span class="soft-badge">人机协同生成 · 教师可修改</span></div><div class="teaching-actions" id="teachingActions"></div></section>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-design" data-title="闭环命题">
+      <div class="view-heading compact"><div><span class="eyebrow">05 · REGENERATE</span><h1>数据反哺命题</h1><p>依据薄弱主题、课标要求与湖南中考题型，生成补偿练习蓝图，回到教学闭环。</p></div><span class="step-pill">AI + 教师共建</span></div>
+      <div class="design-layout">
+        <section class="card design-form-card"><div class="card-head"><div><span class="card-kicker">BRIEF</span><h2>命题任务单</h2></div></div>
+          <label class="field"><span>练习主题</span><input id="designTopic" value="生态系统与科学探究"></label>
+          <div class="form-grid two"><label><span>适用年级</span><select id="designGrade"><option>七年级</option><option>八年级</option><option>中考复习</option></select></label><label><span>题量</span><select id="designCount"><option value="5">5 题</option><option value="8">8 题</option><option value="10">10 题</option></select></label></div>
+          <label class="field"><span>难度结构</span><select id="designDifficulty"><option value="standard">基础 30% · 中档 50% · 较难 20%</option><option value="remedial">补偿练习：基础 50% · 中档 40% · 较难 10%</option><option value="advanced">提升练习：基础 20% · 中档 40% · 较难 40%</option></select></label>
+          <fieldset class="check-field"><legend>命题要求</legend><label><input type="checkbox" checked data-req="湖南情境">湖南地方情境</label><label><input type="checkbox" checked data-req="数据图表">数据图表</label><label><input type="checkbox" checked data-req="实验探究">实验探究</label><label><input type="checkbox" checked data-req="评分量规">附评分量规</label></fieldset>
+          <button class="btn primary full" id="generateBlueprintBtn" type="button"><svg class="ic"><use href="#i-sparkles"/></svg>生成命题蓝图</button>
+          <p class="privacy-note">当前使用本地规则蓝图；配置 AI 后可继续扩写题干，所有生成内容须经教师审校。</p>
+        </section>
+        <section class="card blueprint-card"><div class="card-head"><div><span class="card-kicker">BLUEPRINT</span><h2>补偿练习命题蓝图</h2></div><button class="btn small secondary" id="exportBlueprintBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>导出蓝图</button></div><div id="blueprintOutput"><div class="empty-state"><span><svg class="ic"><use href="#i-sparkles"/></svg></span><h3>让数据成为下一次命题的依据</h3><p>系统已根据当前班级学情预填任务，点击「生成命题蓝图」查看题量、情境、能力层级与评分建议。</p></div></div></section>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-records" data-title="批改记录">
+      <div class="view-heading compact"><div><span class="eyebrow">ARCHIVE · RECORDS</span><h1>批改记录</h1><p>按学生与复核状态回看每一次批改；演示学生均为虚构代号，可随时进入单份批改。</p></div><div class="heading-actions"><button class="btn secondary" id="exportRecordsBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>导出记录</button></div></div>
+      <div class="metric-grid" id="recordsStats"></div>
+      <section class="card">
+        <div class="filter-bar">
+          <div class="chip-group" id="recordFilters">
+            <button class="chip active" data-record-filter="all" type="button">全部记录</button>
+            <button class="chip" data-record-filter="pending" type="button">待复核</button>
+            <button class="chip" data-record-filter="done" type="button">已复核</button>
+          </div>
+          <label class="inline-search"><svg class="ic"><use href="#i-search"/></svg><input id="recordSearch" type="search" placeholder="搜索学生代号…" autocomplete="off"></label>
+        </div>
+        <div class="table-wrap"><table class="data-table record-table"><thead><tr><th>学生代号</th><th>客观题 / 50</th><th>非选择题 / 50</th><th>总分 / 100</th><th>复核状态</th><th>批改时间</th><th>操作</th></tr></thead><tbody id="recordsTable"></tbody></table></div>
+        <div class="empty-state compact" id="recordsEmpty" hidden><span><svg class="ic"><use href="#i-history"/></svg></span><h3>没有匹配的批改记录</h3><p>换一个关键词，或清除状态筛选后再试。</p></div>
+      </section>
+    </section>
+
+    <section class="work-view" id="view-bank" data-title="题库">
+      <div class="view-heading compact"><div><span class="eyebrow">ITEM BANK</span><h1>题库</h1><p>2026 湖南生物样卷的 31 道题目，按题型与知识主题检索，可直接带入补偿练习任务单。</p></div><span class="step-pill" id="bankCount">31 道题</span></div>
+      <div class="bank-layout">
+        <section class="card">
+          <div class="filter-bar">
+            <div class="chip-group" id="bankFilters">
+              <button class="chip active" data-bank-filter="all" type="button">全部 31</button>
+              <button class="chip" data-bank-filter="mc" type="button">选择题 25</button>
+              <button class="chip" data-bank-filter="subj" type="button">非选择题 6</button>
+            </div>
+            <label class="inline-search"><svg class="ic"><use href="#i-search"/></svg><input id="bankSearch" type="search" placeholder="搜索主题或答案要点…" autocomplete="off"></label>
+          </div>
+          <div class="bank-list" id="bankList"></div>
+        </section>
+        <aside class="card bank-aside">
+          <div class="card-head"><div><span class="card-kicker">COMPOSE</span><h2>组卷建议</h2></div></div>
+          <p class="aside-lead">依据当前学情，建议优先选取得分率较低的主题，搭配 1 道实验探究题与 1 道数据分析题。</p>
+          <div class="aside-stats" id="bankAside"></div>
+          <button class="btn primary full" data-go="design" type="button"><svg class="ic"><use href="#i-sparkles"/></svg>去生成命题蓝图</button>
+          <p class="privacy-note">题库答案仅作教师备课参考，进入补偿练习前请核对课标与评分量规。</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="work-view" id="view-help" data-title="使用帮助">
+      <div class="view-heading compact"><div><span class="eyebrow">HELP CENTER</span><h1>使用帮助</h1><p>从第一张答题卡到一次完整的评价闭环，按主题查找图文教程与常见问题。</p></div>
+      <label class="inline-search help-search"><svg class="ic"><use href="#i-search"/></svg><input id="helpSearch" type="search" placeholder="搜索教程，例如：答题卡、OMR、量规…" autocomplete="off"></label></div>
+
+      <div class="help-top">
+        <div class="help-start">
+          <span class="hero-eyebrow"><i></i>QUICK START</span>
+          <h2>第一次使用？跟着 3 步走</h2>
+          <p>不需要安装任何软件，也不用上传学生真实姓名。准备好本站标准答题卡或先载入示例，就能完整体验一次评价闭环。</p>
+          <div class="start-steps">
+            <button type="button" data-go="scan"><i>01</i><span><b>上传答题卡</b><small>本机 OMR 识别选择题</small></span><svg class="ic"><use href="#i-arrow"/></svg></button>
+            <button type="button" data-go="grading"><i>02</i><span><b>核对并确认批改</b><small>客观题自动判分，主观题量规建议</small></span><svg class="ic"><use href="#i-arrow"/></svg></button>
+            <button type="button" data-go="analysis"><i>03</i><span><b>看学情、出补偿练习</b><small>定位薄弱主题并生成命题蓝图</small></span><svg class="ic"><use href="#i-arrow"/></svg></button>
+          </div>
+          <svg class="help-start-vein" viewBox="0 0 300 220" aria-hidden="true"><path d="M300 20C230 50 190 100 170 170c-8 22-12 40-13 50"/><path d="M250 58c-4 24-18 42-42 52"/><path d="M214 88c-2 20-13 35-31 45"/><path d="M192 128c14 2 30 1 46-5"/></svg>
+        </div>
+        <div class="help-about card">
+          <div class="card-head"><div><span class="card-kicker">WHAT'S INSIDE</span><h2>工作台能做什么</h2></div></div>
+          <ul class="about-list">
+            <li><span><svg class="ic"><use href="#i-scan"/></svg></span><div><b>录入与识别</b><small>Canvas OMR 读取标准答题卡，低置信度标黄提醒</small></div></li>
+            <li><span><svg class="ic"><use href="#i-check"/></svg></span><div><b>智能批改</b><small>客观题按答案键自动评分，主观题量规建议 + 教师终审</small></div></li>
+            <li><span><svg class="ic"><use href="#i-chart"/></svg></span><div><b>统计与分析</b><small>分数分布、题号得分率、知识掌握与核心素养画像</small></div></li>
+            <li><span><svg class="ic"><use href="#i-sparkles"/></svg></span><div><b>闭环命题</b><small>把薄弱点转为补偿练习任务单与命题蓝图</small></div></li>
+          </ul>
+          <div class="about-note"><svg class="ic"><use href="#i-lock"/></svg><span>答题卡影像与识别结果保存在本机浏览器，API Key 仅保留在本次会话。</span></div>
+        </div>
+      </div>
+
+      <div class="section-line help-section-head"><div><span class="card-kicker">TUTORIALS</span><h2>图文教程</h2></div><div class="chip-group" id="helpFilters">
+        <button class="chip active" data-help-cat="all" type="button">全部</button>
+        <button class="chip" data-help-cat="start" type="button">快速入门</button>
+        <button class="chip" data-help-cat="grade" type="button">批改流程</button>
+        <button class="chip" data-help-cat="data" type="button">数据与命题</button>
+        <button class="chip" data-help-cat="system" type="button">系统与隐私</button>
+      </div></div>
+      <div class="help-grid" id="helpGrid"></div>
+      <div class="empty-state compact" id="helpEmpty" hidden><span><svg class="ic"><use href="#i-search"/></svg></span><h3>没有找到相关教程</h3><p>换一个关键词，或清除分类筛选后再试。</p></div>
+
+      <div class="section-line help-section-head"><div><span class="card-kicker">FAQ</span><h2>常见问题</h2></div><span class="muted">点击问题展开答案</span></div>
+      <div class="faq-list" id="faqList"></div>
+    </section>
+
+    <section class="work-view" id="view-settings" data-title="引擎与设置">
+      <div class="view-heading compact"><div><span class="eyebrow">SYSTEM · SAFETY</span><h1>引擎与评价设置</h1><p>客观题与 OMR 默认可离线使用；AI 非选择题复审由你主动配置并逐次触发。</p></div><span class="step-pill"><svg class="ic"><use href="#i-shield"/></svg> 本地优先</span></div>
+      <div class="settings-layout">
+        <section class="card"><div class="card-head"><div><span class="card-kicker">AI PROVIDER</span><h2>OpenAI 兼容接口</h2></div><span class="soft-badge">可选</span></div>
+          <label class="field"><span>接口地址</span><input id="apiEndpoint" placeholder="https://example.com/v1" autocomplete="off"></label>
+          <div class="form-grid two"><label><span>模型名称</span><input id="apiModel" placeholder="your-model"></label><label><span>API Key（仅本次会话）</span><input id="apiKey" type="password" placeholder="不写入本地存储" autocomplete="off"></label></div>
+          <div class="settings-actions"><button class="btn secondary" id="testAiBtn" type="button">测试连接</button><button class="btn primary" id="saveSettingsBtn" type="button">保存设置</button></div>
+          <p class="privacy-note">浏览器直连需要服务商允许跨域。Key 仅存 sessionStorage，关闭标签页即清除；不要把真实学生敏感信息发送给第三方。</p>
+        </section>
+        <section class="card"><div class="card-head"><div><span class="card-kicker">GRADING POLICY</span><h2>评价质量策略</h2></div></div>
+          <div class="dim-block">
+            <span class="dim-label">关注维度 <small>多选，用于教研提示与报告关注点</small></span>
+            <div class="dim-chips" id="dimChips">
+              <button class="dim-chip selected" data-dim="生命观念" type="button">生命观念</button>
+              <button class="dim-chip selected" data-dim="科学思维" type="button">科学思维</button>
+              <button class="dim-chip selected" data-dim="探究实践" type="button">探究实践</button>
+              <button class="dim-chip" data-dim="态度责任" type="button">态度责任</button>
+              <button class="dim-chip selected" data-dim="规范表达" type="button">规范表达</button>
+              <button class="dim-chip" data-dim="跨学科应用" type="button">跨学科应用</button>
+            </div>
+          </div>
+          <label class="toggle-row"><span><b>低置信度选择题必须复核</b><small>识别置信度低于 0.72 时标黄</small></span><input type="checkbox" id="strictConfidence" checked></label>
+          <label class="toggle-row"><span><b>主观题教师终审</b><small>AI 评分只作为建议，不自动归档</small></span><input type="checkbox" checked disabled></label>
+          <label class="toggle-row"><span><b>保存本班任务</b><small>识别结果保存在当前浏览器 localStorage</small></span><input type="checkbox" id="persistData" checked></label>
+          <div class="research-note"><b>设计依据</b><p>流程参照“录入—批改—统计—分析—命题”闭环；客观题以机器识别和规则评分保证一致性，主观题采用量规建议与教师复核。界面组织参考教师工作台的「任务—数据—设置」分层，而非把 AI 当作不可见的自动裁判。</p></div>
+        </section>
+        <section class="card span-2"><div class="card-head"><div><span class="card-kicker">DATA & PRIVACY</span><h2>数据与隐私说明</h2></div><span class="soft-badge"><svg class="ic"><use href="#i-lock"/></svg> 本地优先</span></div>
+          <div class="privacy-grid">
+            <div class="privacy-item"><span><svg class="ic"><use href="#i-scan"/></svg></span><div><b>答题卡影像</b><p>只在浏览器内用于 OMR 识别，不会自动上传；保存任务时仅保存识别结果。</p></div></div>
+            <div class="privacy-item"><span><svg class="ic"><use href="#i-users"/></svg></span><div><b>学生数据</b><p>演示学生均为虚构代号；正式使用建议只填考号或别名，避免录入真实姓名。</p></div></div>
+            <div class="privacy-item"><span><svg class="ic"><use href="#i-lock"/></svg></span><div><b>AI 配置</b><p>接口地址与模型保存在 localStorage，API Key 仅存 sessionStorage，关闭标签页即清除。</p></div></div>
+          </div>
+          <div class="privacy-actions"><button class="btn secondary" type="button" data-guide-open="privacy"><svg class="ic"><use href="#i-help"/></svg>查看隐私与质量说明</button><button class="btn secondary" type="button" data-go="help"><svg class="ic"><use href="#i-book"/></svg>前往使用帮助</button></div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<div class="modal-mask" id="helpModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><button class="modal-close" id="helpClose" type="button" aria-label="关闭">×</button><span class="eyebrow">QUICK GUIDE</span><h2 id="helpTitle">三步完成一次评价闭环</h2><ol><li><b>录入识别：</b>上传本站标准答题卡，或先载入示例，确认识别结果。</li><li><b>智能批改：</b>客观题自动判分；非选择题按量规生成建议，教师确认。</li><li><b>分析命题：</b>查看知识与能力薄弱点，导出成绩并生成补偿练习蓝图。</li></ol><p>当前示例学生均为虚构代号。正式使用时建议只用考号或别名，避免上传真实姓名。</p></div></div>
+
+<div class="modal-mask" id="guideModal" hidden><div class="modal guide-modal" role="dialog" aria-modal="true" aria-labelledby="guideTitle"><button class="modal-close" id="guideClose" type="button" aria-label="关闭">×</button><span class="eyebrow" id="guideKicker">TUTORIAL</span><h2 id="guideTitle">教程</h2><div id="guideBody"></div><div class="guide-footer"><button class="btn secondary" id="guideCloseBtn" type="button">稍后再看</button><button class="btn primary" id="guideGoBtn" type="button">去试试 <svg class="ic"><use href="#i-arrow"/></svg></button></div></div></div>
+
+<script src="assessment.js?v=2"></script>
+</body>
+</html>

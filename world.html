@@ -7,7 +7,7 @@
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#f2f7f2">
 <title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=58">
 
 </head>
 <body class="room">
@@ -23,7 +23,7 @@
     <button class="nav-btn" data-panel="2" type="button">模型库</button>
     <button class="nav-btn" data-panel="3" type="button">考试中心</button>
     <button class="nav-btn" data-panel="4" type="button">论文库</button>
-    <button class="nav-btn" data-panel="5" type="button">命题析评</button>
+    <button class="nav-btn nav-btn-assessment" data-assessment type="button" title="进入考命析评 AI 工作台">考命析评</button>
   </nav>
   <div class="top-r">
     <div class="search">
@@ -265,162 +265,6 @@
     </div>
   </section>
 
-  <!-- 5 · 命题析评工作台 -->
-  <section class="panel panel-work" data-i="5">
-    <div class="wk-statusbar" id="wkStatus" role="status" aria-live="off">
-      <span class="wk-sb-item wk-sb-state"><i class="wk-dot" id="wkDot"></i><b id="wkState">系统就绪</b></span>
-      <span class="wk-sb-sep" aria-hidden="true"></span>
-      <span class="wk-sb-item">题库 <b id="wkSbBank">0</b> 题</span>
-      <span class="wk-sb-item wk-sb-hide-s">试卷 <b id="wkSbPaper">0</b> 套</span>
-      <span class="wk-sb-item">已批 <b id="wkSbGraded">0</b> 份</span>
-      <span class="wk-sb-item wk-sb-hide-s">待复核 <b id="wkSbReview">0</b> 份</span>
-      <span class="wk-sb-sep wk-sb-hide-s" aria-hidden="true"></span>
-      <span class="wk-sb-item wk-sb-ai">AI 引擎 <b id="wkSbAi">本地要点匹配</b></span>
-      <span class="wk-sb-item wk-sb-time">本地保存 <b id="wkSbTime">—</b></span>
-      <button type="button" class="wk-sb-btn" id="wkAiBtn">⚙ AI 设置</button>
-      <button type="button" class="wk-sb-btn wk-fs" data-fs title="全屏显示"><span class="fs-label">全屏</span></button>
-    </div>
-    <div class="wk-wrap">
-      <header class="wk-head">
-        <div class="wk-head-main">
-          <span class="s-kicker dark">WORKBENCH · 考 · 命 · 析 · 评</span>
-          <h2>命题析评工作台</h2>
-          <p>从一道题到一份成绩单：命题入库、智能组卷、AI 批改、机器扫描、学情析评，一条链路完成。</p>
-        </div>
-      </header>
-
-      <nav class="wk-tabs" id="wkTabs" role="tablist" aria-label="工作台模块">
-        <button type="button" class="wk-tab on" data-wk="bank" role="tab" aria-selected="true"><i>01</i><span>命题 · 题库</span></button>
-        <button type="button" class="wk-tab" data-wk="paper" role="tab" aria-selected="false"><i>02</i><span>组卷 · 答题卡</span></button>
-        <button type="button" class="wk-tab" data-wk="grade" role="tab" aria-selected="false"><i>03</i><span>批改 · 扫描</span></button>
-        <button type="button" class="wk-tab" data-wk="report" role="tab" aria-selected="false"><i>04</i><span>析评 · 学情</span></button>
-      </nav>
-
-      <div class="wk-views">
-        <!-- 01 命题 · 题库 -->
-        <section class="wk-view on" data-view="bank" role="tabpanel">
-          <div class="wk-grid wk-grid-bank">
-            <div class="wk-col">
-              <div class="wk-toolbar">
-                <div class="wk-search"><input id="wkSearch" type="search" placeholder="搜索题干 / 知识点" autocomplete="off"></div>
-                <div class="wk-chips" id="wkTypeChips">
-                  <button type="button" class="wk-chip on" data-type="all">全部</button>
-                  <button type="button" class="wk-chip" data-type="single">单选</button>
-                  <button type="button" class="wk-chip" data-type="multi">多选</button>
-                  <button type="button" class="wk-chip" data-type="judge">判断</button>
-                  <button type="button" class="wk-chip" data-type="fill">填空</button>
-                  <button type="button" class="wk-chip" data-type="short">简答</button>
-                </div>
-              </div>
-              <div class="wk-bank-meta" id="wkBankMeta"></div>
-              <div class="wk-qlist" id="wkQList"></div>
-            </div>
-            <aside class="wk-col wk-editor" id="wkEditor">
-              <div class="wk-card-head"><h3 id="wkEdTitle">新建题目</h3><button type="button" class="wk-mini" id="wkEdReset">清空重填</button></div>
-              <div class="wk-form">
-                <div class="wk-row2">
-                  <label class="wk-f"><span>题型</span><select id="wkFType"><option value="single">单选题</option><option value="multi">多选题</option><option value="judge">判断题</option><option value="fill">填空题</option><option value="short">简答题</option></select></label>
-                  <label class="wk-f"><span>难度</span><select id="wkFDiff"><option value="1">易</option><option value="2" selected>中</option><option value="3">难</option></select></label>
-                </div>
-                <div class="wk-row2">
-                  <label class="wk-f"><span>知识点</span><input id="wkFKp" list="wkKpList" placeholder="如：光合作用" autocomplete="off"><datalist id="wkKpList"></datalist></label>
-                  <label class="wk-f"><span>分值</span><input id="wkFScore" type="number" min="1" max="30" step="1" value="2"></label>
-                </div>
-                <label class="wk-f"><span>题干</span><textarea id="wkFStem" rows="3" placeholder="输入题干…"></textarea></label>
-                <div class="wk-f" id="wkFOptsWrap">
-                  <span>选项 <em>（单选 / 多选填写）</em></span>
-                  <div id="wkFOpts"></div>
-                  <button type="button" class="wk-mini" id="wkAddOpt">＋ 添加选项</button>
-                </div>
-                <label class="wk-f"><span>答案 <em id="wkFAnsHint">（单选 A；多选 ABD；判断 对 / 错）</em></span><input id="wkFAns" placeholder="A" autocomplete="off"></label>
-                <label class="wk-f"><span>评分要点 <em>（填空 / 简答：用「；」分隔要点）</em></span><input id="wkFKeys" placeholder="如：光能转化为化学能；释放氧气" autocomplete="off"></label>
-                <label class="wk-f"><span>解析</span><textarea id="wkFAna" rows="2" placeholder="解题思路、易错点"></textarea></label>
-                <div class="wk-form-actions">
-                  <button type="button" class="btn-paper" id="wkSaveQ">保存题目</button>
-                  <button type="button" class="btn-paper ghost" id="wkCancelQ">取消</button>
-                </div>
-              </div>
-            </aside>
-          </div>
-        </section>
-
-        <!-- 02 组卷 · 答题卡 -->
-        <section class="wk-view" data-view="paper" role="tabpanel">
-          <div class="wk-grid wk-grid-paper">
-            <div class="wk-col">
-              <div class="wk-toolbar">
-                <div class="wk-paper-title"><input id="wkPaperTitle" type="text" placeholder="试卷标题，如：七年级下册 期中检测" autocomplete="off"></div>
-                <button type="button" class="wk-mini" id="wkAutoBuild">智能组卷</button>
-                <button type="button" class="wk-mini" id="wkClearPaper">清空</button>
-              </div>
-              <div class="wk-paper-meta" id="wkPaperMeta"></div>
-              <div class="wk-paper-list" id="wkPaperList"></div>
-              <div class="wk-paper-actions">
-                <button type="button" class="btn-paper" id="wkSavePaper">保存试卷</button>
-                <button type="button" class="btn-paper ghost" id="wkPrintPaper">导出试卷</button>
-                <button type="button" class="btn-paper ghost" id="wkMakeSheet">生成答题卡</button>
-              </div>
-              <div class="wk-paper-out" id="wkPaperOut"></div>
-            </div>
-            <aside class="wk-col wk-pick">
-              <div class="wk-card-head"><h3>题库选入</h3><span class="wk-hint" id="wkPickHint">点击题目加入试卷</span></div>
-              <div class="wk-qlist wk-qlist-pick" id="wkPickList"></div>
-            </aside>
-          </div>
-        </section>
-
-        <!-- 03 批改 · 扫描 -->
-        <section class="wk-view" data-view="grade" role="tabpanel">
-          <div class="wk-grid wk-grid-grade">
-            <div class="wk-col">
-              <div class="wk-toolbar wk-toolbar-grade">
-                <label class="wk-f wk-f-inline"><span>试卷</span><select id="wkGradePaper"></select></label>
-                <label class="wk-f wk-f-inline"><span>学生</span><input id="wkStudent" type="text" placeholder="姓名 / 学号" autocomplete="off"></label>
-                <div class="wk-modes" id="wkGradeModes">
-                  <button type="button" class="wk-chip on" data-mode="key">逐题录入</button>
-                  <button type="button" class="wk-chip" data-mode="scan">扫描 / 拍照</button>
-                </div>
-              </div>
-              <div class="wk-grade-stage" id="wkGradeStage"></div>
-            </div>
-            <aside class="wk-col wk-recs-col">
-              <div class="wk-card-head"><h3>批改记录</h3><span class="wk-hint" id="wkRecHint"></span></div>
-              <div class="wk-recs" id="wkRecs"></div>
-            </aside>
-          </div>
-        </section>
-
-        <!-- 04 析评 · 学情 -->
-        <section class="wk-view" data-view="report" role="tabpanel">
-          <div class="wk-report" id="wkReport"></div>
-        </section>
-      </div>
-    </div>
-
-    <!-- AI 设置弹层 -->
-    <div class="wk-modal" id="wkModal" aria-hidden="true">
-      <div class="wk-modal-card" role="dialog" aria-modal="true" aria-labelledby="wkModalTitle">
-        <div class="wk-card-head">
-          <h3 id="wkModalTitle">AI 批改引擎设置</h3>
-          <button type="button" class="wk-x" id="wkModalX" aria-label="关闭">✕</button>
-        </div>
-        <p class="wk-modal-tip">配置任意兼容 OpenAI Chat Completions 协议的模型服务后，简答题将由模型按评分要点打分并给出评语；未配置时使用<strong>本地要点匹配</strong>（离线可用）。密钥只保存在本机浏览器，不会上传到本站服务器。</p>
-        <div class="wk-form">
-          <label class="wk-f"><span>接口地址（Base URL）</span><input id="wkAiBase" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></label>
-          <label class="wk-f"><span>API Key</span><input id="wkAiKey" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false"></label>
-          <label class="wk-f"><span>模型名称</span><input id="wkAiModel" type="text" placeholder="gpt-4o-mini" autocomplete="off" spellcheck="false"></label>
-          <div class="wk-form-actions">
-            <button type="button" class="btn-paper" id="wkAiSave">保存设置</button>
-            <button type="button" class="btn-paper ghost" id="wkAiClear">清除密钥</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 轻提示 -->
-    <div class="wk-toast" id="wkToast" role="status" aria-live="polite"></div>
-  </section>
-
 </main>
 
 <!-- 3D 教材（three.js）画布 -->
@@ -616,7 +460,6 @@
 <script src="app.js?v=65"></script>
 <script src="exam-data.js?v=9"></script>
 <script src="shelf.js?v=23"></script>
-<script src="exam-workbench.js?v=2"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>
