@@ -3350,3 +3350,6 @@ body:not(.gl-clean):not(.reading) .gl-zoneempty{opacity:1;pointer-events:auto}
 body:not(.gl-clean):not(.reading) .gl-stdbar.on{display:flex}
 body:not(.gl-clean):not(.reading):not(.hint-fade) .gl-hintbar{opacity:1}
 body:not(.gl-clean) .gl-home,body:not(.gl-clean) .gl-menu,body:not(.gl-clean) .gl-fs{opacity:0;pointer-events:none}
+
+/* 阅读器打开时隐藏站点顶栏：3D 阅读只保留书名与操作按钮（对齐 89f787 阅读器顶栏效果），关闭阅读器即恢复 */
+body.reading .top{transform:translateY(-110%);opacity:0;pointer-events:none}
