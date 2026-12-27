@@ -432,24 +432,78 @@
       return [(hh[0]*x+hh[1]*y+hh[2])/w2,(hh[3]*x+hh[4]*y+hh[5])/w2];
     };
   }
+  /* 全图检测四角定位块：暗块连通域（面积/紧凑度过滤），按象限极值配对 */
+  function omrMarkers(gr){
+    var w=gr.w,h=gr.h;
+    // 先缩到 DW 宽做连通域，速度快且抗噪
+    var DW=420, sc=w/DW, DH=Math.max(1,Math.round(h/sc));
+    var c=document.createElement('canvas');c.width=DW;c.height=DH;
+    var g=c.getContext('2d',{willReadFrequently:true});
+    // 用离屏画布从原始灰度重采样
+    var tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;
+    var tg=tmp.getContext('2d');var id=tg.createImageData(w,h);
+    for(var i=0,j=0;i<w*h;i++,j+=4){var v=Math.max(0,Math.min(255,gr.g[i]|0));id.data[j]=v;id.data[j+1]=v;id.data[j+2]=v;id.data[j+3]=255;}
+    tg.putImageData(id,0,0);
+    g.drawImage(tmp,0,0,w,h,0,0,DW,DH);
+    var d=g.getImageData(0,0,DW,DH).data, gray=new Float32Array(DW*DH);
+    for(var k=0,l=0;k<gray.length;k++,l+=4) gray[k]=d[l];
+    var N=DW*DH;
+    // 局部均值（积分图）
+    var IW=DW+1,I=new Float64Array(IW*(DH+1));
+    for(var y=0;y<DH;y++){var rs=0;for(var x=0;x<DW;x++){rs+=gray[y*DW+x];I[(y+1)*IW+(x+1)]=I[y*IW+(x+1)]+rs;}}
+    var rw=Math.max(10,Math.round(DW*0.035));
+    function mean(x,y){var x0=Math.max(0,x-rw),x1=Math.min(DW-1,x+rw),y0=Math.max(0,y-rw),y1=Math.min(DH-1,y+rw);var s2=I[(y1+1)*IW+(x1+1)]-I[y0*IW+(x1+1)]-I[(y1+1)*IW+x0]+I[y0*IW+x0];return s2/((x1-x0+1)*(y1-y0+1));}
+    var mask=new Uint8Array(N);
+    for(var y2=0;y2<DH;y2++)for(var x2=0;x2<DW;x2++){var v2=gray[y2*DW+x2],m2=mean(x2,y2);if(v2<m2-26&&v2<115)mask[y2*DW+x2]=1;}
+    // 连通域（4 邻域）
+    var lab=new Int32Array(N).fill(-1), blobs=[];
+    var stack=new Int32Array(N);
+    for(var p=0;p<N;p++){
+      if(!mask[p]||lab[p]>=0)continue;
+      var bi=blobs.length, top=0;stack[top++]=p;lab[p]=bi;
+      var area=0,minx=DW,maxx=0,miny=DH,maxy=0,sx=0,sy=0;
+      while(top>0){
+        var q=stack[--top];var qy=(q/DW)|0,qx=q-qy*DW;
+        area++;sx+=qx;sy+=qy;
+        if(qx<minx)minx=qx;if(qx>maxx)maxx=qx;if(qy<miny)miny=qy;if(qy>maxy)maxy=qy;
+        if(qx>0&&mask[q-1]&&lab[q-1]<0){lab[q-1]=bi;stack[top++]=q-1;}
+        if(qx<DW-1&&mask[q+1]&&lab[q+1]<0){lab[q+1]=bi;stack[top++]=q+1;}
+        if(qy>0&&mask[q-DW]&&lab[q-DW]<0){lab[q-DW]=bi;stack[top++]=q-DW;}
+        if(qy<DH-1&&mask[q+DW]&&lab[q+DW]<0){lab[q+DW]=bi;stack[top++]=q+DW;}
+      }
+      var bw=maxx-minx+1,bh=maxy-miny+1,fill=area/(bw*bh),asp=bw/bh;
+      blobs.push({x:sx/area,y:sy/area,area:area,bw:bw,bh:bh,fill:fill,asp:asp});
+    }
+    // 定位块：面积 28~400（DW=420 下 30px 块约 10px→面积~90），紧凑（fill≥0.5），近似方形
+    var cands=blobs.filter(function(b){return b.area>=26&&b.area<=420&&b.fill>=0.5&&b.asp>=0.55&&b.asp<=1.8;});
+    if(cands.length<4) return null;
+    // 四角极值配对（在 DW 坐标下）
+    var tl=null,tr=null,bl=null,br=null;
+    cands.forEach(function(b){
+      var s1=b.x+b.y, s2=(DW-b.x)+b.y, s3=b.x+(DH-b.y), s4=(DW-b.x)+(DH-b.y);
+      if(!tl||s1<tl.s) tl={s:s1,b:b};
+      if(!tr||s2<tr.s) tr={s:s2,b:b};
+      if(!bl||s3<bl.s) bl={s:s3,b:b};
+      if(!br||s4<br.s) br={s:s4,b:b};
+    });
+    if(!tl||!tr||!bl||!br) return null;
+    // 基本几何校验：不重复且成合理四边形
+    var pts=[tl.b,tr.b,bl.b,br.b];
+    for(var a=0;a<4;a++)for(var b2=a+1;b2<4;b2++) if(Math.abs(pts[a].x-pts[b2].x)<3&&Math.abs(pts[a].y-pts[b2].y)<3) return null;
+    if(tl.b.x>=tr.b.x||bl.b.x>=br.b.x||tl.b.y>=bl.b.y||tr.b.y>=br.b.y) return null;
+    return {tl:{x:tl.b.x*sc,y:tl.b.y*sc},tr:{x:tr.b.x*sc,y:tr.b.y*sc},bl:{x:bl.b.x*sc,y:bl.b.y*sc},br:{x:br.b.x*sc,y:br.b.y*sc}};
+  }
   /* 鲁棒定位：返回四角映射函数 + 纸面框 */
   function omrLocate(gr){
     var thr=omrOtsu(gr),ig=omrIntegral(gr),pp=omrPaper(gr,thr);
-    var pageW=pp.x1-pp.x0+1,pageH=pp.y1-pp.y0+1;
-    if(pageW<gr.w*0.3||pageH<gr.h*0.2) return null;
-    // 设计纸面坐标：定位块中心 (43,75) (1197,75) (43,1679) (1197,1679)
-    var corners=[['tl',43,75],['tr',1197,75],['bl',43,1679],['br',1197,1679]];
-    var got=[];
-    for(var i=0;i<4;i++){
-      var c=omrFindCorner(gr,ig,pp.x0,pp.x1,pp.y0,pp.y1,corners[i][0],pageW,pageH);
-      if(!c) return null;
-      got.push(c);
-    }
+    var mk=omrMarkers(gr);
+    if(!mk) return null;
+    // 设计坐标下定位块中心：左上(43,75) 右上(1197,75) 左下(43,1679) 右下(1197,1679)
     var src=[[43,75],[1197,75],[43,1679],[1197,1679]];
-    var dst=[[got[0].x,got[0].y],[got[1].x,got[1].y],[got[2].x,got[2].y],[got[3].x,got[3].y]];
+    var dst=[[mk.tl.x,mk.tl.y],[mk.tr.x,mk.tr.y],[mk.bl.x,mk.bl.y],[mk.br.x,mk.br.y]];
     var map=omrHomography(src,dst);
     if(!map) return null;
-    return {map:map,corners:got,paper:pp,thr:thr};
+    return {map:map,corners:mk,paper:pp,thr:thr};
   }
   function runOmr() {
     if(!state.imageLoaded||!originalImage)return;
