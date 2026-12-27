@@ -1,4 +1,4 @@
-﻿"""Run Blender 4.5 in background mode with --python tools/build_cells.py.
+﻿"""Run Blender 3.6 or newer in background mode with --python tools/build_cells.py.
 References: 7th grade biology, volume 1, fig. 1-12 p.21 / fig. 1-13 p.26.
 Coordinates below are Y up with the camera toward +Z. No source textures.
 """
@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1] / 'assets' / 'models'
 TAU = 2*pi
 palette = {
     'membrane':'ED956C', 'membraneCut':'FFC792', 'cytosol':'E9A158',
-    'matrix':'F7C37C', 'granules':'D28542', 'nucleus':'774494',
+    'matrix':'E9B477', 'granules':'C47941',
+    'reticulum':'829FBA', 'ribosomes':'414A75', 'golgi':'C67575', 'vesicles':'EA9491', 'nucleus':'774494',
     'nuclearCut':'B580C7', 'nucleolus':'54225E', 'pores':'D9ADDE',
     'mitochondria':'AC313B', 'cristae':'FFAA6E', 'mitoCut':'ED5858',
     'wall':'52854C', 'wallCut':'A5C960', 'plasma':'EDE49C',
@@ -86,6 +87,39 @@ def organelle(x,z,angle,green=False):
     else:
         tube('cristae',[local(-.73+1.46*i/44,.62*sin(i*pi*9/44),.107) for i in range(45)],.010)
 
+def membranes():
+    # Rough ER sheets along the nuclear envelope and ribosomes on their surface.
+    for j in range(4):
+        def arc(t):
+            a = -.67+1.91*t
+            r = .495+j*.078+.02*sin(11*t+j)
+            return V((-.50+r*cos(a),.095+.022*sin(8*t+j),-.36+r*sin(a)))
+        tube('reticulum',[arc(i/32) for i in range(33)],.033,segments=8)
+        for i in range(9):
+            shell('ribosomes',arc((i+.5)/9)+V((0,.034,0)),(.017,)*3,8)
+    # Flattened cisternae with small detached transport vesicles.
+    for j in range(5):
+        def curve(v):
+            return V((v.x,v.y,v.z+.52*v.x*v.x))
+        shell('golgi',(.39,.08+j*.02,.29+j*.072),(.325-.021*j,.042,.048),24,warp=curve)
+    for x,z,r in [(.08,.58,.054),(.18,.69,.032),(.69,.61,.046),(.74,.52,.032)]:
+        shell('vesicles',(x,.10,z),(r,)*3,12)
+
+def particles(plant):
+    # Use deterministic spacing, keeping the cutaway and organelles readable.
+    for i in range(160):
+        r = 1.17*sqrt((i+.5)/160)
+        a = i*2.39996
+        x,z = r*cos(a),r*sin(a)
+        if plant:
+            if ((x+.3)/.85)**2+(z/.58)**2<1 or (x-.47)**2+(z+.5)**2<.22: continue
+            y = .035-.065*r
+        else:
+            if (x+.5)**2+(z+.36)**2<.25: continue
+            y = .034*(1-(r/1.3)**2)+.028*sin(5*a+.3)*r
+        rr=.009+.006*(i%4)/3
+        shell('granules',(x,y,z),(rr,)*3,8)
+
 def animal():
     def rim(u):
         a = TAU*u
@@ -95,6 +129,8 @@ def animal():
     grid('matrix',72,15,lambda u,v:rim(u)*v+V((0,.03*(1-v*v),0)))
     tube('membraneCut',[rim(i/72) for i in range(72)],.026,True,8)
     nucleus(V((-.50,.16,-.36)),.47,.55)
+    membranes()
+    particles(False)
     for x,z,a in [(-.93,.42,1.1),(.05,.96,.1),(.94,.36,1.95),(.66,-.54,.97),(.10,-.93,-.23)]:
         organelle(x,z,a)
 
@@ -117,12 +153,14 @@ def plant():
         p = contour(i/6)
         shell('wall',p*1.013+V((0,-.34,0)),(.08,.36,.075),16)
     nucleus(V((.47,.14,-.50)),.415,-.33)
+    particles(True)
     def kidney(v):
         return V((v.x,v.y*(1-.28*v.x),v.z-.46*v.x*v.x+.39*v.x))
     shell('vacuole',(-.30,.045,.035),(.75,.39,.52),48,warp=kidney)
     for x,z,a in [(-.96,.30,1.1),(-.12,.82,.05),(.86,.24,1.3),(-.57,-.82,-.65)]:
         organelle(x,z,a)
     organelle(.49,.72,-.38,True)
+    organelle(-.99,-.39,1.28,True)
     organelle(-.63,.71,.75,True)
 
 def export(id):

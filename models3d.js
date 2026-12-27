@@ -63,17 +63,17 @@ function boot() {
   const stage = new THREE.Group(); scene.add(stage);
   const pedestal = new THREE.Mesh(
     new THREE.CylinderGeometry(1.9, 2.05, 0.16, 64),
-    new THREE.MeshStandardMaterial({ color: 0x18302a, roughness: 0.55, metalness: 0.32 })
+    new THREE.MeshStandardMaterial({ color: 0x21453f, roughness: 0.55, metalness: 0.32 })
   );
   pedestal.position.y = -0.1; pedestal.receiveShadow = true; stage.add(pedestal);
   const rimRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.93, 0.012, 12, 72),
-    new THREE.MeshBasicMaterial({ color: 0x286958 })
+    new THREE.MeshBasicMaterial({ color: 0x658e7e })
   );
   rimRing.rotation.x = Math.PI / 2; rimRing.position.y = -0.018; stage.add(rimRing);
   const innerRing = new THREE.Mesh(
     new THREE.RingGeometry(0.6, 0.64, 64),
-    new THREE.MeshBasicMaterial({ color: 0x3f7a62, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x528572, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
   );
   innerRing.rotation.x = -Math.PI / 2; innerRing.position.y = 0.012; stage.add(innerRing);
 
@@ -1987,29 +1987,48 @@ function boot() {
       '细胞质': [.48, .01, .40], '细胞膜': [-1.48, -.015, 0], '细胞壁': [.80, -.23, 1.19]
     }
   };
-  function loadGLB(id) {
+  function loadGLB(id,retry=false) {
     if (pendingGLB.has(id)) return pendingGLB.get(id);
-    const task = import('./vendor/GLTFLoader.js').then(function (mod) {
-      return new Promise(function (res) {
-        new mod.GLTFLoader().load('assets/models/' + id + '.glb?v=2', function (gltf) {
-          gltf.scene.traverse(function (o) {
-            if (!o.isMesh || !o.material) return;
-            const m = o.material;
-            o.castShadow = true; o.receiveShadow = true;
-            if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-            // Reuse Blender's matte PBR materials and shared primitives.
-            m.roughness = Math.max(.44, m.roughness);
-            m.depthWrite = m.opacity > .88;
-          });
-          remember(id, gltf.scene);
-          res(gltf.scene);
-        }, undefined, function () { res(null); });
+    const path='assets/models/'+id+'.glb?v=4';
+    const controller=new AbortController();
+    let timer;
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>{controller.abort();reject(Error('timeout'));},35000);
+    });
+    const fetchModel=async()=>{
+      const url=retry?path+'&retry='+Date.now():path;
+      const res=await fetch(url,{signal:controller.signal});
+      if(!res.ok)throw Error('Model HTTP '+res.status);
+      return res.arrayBuffer();
+    };
+    const moduleURL='./vendor/GLTFLoader.js'+(retry?'?retry='+Date.now():'');
+    const request=Promise.all([import(moduleURL),fetchModel()]).then(([mod,bytes])=>
+      new mod.GLTFLoader().parseAsync(bytes,'assets/models/'));
+    const task=Promise.race([request,timeout]).then(({scene})=>{
+      scene.traverse(o=>{
+        if(!o.isMesh||!o.material)return;
+        const m=o.material;
+        o.castShadow=true;o.receiveShadow=true;
+        if(m.map)m.map.colorSpace=THREE.SRGBColorSpace;
+        m.roughness=Math.max(.44,m.roughness);
+        m.depthWrite=m.opacity>.88;
       });
-    }).catch(() => null).finally(() => pendingGLB.delete(id));
-    pendingGLB.set(id, task);
+      remember(id,scene);
+      return scene;
+    }).catch(()=>null).finally(()=>{
+      clearTimeout(timer);
+      pendingGLB.delete(id);
+    });
+    pendingGLB.set(id,task);
     return task;
   }
 
+  const assetState=document.createElement('button');
+  assetState.className='model-asset-state';
+  assetState.type='button';
+  assetState.setAttribute('aria-live','polite');
+  assetState.hidden=true;
+  document.getElementById('modelStage').append(assetState);
   function select(index, upgrade = false) {
     const meta = META[index]; if (!meta) return;
     if (!upgrade && api.current === index && currentGroup) return;
@@ -2026,6 +2045,7 @@ function boot() {
     let parts = [];
     const cached = glbCache.get(meta.id);
     if (cached) {
+      assetState.hidden=true;
       parts = glbParts[meta.id];
       g.userData.cachedGLB = true;
       remember(meta.id, cached);
@@ -2034,12 +2054,25 @@ function boot() {
       parts = builder ? builder(g) : [];
       const anchors = glbAnchors[meta.id] || {};
       glbParts[meta.id] = parts.map(p => anchors[p.loc] ? { ...p, p: anchors[p.loc] } : p);
+      if(meta.id==='animal-cell')glbParts[meta.id].push(
+        {loc:'粗面内质网',desc:'膜表面附着核糖体，参与分泌蛋白等的合成和初步加工。',p:[.18,.14,-.32]},
+        {loc:'高尔基体',desc:'由多层扁平的膜囊组成，参与蛋白质等物质的加工、分类和运输。',p:[.40,.18,.49]}
+      );
       // Avoid issuing one request per tap while skipping through a long selection.
-      loadTimer = setTimeout(() => {
-        loadGLB(meta.id).then(src => {
-          if (src && currentGroup === g) select(index, true);
+      const request=(retry=false)=>{
+        assetState.hidden=false;
+        assetState.disabled=true;
+        assetState.textContent='正在载入精细模型…';
+        loadGLB(meta.id,retry).then(src=>{
+          if(currentGroup!==g)return;
+          if(src)return select(index,true);
+          assetState.disabled=false;
+          assetState.textContent='当前为简版 · 重试精细模型';
         });
-      }, 100);
+      };
+      assetState.hidden=true;
+      assetState.onclick=()=>request(true);
+      loadTimer=setTimeout(request,100);
     }
     // 居中并放在底座上
     const box = new THREE.Box3().setFromObject(g);
@@ -2049,6 +2082,7 @@ function boot() {
     stage.add(g); currentGroup = g;
     canvas.dataset.model = meta.id;
     canvas.dataset.asset = g.userData.cachedGLB ? 'glb' : 'procedural';
+    canvas.setAttribute('aria-label',meta.name+(g.userData.cachedGLB?' · Blender 精细模型':' · 简版示意'));
     redraw = true;
     renderer.shadowMap.needsUpdate = true;
     currentModel = { id: meta.id, name: meta.name, parts: parts };

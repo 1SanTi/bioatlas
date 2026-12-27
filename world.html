@@ -5,27 +5,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<meta name="theme-color" content="#f2f7f2">
-<title>教具工作台 — 芽镜 BioAtlas</title>
+<meta name="theme-color" content="#f3f7f2">
+<title>教具工作台 — BIoatlas</title>
 <link rel="stylesheet" href="style.css?v=61">
 
 <link rel="preload" as="script" href="data.js?v=13">
-<link rel="preload" as="script" href="app.js?v=70">
+<link rel="preload" as="script" href="app.js?v=71">
 <link rel="preload" as="script" href="exam-data.js?v=9">
-<link rel="preload" as="script" href="shelf.js?v=26">
-<link rel="icon" href="bud.svg">
+<link rel="preload" as="script" href="shelf.js?v=27">
+<link rel="icon" href="bud.svg?v=3">
 <link rel="stylesheet" href="motion.css?v=12">
 <link rel="stylesheet" href="reader-polish.css?v=12">
 <link rel="stylesheet" href="models-polish.css?v=12">
+<link rel="stylesheet" href="palette.css?v=3">
 </head>
 <body class="room">
-<div class="boot" role="status"><img src="bud.svg" width="52" height="52" alt="">正在打开教具工作台</div>
+<div class="boot" role="status"><img src="bud.svg?v=3" width="52" height="52" alt="">正在打开教具工作台</div>
 <script>document.addEventListener('DOMContentLoaded',()=>document.querySelector('.boot').remove());</script>
 
 <header class="top" id="top">
   <a class="brand" href="index.html">
-    <img width="35" height="35" src="bud.svg" alt="">
-    <span class="brand-text"><b>芽镜</b><small>BIOATLAS</small></span>
+    <img width="35" height="35" src="bud.svg?v=3" alt="">
+    <span class="brand-text"><b>BIoatlas</b></span>
   </a>
   <nav class="nav" id="navTabs">
     <button class="nav-btn on" data-panel="0" type="button">教材书桌</button>
@@ -123,9 +124,9 @@
     <div class="exam-wrap" id="examWrap">
       <div class="exam-head">
         <div class="exam-head-main">
-          <span class="s-kicker dark">SHELF · 资料与试卷</span>
+          <span class="s-kicker dark">试卷与教学资料</span>
           <h2>考试中心</h2>
-          <p>试卷、课标与教研资料，按目录收纳，点开即读。</p>
+          <p>按学段和类别查找试卷、课标与教研资料。</p>
                 </div>
         <div class="exam-actions">
           <a class="btn-paper ghost" href="assessment.html#/design" style="text-decoration:none">新建作业</a>
@@ -469,9 +470,9 @@
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
 <script src="data.js?v=13"></script>
-<script src="app.js?v=70"></script>
+<script src="app.js?v=71"></script>
 <script src="exam-data.js?v=9"></script>
-<script src="shelf.js?v=26"></script>
+<script src="shelf.js?v=27"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>

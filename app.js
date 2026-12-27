@@ -1,5 +1,5 @@
 /* ============================================================
-   活页课本 · 芽镜 — app
+   活页课本 · BIoatlas — app
    ============================================================ */
 (function () {
   'use strict';
@@ -1186,8 +1186,8 @@
   /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
   var MOD3D = {
     0: { file: 'scene3d.js?v=40', name: '3D 书桌' },
-    1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
-    2: { file: 'models3d.js?v=21', name: '3D 模型库' }
+    1: { file: 'lab3d.js?v=13', name: '3D 实验室' },
+    2: { file: 'models3d.js?v=22', name: '3D 模型库' }
   };
   var load3dState = {};
   function load3dEl(k) {
@@ -1522,7 +1522,7 @@
                    view.cat && view.cat !== '__all' && m.cat !== view.cat) return '';
         n++;
         return '<button type="button" class="mp-row'+(cur===i?' on':'')+'" data-mp-act="pick" data-i="'+i+'" aria-pressed="'+(cur===i)+'">' +
-          '<span class="mp-row-ico" aria-hidden="true">'+esc(m.icon || '◉')+'</span>' +
+          '<span class="mp-row-ico" aria-hidden="true"><img src="assets/model-previews/'+encodeURIComponent(m.id)+'.webp" loading="lazy" alt=""></span>' +
           '<span class="mp-row-main"><b>'+esc(m.name)+'</b><small title="'+esc(m.book)+'">'+esc(m.book)+'</small></span>' +
           '<span class="mp-check">'+(cur===i?'✓':'')+'</span></button>';
       }).join('') || '<div class="mp-empty">没有找到模型，请换个关键词。</div>';
@@ -1549,7 +1549,10 @@
     function paintNow() {
       var m = defs[cur]; if (!m) return;
       if (nowEl) nowEl.textContent = m.name;
-      if (subEl) subEl.textContent = (cur + 1) + ' / ' + defs.length;
+      if (subEl) {
+        const asset = $('#modelCanvas').dataset.asset;
+        subEl.textContent = (cur + 1) + ' / ' + defs.length + (asset === 'glb' ? ' · 精细版' : ' · 简版');
+      }
     }
     function paintInfo(meta, parts, index) {
       if (!infoBox) return;

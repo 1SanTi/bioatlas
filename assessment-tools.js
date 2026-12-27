@@ -135,7 +135,7 @@ window.BioTools=function(ctx){
     feedback(c.model+' · '+result.join(' ｜ ')+(warn?'':'。如修改了配置，请保存设置。'),warn);
   };
   actions['test-vision']=()=>probe(true);
-  actions.backup=async()=>download('芽镜-'+B.day()+'.bioatlas',await run('正在打包原件',()=>Store.backup(ctx.book),false));
+  actions.backup=async()=>download('BIoatlas-'+B.day()+'.bioatlas',await run('正在打包原件',()=>Store.backup(ctx.book),false));
   ctx.changes.push(async el=>{
     if(el.id!=='restore'||!el.files.length)return;
     const file=el.files[0];el.value='';

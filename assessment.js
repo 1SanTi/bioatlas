@@ -1,4 +1,4 @@
-/* 芽镜 · 教师工作台。路由只记录随机 ID，便于刷新、前进和后退。 */
+/* BIoatlas · 教师工作台。路由只记录随机 ID，便于刷新、前进和后退。 */
 (function (B, Store, U, Reports) {
   'use strict';
   const {$,$$,esc,icon,button,tool,link,field,area,select,check,search,option,tag,tile,head,caption,panel,empty,hint,
@@ -106,7 +106,7 @@
     $('.side-foot a').classList.toggle('current',current==='settings');
     const back = page==='class' ? ['classes','班级管理'] : page==='job' ? ['jobs','我的作业'] : page==='review' ? ['job/'+route[1],'作业详情'] : null;
     $('#crumb').innerHTML = `<a href="#/home">教师工作台</a>${icon('next')}${back?`<a href="#/${esc(back[0])}">${back[1]}</a>${icon('next')}`:''}<strong>${names[page]}</strong>`;
-    document.title = (job()?.title || names[page]) + ' · 教师工作台 — 芽镜';
+    document.title = (job()?.title || names[page]) + ' · 教师工作台 — BIoatlas';
   }
   function render(reset=false) {
     nav();

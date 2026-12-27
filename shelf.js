@@ -743,6 +743,26 @@
       var box = card.querySelector('.doc-thumb');
       var f = findFile(id);
       if (!box || !f) return;
+      if (f.builtin && f.kind === 'pdf' && f.code) {
+        var preview = document.createElement('img');
+        preview.alt = '';
+        preview.loading = 'lazy';
+        preview.decoding = 'async';
+        preview.onerror = function () {
+          preview.remove();
+          if (box.isConnected) queuePdfThumb(f, box);
+        };
+        preview.src = 'assets/paper-previews/' + encodeURIComponent(f.code) + '.webp';
+        box.prepend(preview);
+        return;
+      }
+      if (f.kind === 'docx' || f.kind === 'doc') {
+        box.classList.add('word-preview');
+        var title = document.createElement('strong');
+        title.textContent = f.name.replace(/\.docx?$/i, '');
+        box.appendChild(title);
+        return;
+      }
       if (thumbCache[id]) { paintThumb(box, thumbCache[id]); return; }
       if (f.kind === 'image') {
         var url = urlFor(f);

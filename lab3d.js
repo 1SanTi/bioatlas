@@ -42,8 +42,8 @@ function boot() {
   renderer.toneMappingExposure = 1.16;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x24493d);
-  scene.fog = new THREE.Fog(0x24493d, 14, 30);
+  scene.background = new THREE.Color(0x183832);
+  scene.fog = new THREE.Fog(0x183832, 14, 30);
 
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 60);
 
@@ -69,17 +69,17 @@ function boot() {
 
   /* ---------- 实验台 ---------- */
   const bench = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7d5a36, roughness: 0.72, metalness: 0.04 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x806549, roughness: 0.72, metalness: 0.04 });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(12, 0.32, 8), wood);
   slab.position.y = -0.17; slab.receiveShadow = true; bench.add(slab);
   const matTop = new THREE.Mesh(
     new THREE.BoxGeometry(8.4, 0.035, 5.2),
-    new THREE.MeshStandardMaterial({ color: 0x2f5445, roughness: 0.9, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ color: 0x37574e, roughness: 0.9, metalness: 0.05 })
   );
   matTop.position.y = 0.005; matTop.receiveShadow = true; bench.add(matTop);
   const matEdge = new THREE.Mesh(
     new THREE.BoxGeometry(8.44, 0.012, 5.24),
-    new THREE.MeshStandardMaterial({ color: 0x3f725d, roughness: 0.6, metalness: 0.2 })
+    new THREE.MeshStandardMaterial({ color: 0x4b7464, roughness: 0.6, metalness: 0.2 })
   );
   matEdge.position.y = 0.012; matEdge.receiveShadow = true; bench.add(matEdge);
   scene.add(bench);
@@ -91,7 +91,7 @@ function boot() {
 
   /* ---------- 材质库 ---------- */
   const M = {
-    dark: () => new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.46, metalness: 0.55 }),
+    dark: () => new THREE.MeshStandardMaterial({ color: 0x414952, roughness: 0.46, metalness: 0.55 }),
     steel: () => new THREE.MeshStandardMaterial({ color: 0x9ba4ab, roughness: 0.3, metalness: 0.85 }),
     brass: () => new THREE.MeshStandardMaterial({ color: 0xc6a458, roughness: 0.38, metalness: 0.8 }),
     glass: () => new THREE.MeshStandardMaterial({
