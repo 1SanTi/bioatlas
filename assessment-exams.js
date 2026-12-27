@@ -30,12 +30,37 @@ window.BioExams=function(ctx){
   const refresh=()=>{$('#paper-results').innerHTML=list($('#paper-query').value,$('#paper-category').value);};
   inputs.push(el=>{if(el.id==='paper-query')refresh();});
   changes.push(el=>{if(el.id==='paper-category')refresh();});
-  async function fetchPaper(f,signal){
-    const res=await fetch(f.url,{signal});
-    if(!res.ok)throw Error('试卷下载失败，请稍后重试。');
-    const blob=await res.blob();
-    if(!(await blob.slice(0,5).text()).startsWith('%PDF-'))throw Error('试卷文件无效。');
-    return blob;
+  async function fetchPaper(f,signal,progress){
+    const urls=[f.url,'https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/'+f.url];
+    for(const [i,url] of urls.entries()){
+      const attempt=new AbortController();
+      const stop=()=>attempt.abort();
+      signal.throwIfAborted();
+      signal.addEventListener('abort',stop);
+      const timer=setTimeout(stop,i?60000:20000);
+      try{
+        const status=i?'正在从备用站点下载':'正在下载原卷';
+        progress(status+'…');
+        const res=await fetch(url,{signal:attempt.signal,credentials:'omit'});
+        if(!res.ok)throw Error('HTTP '+res.status);
+        const reader=res.body.getReader(),chunks=[];
+        let size=0;
+        while(true){
+          const {done,value}=await reader.read();
+          if(done)break;
+          chunks.push(value);size+=value.length;
+          progress(status+' · '+Math.ceil(size/1024)+' KB');
+        }
+        const blob=new Blob(chunks,{type:'application/pdf'});
+        if(await blob.slice(0,5).text()!=='%PDF-')throw Error('试卷文件无效');
+        return blob;
+      }catch(e){
+        signal.throwIfAborted();
+        if(i)throw Error('原卷下载失败，请检查网络后重试。');
+      }finally{
+        clearTimeout(timer);signal.removeEventListener('abort',stop);
+      }
+    }
   }
   async function include(f,items,meta,blob){
     await save(b=>{
@@ -53,7 +78,7 @@ window.BioExams=function(ctx){
   }
   actions['whole-paper']=async code=>{
     const f=find(code);
-    const blob=await ctx.run('正在载入原卷',signal=>fetchPaper(f,signal));
+    const blob=await ctx.run('正在载入原卷',(signal,progress)=>fetchPaper(f,signal,progress));
     const meta={id:B.id(),name:f.name,size:blob.size,type:'application/pdf',role:'paper',paper:f.code};
     await include(f,[],meta,blob);
   };
@@ -62,7 +87,7 @@ window.BioExams=function(ctx){
   };
   actions['choose-paper']=code=>preview(find(code),1,false);
   function preview(f,start,readonly){
-    let doc,loader,page=1,seq=0,closed=false;
+    let doc,loader,controller,page=start,seq=0,closed=false;
     const queue=[];
     const form=readonly?'':`<div class="paper-fields">
       ${field('no','原卷题号','','placeholder="如 3 或 26（1）" maxlength="28"')}
@@ -72,32 +97,34 @@ window.BioExams=function(ctx){
       ${field('max','分值',2,'type="number" min="0.01" step="0.01" required')}
       ${button('basket-add','加入选题篮','plus','outline')}<div id="basket"></div></div>`;
     dialog(title(f),`<div class="${readonly?'':'paper-grid'}"><div>
-      <div class="toolbar">${button('paper-prev','上一页')}<b id="page-no">正在读取试卷…</b>${button('paper-next','下一页')}</div>
+      <div class="toolbar">${button('paper-prev','上一页')}<b id="page-no" aria-live="polite">正在读取试卷…</b>${button('paper-next','下一页')}</div>
       <div id="pdf-page" class="pdf-page"></div></div>${form}</div>`,readonly?'':'带入备题草稿',readonly?null:async d=>{
         if(d.get('no').trim())add();
         if(!queue.length)throw Error('请填写原卷题号。');
         await include(f,queue);
-      },{wide:'wide paper-dialog',cleanup:()=>{closed=true;loader?.destroy();}});
+      },{wide:'wide paper-dialog',cleanup:()=>{closed=true;controller?.abort();loader?.destroy();}});
     const box=$('#pdf-page'), label=$('#page-no');
     async function show(n){
       if(!doc||closed||n<1||n>doc.numPages)return;
       const token=++seq;page=n;
       label.textContent=n+' / '+doc.numPages+' 页';
       box.textContent='正在加载…';
-      const p=await doc.getPage(n);
-      const cv=document.createElement('canvas'),vp=p.getViewport({scale:1400/p.getViewport({scale:1}).width});
-      cv.width=vp.width;cv.height=vp.height;
-      await p.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
-      if(token!==seq||closed)return;
-      box.replaceChildren(cv);box.scrollTop=0;
-      cv.onclick=()=>cv.classList.toggle('large');
-      const content=await p.getTextContent();
-      if(token!==seq||closed)return;
-      const text=content.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').trim();
-      if(!readonly&&text){
-        const details=document.createElement('details');details.innerHTML='<summary>从本页复制题干</summary><pre class="preserve"></pre>';
-        $('pre',details).textContent=text;box.prepend(details);
-      }
+      try{
+        const p=await doc.getPage(n);
+        const cv=document.createElement('canvas'),vp=p.getViewport({scale:1400/p.getViewport({scale:1}).width});
+        cv.width=vp.width;cv.height=vp.height;
+        await p.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+        if(token!==seq||closed)return;
+        box.replaceChildren(cv);box.scrollTop=0;
+        cv.onclick=()=>cv.classList.toggle('large');
+        const content=await p.getTextContent().catch(()=>({items:[]}));
+        if(token!==seq||closed)return;
+        const text=content.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').trim();
+        if(!readonly&&text){
+          const details=document.createElement('details');details.innerHTML='<summary>从本页复制题干</summary><pre class="preserve"></pre>';
+          $('pre',details).textContent=text;box.prepend(details);
+        }
+      }catch(e){if(token===seq&&!closed)controller.abort();}
     }
     actions['paper-prev']=()=>show(page-1);
     actions['paper-next']=()=>show(page+1);
@@ -117,12 +144,39 @@ window.BioExams=function(ctx){
     }
     actions['basket-add']=add;
     actions['basket-remove']=i=>{queue.splice(Number(i),1);draw();};
-    (async()=>{
-      const pdf=await import('./vendor/pdfjs/pdf.min.mjs');
-      pdf.GlobalWorkerOptions.workerSrc='./vendor/pdfjs/pdf.worker.min.mjs';
+    let tries=0;
+    async function load(){
+      const current=controller=new AbortController();
+      current.signal.addEventListener('abort',retry,{once:true});
+      const timer=setTimeout(()=>current.abort(),90000);
+      const progress=msg=>{if(!closed&&!current.signal.aborted)label.textContent=msg;};
+      box.replaceChildren();
+      try{
+        const suffix=tries++?'?retry='+Date.now():'';
+        const [pdf,blob]=await Promise.all([
+          import('./vendor/pdfjs/pdf.min.mjs'+suffix),
+          fetchPaper(f,current.signal,progress).then(file=>{progress('正在准备阅读器…');return file;})
+        ]);
+        current.signal.throwIfAborted();
+        pdf.GlobalWorkerOptions.workerSrc='./vendor/pdfjs/pdf.worker.min.mjs'+suffix;
+        progress('正在解析原卷…');
+        const data=await blob.arrayBuffer();
+        current.signal.throwIfAborted();
+        loader=pdf.getDocument({data,isEvalSupported:false,useSystemFonts:true});
+        doc=await loader.promise;
+        current.signal.throwIfAborted();
+        await show(Math.min(page,doc.numPages));
+      }catch(e){
+        if(!current.signal.aborted)current.abort();
+      }finally{clearTimeout(timer);}
+    }
+    function retry(){
       if(closed)return;
-      loader=pdf.getDocument({url:f.url,isEvalSupported:false,useSystemFonts:true});
-      doc=await loader.promise;await show(Math.min(start,doc.numPages));
-    })().catch(()=>{if(!closed)label.textContent='原卷加载失败，请稍后重试';});
+      ++seq;doc=null;loader?.destroy();loader=null;
+      label.textContent='原卷加载失败或超时';
+      box.innerHTML=button('retry-paper','重新加载','file','outline');
+    }
+    actions['retry-paper']=load;
+    load();
   }
 };

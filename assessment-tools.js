@@ -19,10 +19,10 @@ window.BioTools=function(ctx){
         <strong>批改关注点</strong><div class="actions">${AI.dimensions.map(d=>check('dims',d,c.dims.includes(d),'value="'+d+'"')).join('')}</div>
         ${check('auto','上传后自动发送答卷给模型进行初评',c.auto)}
         ${hint('开启后会发送试题、评分标准、学生作答及原卷影像。请先确认授权并遮挡个人信息，教师复核后才计入报告。','','warn')}
-        <div class="actions">${button('test-ai','测试连接','sparkles')}${button('test-vision','图片测试','scan')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div><div id="ai-result" role="status" hidden></div></form>`,
+        <div class="actions">${button('test-ai','测试连接','sparkles')}${button('test-grade','样题批改','pen')}${button('test-vision','图片测试','scan')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div><div id="ai-result" role="status" hidden></div></form>`,
         tag(c.auto?'自动批改已开启':c.key?'手动调用':'仅本机',c.auto?'green':'gray'))}
       <div class="stack">${panel('连接说明',`<p>填写兼容服务的版本地址或完整端点。浏览器直接请求接口，服务需允许跨域访问。仅本机服务可使用 HTTP。</p>
-        <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，图片测试只发随机数字图。手写试卷需要通过图片识别，每次最多 12 页。选择题按参考答案计分，解答题允许部分得分。</p>
+        <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，样题批改只发虚拟题目与作答，图片测试只发随机数字图。手写试卷需要通过图片识别，每次最多 12 页。选择题按参考答案计分，解答题允许部分得分。</p>
         <p>接口地址、模型名和关注点保存在本机。密钥不随备份导出，请勿在公共设备填写长期密钥。</p>`)}
       ${panel('本机数据与备份',`<p>${ctx.book.classes.length} 个班级 · ${ctx.book.jobs.length} 份作业 · ${Store.filesOf(ctx.book).length} 份原件</p>
         <p>数据只保存在当前网站和浏览器，清理网站数据前请备份。备份包含名单、原件和成绩，请妥善保管。</p>
@@ -94,6 +94,17 @@ window.BioTools=function(ctx){
     }catch(e){feedback(e.message,true);}
   }
   actions['test-ai']=()=>probe(false);
+  actions['test-grade']=async()=>{
+    const c=settings();
+    try{
+      AI.validate(c);
+      const q=B.question({kind:'text',prompt:'植物细胞中进行光合作用的主要细胞器是什么？',ref:'叶绿体',max:2});
+      const sub=B.submission('1. 叶绿体');
+      await run('批改虚拟样题',signal=>AI.grade(c,{items:[q]},sub,signal));
+      const mark=sub.marks[q.id];
+      feedback('样题批改 · '+c.model+' · 作答「叶绿体」 · 得分 '+mark.score+'/2（预期 2 分） '+mark.note,mark.score!==2);
+    }catch(e){feedback(e.message,true);}
+  };
   actions['test-vision']=()=>probe(true);
   actions.backup=async()=>download('生命经纬-'+B.day()+'.bioatlas',await run('正在打包原件',()=>Store.backup(ctx.book),false));
   ctx.changes.push(async el=>{
