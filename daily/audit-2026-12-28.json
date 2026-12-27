@@ -1,0 +1,105 @@
+{
+  "date": "2026-12-28",
+  "auditor": "source-auditor",
+  "sources": [
+    {
+      "org": "科技日报（中国科技网）",
+      "title": "第二届都市农业科技发展大会在湖南长沙举行（记者 俞慧友）",
+      "url": "https://www.stdaily.com/web/gdxw/2026-12/27/content_636787.html",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 32856 bytes / title=第二届都市农业科技发展大会在湖南长沙举行"
+    },
+    {
+      "org": "人民网湖南频道",
+      "title": "第二届都市农业科技发展大会在湖南长沙开幕（记者 向宇）",
+      "url": "http://hn.people.com.cn/n2/2026/1227/c336521-41791077.html",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 31933 bytes / title=第二届都市农业科技发展大会在湖南长沙开幕"
+    },
+    {
+      "org": "中国科学院天津工业生物技术研究所（科普栏目转载《人民日报》，2020-11-18）",
+      "title": "【人民日报】合成生物学：生命科学的“利器”（作者：赵国屏）",
+      "url": "https://tib.cas.cn/kxcb/kpwz/202410/t20241014_7399372.html",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 136795 bytes / title=合成生物学：生命科学的“利器”----中国科学院天津工业生物技术研究所"
+    },
+    {
+      "org": "江南大学新闻网（转载《中国食品报》）",
+      "title": "细胞工厂造新食，合成生物学重塑食品制造版图",
+      "url": "https://news.jiangnan.edu.cn/info/1081/110904.htm",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 35496 bytes / title=细胞工厂造新食，合成生物学重塑食品制造版图-江南大学新闻网"
+    },
+    {
+      "org": "Plants（MDPI，2026；Europe PMC PMID 41829807）",
+      "title": "Kim SH 等：Effects of LED Light Combinations on the Growth and Storage Stability of Ipomoea aquatica in a Plant Factory System（DOI: 10.3390/plants15050776）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:41829807&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 1075 bytes / title="
+    },
+    {
+      "org": "Annals of Botany（Oxford Academic，2026；Europe PMC PMID 41797718）",
+      "title": "Levine CP 等：Far-red light in early growth stages boosts lettuce biomass and preserves anthocyanins（DOI: 10.1093/aob/mcag031）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:41797718&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 1040 bytes / title="
+    },
+    {
+      "org": "Plant, Cell & Environment（Wiley，2026；Europe PMC PMID 43162242）",
+      "title": "Zhou K 等：Research Progress and Biopharmaceutical Prospects of Duckweed as a Recombinant Protein Expression Bioreactor（DOI: 10.1111/pce.71110）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:43162242&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 873 bytes / title="
+    },
+    {
+      "org": "Food Research International（Elsevier，2026 在线发表，2027,249:121388；Europe PMC PMID 43234509）",
+      "title": "Kumari K 等：CRISPR-Cas systems in food-grade microorganisms: emerging applications in food safety, fermentation, and strain engineering（DOI: 10.1016/j.foodres.2026.121388）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:43234509&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 887 bytes / title="
+    },
+    {
+      "org": "应用生态学报（2026；Europe PMC PMID 43148958）",
+      "title": "Chen ZL 等：Assessing the spatial potential and transportation carbon reduction effects of urban agriculture in Nanjing（DOI: 10.13287/j.1001-9332.202609.026）",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:43148958&format=json",
+      "ok": true,
+      "status": 200,
+      "detail": "HTTP 200 / 970 bytes / title="
+    }
+  ],
+  "images": [
+    {
+      "file": "assets/papers/daily/images/urban_conf_stdaily.jpg",
+      "caption": "第二届都市农业科技发展大会现场（科技日报原文配图，2026-12-27，https://www.stdaily.com/web/gdxw/2026-12/27/content_636787.html）",
+      "ok": true,
+      "bytes": 319735,
+      "sha256": "c34d5c50ad49ab48",
+      "detail": "1600 1067 JPEG / 原文哈希一致"
+    },
+    {
+      "file": "assets/papers/daily/images/urban_conf_people.jpg",
+      "caption": "大会现场，受访单位供图（人民网湖南频道 2026-12-27 报道配图，http://hn.people.com.cn/n2/2026/1227/c336521-41791077.html）",
+      "ok": true,
+      "bytes": 477647,
+      "sha256": "5c8ff549713c8e7e",
+      "detail": "1536 1024 JPEG / 原文哈希一致"
+    },
+    {
+      "file": "assets/papers/daily/images/led_water_spinach.png",
+      "caption": "不同 LED 光质组合培养20天后空心菜的株高（a）、叶片数（b）和根长（c）（Kim et al., Plants 2026, 15(5):776, Figure 3；原文 DOI: https://doi.org/10.3390/plants15050776）",
+      "ok": true,
+      "bytes": 33673,
+      "sha256": "10da72ae7d251269",
+      "detail": "3527 1134 PNG / 原文哈希一致"
+    }
+  ],
+  "all_ok": true
+}

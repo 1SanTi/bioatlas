@@ -4,10 +4,10 @@
    上架：中考真题 60 份 + 高考解析卷 30 份 + 课程资料 6 份 + 课程标准 4 份 + 每日命题素材（每日 08:30 自动更新）。 */
 window.BIO_EXAM = {
   "version": 3,
-  "updated": "2026-12-26",
+  "updated": "2026-12-28",
   "plan": {
-    "target": 115,
-    "done": 115,
+    "target": 116,
+    "done": 116,
     "batch": 9,
     "batches": 9,
     "schedule": "试卷、命题配套材料、绘图技能与每日素材已上架，每日 08:30 自动更新一篇命题素材"
@@ -1361,6 +1361,18 @@ window.BIO_EXAM = {
       "size": 3052092,
       "pages": 0,
       "url": "assets/papers/daily/2026-12-26.docx",
+      "note": "每日命题素材 · 已审核 · 权威可溯源"
+    },
+    {
+      "id": "daily-2026-12-28",
+      "folder": "dailyfiles",
+      "code": "0401-03",
+      "builtin": true,
+      "name": "2026-12-28 命题素材：都市农业新图景.docx",
+      "type": "docx",
+      "size": 853850,
+      "pages": 0,
+      "url": "assets/papers/daily/2026-12-28.docx",
       "note": "每日命题素材 · 已审核 · 权威可溯源"
     }
 ,
