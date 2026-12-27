@@ -3373,3 +3373,13 @@ body.reading .top{transform:translateY(-110%);opacity:0;pointer-events:none}
 .reader.is-gl .rd-btn{background:#fff;border-color:#d5e4d8;color:#0f1f16}
 .reader.is-gl .rd-btn:hover{background:#f3f8f3;border-color:#15803d;color:#146c37}
 .reader.is-gl .rd-btn[aria-pressed="true"]{background:#e7f6ec;border-color:#15803d;color:#146c37}
+
+/* 3D 书桌顶栏常驻后，把学段切换（初中区/高中区/大学区）与课标入口移到顶栏下方，避免被顶栏遮住 */
+body:not(.gl-clean):not(.reading) .gl-zones{top:74px}
+body:not(.gl-clean):not(.reading) .gl-zonebar{top:128px}
+body:not(.gl-clean):not(.reading) .gl-stdbar{top:174px}
+@media (max-width:640px){
+  body:not(.gl-clean):not(.reading) .gl-zones{top:66px}
+  body:not(.gl-clean):not(.reading) .gl-zonebar{top:116px}
+  body:not(.gl-clean):not(.reading) .gl-stdbar{top:160px}
+}
