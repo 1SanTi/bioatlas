@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0d3d29">
   <meta name="description" content="生命经纬考命析评工作台：面向生物教师的录入识别、智能批改、成绩统计、学情分析、闭环命题与使用帮助。">
   <title>考命析评工作台 — 生命经纬 BioAtlas</title>
-  <link rel="stylesheet" href="assessment.css?v=2">
+  <link rel="stylesheet" href="assessment.css?v=3">
 </head>
 <body>
 <svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
@@ -174,7 +174,7 @@
             <small>支持本站「2026 湖南生物样卷」标准答题卡</small>
           </label>
           <div class="scan-preview" id="scanPreview" hidden><canvas id="sheetCanvas" width="1240" height="1754"></canvas><span class="scan-corner-note">识别区域叠加预览</span></div>
-          <div class="upload-actions"><button class="btn secondary" id="demoScanBtn" type="button"><svg class="ic"><use href="#i-play"/></svg>载入示例扫描件</button><button class="btn primary" id="runOmrBtn" type="button" disabled>开始 OMR 识别</button></div>
+          <div class="upload-actions"><button class="btn secondary" id="sheetGenBtn" type="button" title="生成可打印的标准答题卡（与 OMR 坐标一致）"><svg class="ic"><use href="#i-file"/></svg>生成标准答题卡</button><button class="btn secondary" id="demoScanBtn" type="button"><svg class="ic"><use href="#i-play"/></svg>载入示例扫描件</button><button class="btn primary" id="runOmrBtn" type="button" disabled>开始 OMR 识别</button></div>
           <div class="tip-row">
             <span><i>01</i>四角定位块清晰可见</span>
             <span><i>02</i>避免强反光与阴影</span>
@@ -385,6 +385,8 @@
 
 <div class="modal-mask" id="guideModal" hidden><div class="modal guide-modal" role="dialog" aria-modal="true" aria-labelledby="guideTitle"><button class="modal-close" id="guideClose" type="button" aria-label="关闭">×</button><span class="eyebrow" id="guideKicker">TUTORIAL</span><h2 id="guideTitle">教程</h2><div id="guideBody"></div><div class="guide-footer"><button class="btn secondary" id="guideCloseBtn" type="button">稍后再看</button><button class="btn primary" id="guideGoBtn" type="button">去试试 <svg class="ic"><use href="#i-arrow"/></svg></button></div></div></div>
 
-<script src="assessment.js?v=2"></script>
+<div class="modal-mask" id="sheetModal" hidden><div class="modal sheet-modal" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><button class="modal-close" id="sheetClose" type="button" aria-label="关闭">×</button><span class="eyebrow">PRINTABLE SHEET</span><h2 id="sheetTitle">生成标准答题卡</h2><div class="sheet-preview"><canvas id="genSheetCanvas" width="1240" height="1754"></canvas></div><div class="sheet-form"><label><span>答题卡标题 <small>建议不超过 28 字</small></span><input id="sheetTitleInput" type="text" maxlength="28" autocomplete="off" value="2026 年湖南省初中学业水平考试 · 生物学答题卡"></label></div><p class="sheet-note">A4 纵向 · 1240×1754 px（150 dpi）· 四角定位块与 25 题选择题坐标与 OMR 识别引擎一致。打印时请选择「实际大小 / 100%」，不要裁切或缩放四角定位块。</p><div class="guide-footer"><button class="btn secondary" id="sheetSelfTestBtn" type="button">填涂样张自检</button><button class="btn secondary" id="sheetDownloadBtn" type="button">下载 PNG</button><button class="btn primary" id="sheetPrintBtn" type="button">打印答题卡</button></div></div></div>
+
+<script src="assessment.js?v=3"></script>
 </body>
 </html>

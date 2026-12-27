@@ -627,3 +627,23 @@ textarea{resize:vertical;line-height:1.7}
   .quick-section{margin-top:16px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* v3 · 标准答题卡生成与打印（与 OMR 坐标一致） */
+.sheet-modal{width:min(760px,100%);padding:26px}
+.sheet-preview{background:#eef3ee;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;justify-content:center;max-height:46vh;overflow:auto}
+.sheet-preview canvas{display:block;width:auto;height:auto;max-width:100%;max-height:42vh;border-radius:6px;box-shadow:0 6px 18px rgba(15,50,32,.12);background:#fff}
+.sheet-form{margin-top:14px}
+.sheet-form label{display:grid;gap:6px;font-size:11.5px;color:#3d5f4b;font-weight:600}
+.sheet-form label small{font-weight:500;color:#8a9c8e;font-size:10px;margin-left:6px}
+.sheet-form input{height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:12.5px;color:var(--forest-900);background:#fbfdfb}
+.sheet-form input:focus{outline:none;border-color:#8ec2a0;box-shadow:0 0 0 3px rgba(23,122,73,.08)}
+.sheet-note{margin:10px 0 0;font-size:10.5px;line-height:1.75;color:#7f9386}
+.sheet-modal .guide-footer{margin-top:16px;flex-wrap:wrap}
+@media print{@page{size:A4 portrait;margin:0}}
+body.sheet-printing>#sheetPrintRoot{display:block!important}
+#sheetPrintRoot{display:none}
+#sheetPrintRoot img{width:100%;height:auto;display:block;margin:0 auto}
+@media print{
+  body.sheet-printing>*{display:none!important}
+  body.sheet-printing>#sheetPrintRoot{display:block!important}
+}

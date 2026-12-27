@@ -35,7 +35,8 @@
       {t:'先看总览',d:'「工作台总览」会汇总已录入答卷、待复核数量、班级均分与知识掌握概览，并显示最近教学任务。'},
       {t:'按闭环推进',d:'点击顶部「教—考—命—析—评」闭环条上的任一步，或左侧导航，即可进入对应工作区；左侧还会显示待复核徽标。'},
       {t:'善用快捷工作区',d:'总览底部的四张快捷卡片可直达扫描、批改记录、题库和使用帮助。'}],tip:'所有页面共用同一份班级数据：在批改页确认成绩后，统计、分析与记录会同步更新。',go:'overview',goLabel:'回到总览'},
-    {id:'start-sheet',cat:'start',catLabel:'快速入门',tint:'t-sky',icon:'scan',tag:'快速入门 · 约 3 分钟',title:'上传与识别答题卡',desc:'支持本站标准答题卡 JPG / PNG / WebP 影像，本机完成四角定位与填涂识别。',steps:[
+    {id:'start-sheet',cat:'start',catLabel:'快速入门',tint:'t-sky',icon:'scan',tag:'快速入门 · 约 3 分钟',title:'生成、上传与识别答题卡',desc:'可在「录入 · 识别」直接生成 A4 标准答题卡并打印；再上传 JPG / PNG / WebP 影像，本机完成四角定位与填涂识别。',steps:[
+      {t:'先生成答题卡',d:'在「录入 · 识别」点击「生成标准答题卡」，下载 PNG 或直接打印（A4、实际大小 100%）。答题卡四角定位块与 25 题选择题坐标与 OMR 引擎一致。'},
       {t:'准备影像',d:'完整拍下答题卡四角定位块，避免倾斜、阴影、反光和裁切；图片不超过 20MB。'},
       {t:'上传或载入示例',d:'在「录入 · 识别」点击上传区域选择文件，或点「载入示例扫描件」生成一张演示答题卡验证流程。'},
       {t:'确认识别结果',d:'点击「开始 OMR 识别」，查看 25 题识别结果；标黄题号表示置信度较低，可直接用下拉框更正后送入批改。'}],tip:'识别在浏览器 Canvas 内完成，答题卡影像不会自动上传到任何服务器。',go:'scan',goLabel:'去上传答题卡'},
@@ -211,44 +212,312 @@
     ctx.fillStyle='#526b5b';ctx.font='12px sans-serif';ctx.fillText('非选择题区域（示例略）',96,875);ctx.strokeRect(96,900,1048,500);
     originalImage=ctx.getImageData(0,0,canvas.width,canvas.height);state.imageLoaded=true;$('#dropZone').hidden=true;$('#scanPreview').hidden=false;$('#runOmrBtn').disabled=false;$('#scanStatus').value='示例扫描件 · 待识别';toast('示例扫描件已生成，正在进行真实像素识别');
   }
+  /* ---------------- 标准答题卡：生成 / 打印 / 样张自检 ---------------- */
+  var SHEET_W=1240, SHEET_H=1754, SHEET_R=13;
+  function sheetColX(c){ return 96+c*(1048/5); }
+  function sheetRowY(r){ return 632+r*34; }
+  function drawAnswerSheet(cv,title,fillMap){
+    var g=cv.getContext('2d');
+    cv.width=SHEET_W;cv.height=SHEET_H;
+    g.fillStyle='#fff';g.fillRect(0,0,SHEET_W,SHEET_H);
+    // 四角定位块（与 OMR 的 markerCenter 采样中心 43/75、1197/75、43/1679、1197/1679 严格一致）
+    g.fillStyle='#111';
+    [[28,60],[1182,60],[28,1664],[1182,1664]].forEach(function(p){g.fillRect(p[0],p[1],30,30);});
+    // 外框（红色，非“暗色”，不干扰定位块质心）
+    g.strokeStyle='#c83434';g.lineWidth=1.6;g.strokeRect(82,104,1076,1508);
+    // 标题（避开四角定位块采样区：y>215 或 x 居中）
+    g.textAlign='center';
+    g.fillStyle='#1e5a3a';g.font='bold 30px "Noto Serif CJK SC","Songti SC",serif';
+    g.fillText(title||'生物学答题卡',620,250);
+    g.fillStyle='#4f7a63';g.font='14px sans-serif';
+    g.fillText('请用 2B 铅笔填涂选择题，非选择题用 0.5 mm 黑色签字笔在指定区域内作答',620,290);
+    // 考生信息栏
+    g.textAlign='left';
+    g.fillStyle='#2f5f47';g.font='16px sans-serif';
+    g.fillText('姓名',120,352);g.fillText('班级',440,352);g.fillText('考号',760,352);
+    g.strokeStyle='#7fa892';g.lineWidth=1.4;
+    [160,480,800].forEach(function(x){g.beginPath();g.moveTo(x,356);g.lineTo(x+240,356);g.stroke();});
+    // 一、选择题
+    g.fillStyle='#1e5a3a';g.font='bold 18px sans-serif';
+    g.fillText('一、选择题（共 25 题，每题 2 分，共 50 分）',110,436);
+    // 填涂说明 + 正确填涂示例
+    g.fillStyle='#4f7a63';g.font='13px sans-serif';
+    g.fillText('填涂说明：将所选选项对应的圆圈涂满、涂黑；修改时用橡皮擦干净。',110,470);
+    g.fillText('正确填涂',1010,470);
+    g.beginPath();g.arc(1086,465,13,0,Math.PI*2);g.fillStyle='#222';g.fill();
+    // 选项列标题 A B C D
+    g.textAlign='center';g.fillStyle='#2f5f47';g.font='bold 14px sans-serif';
+    for(var c=0;c<5;c++){for(var o=0;o<4;o++){g.fillText('ABCD'[o],sheetColX(c)+51+o*43+7.5,514);}}
+    // 选项气泡（中心 = 采样中心：cx+51+o*43+7.5, y+16.5）
+    g.textAlign='left';
+    for(var cc=0;cc<5;cc++){
+      for(var rr=0;rr<5;rr++){
+        var q=cc*5+rr, x0=sheetColX(cc), y0=sheetRowY(rr);
+        g.fillStyle='#24372c';g.font='bold 15px sans-serif';
+        g.fillText(String(q+1),x0+4,y0+22);
+        for(var oo=0;oo<4;oo++){
+          var bx=x0+51+oo*43+7.5, by=y0+16.5;
+          g.beginPath();g.arc(bx,by,SHEET_R,0,Math.PI*2);
+          g.strokeStyle='#b23a3a';g.lineWidth=1.7;g.stroke();
+          if(fillMap&&fillMap[q]==='ABCD'[oo]){g.beginPath();g.arc(bx,by,SHEET_R-1.5,0,Math.PI*2);g.fillStyle='#222';g.fill();}
+        }
+      }
+    }
+    // 二、非选择题
+    g.fillStyle='#1e5a3a';g.font='bold 18px sans-serif';
+    g.fillText('二、非选择题（共 6 题，共 50 分）',110,884);
+    g.strokeStyle='#b23a3a';g.lineWidth=1.4;
+    var subj=[['26',6],['27',10],['28',8],['29',9],['30',7],['31',10]];
+    var top=906, heights=[92,118,104,110,96,118];
+    for(var i=0;i<subj.length;i++){
+      g.strokeRect(110,top,1040,heights[i]);
+      g.fillStyle='#2f5f47';g.font='bold 14px sans-serif';
+      g.fillText(subj[i][0]+'．（'+subj[i][1]+' 分）',122,top+22);
+      top+=heights[i]+6;
+    }
+    // 页脚提示（居中，避开底部定位块采样区）
+    g.textAlign='center';g.fillStyle='#4f7a63';g.font='13px sans-serif';
+    g.fillText('请在各题目的答题区域内作答，超出红色矩形边框限定区域的答案无效',620,1590);
+    g.textAlign='left';
+    return cv;
+  }
+  function openSheet(){
+    var cv=$('#genSheetCanvas');if(!cv)return;
+    var t=$('#sheetTitleInput').value.trim()||'生物学答题卡';
+    drawAnswerSheet(cv,t,null);
+    $('#sheetModal').hidden=false;
+    $('#sheetClose').focus();
+  }
+  function closeSheet(){ $('#sheetModal').hidden=true; }
+  function sheetDownload(){
+    var cv=$('#genSheetCanvas'), a=document.createElement('a');
+    a.href=cv.toDataURL('image/png');
+    a.download='生命经纬-标准答题卡.png';
+    document.body.appendChild(a);a.click();a.remove();
+    toast('答题卡 PNG 已下载（1240×1754，A4 比例）');
+  }
+  function sheetPrint(){
+    var cv=$('#genSheetCanvas');
+    var root=document.getElementById('sheetPrintRoot');
+    if(!root){root=document.createElement('div');root.id='sheetPrintRoot';document.body.appendChild(root);}
+    root.innerHTML='<img alt="答题卡" src="'+cv.toDataURL('image/png')+'">';
+    document.body.classList.add('sheet-printing');
+    var done=function(){document.body.classList.remove('sheet-printing');window.removeEventListener('afterprint',done);};
+    window.addEventListener('afterprint',done);
+    setTimeout(function(){ window.print(); setTimeout(done,1200); },60);
+  }
+  function sheetSelfTest(){
+    var pattern=[],cv=$('#genSheetCanvas');
+    for(var q=0;q<25;q++) pattern.push('ABCD'[(q*3+1)%4]);
+    drawAnswerSheet(cv,$('#sheetTitleInput').value.trim()||'生物学答题卡',pattern);
+    canvas.width=SHEET_W;canvas.height=SHEET_H;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,SHEET_W,SHEET_H);
+    ctx.drawImage(cv,0,0);
+    originalImage=ctx.getImageData(0,0,canvas.width,canvas.height);
+    state.imageLoaded=true;state.scanReady=false;
+    $('#dropZone').hidden=true;$('#scanPreview').hidden=false;$('#runOmrBtn').disabled=false;
+    $('#scanStatus').value='样张自检 · 待识别';
+    closeSheet();switchView('scan');
+    setTimeout(function(){
+      runOmr();
+      setTimeout(function(){
+        var bad=0;
+        for(var i=0;i<25;i++){if(state.recognized[i]!==pattern[i])bad++;}
+        if(bad) toast('样张自检：'+bad+' 题未识别一致，请检查打印设置或改用 100% 比例');
+        else toast('样张自检通过：25 / 25 题识别一致，可继续送批改');
+      },700);
+    },120);
+  }
+
   function markerCenter(data,cx,cy,rx,ry) {
     var w=data.width,h=data.height,d=data.data,sx=0,sy=0,n=0;
     var x0=Math.max(0,Math.floor(cx-rx)),x1=Math.min(w-1,Math.ceil(cx+rx)),y0=Math.max(0,Math.floor(cy-ry)),y1=Math.min(h-1,Math.ceil(cy+ry));
     for(var y=y0;y<=y1;y+=2)for(var x=x0;x<=x1;x+=2){var i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2];if(r<72&&g<72&&b<72){sx+=x;sy+=y;n++;}}
     return n>20?{x:sx/n,y:sy/n,n:n}:{x:cx,y:cy,n:0};
   }
+  /* ---------------- 鲁棒 OMR：纸面分割 → 四角定位块 → 单应映射 → 局部自适应采样 ---------------- */
+  function omrGray(srcCv){
+    var w=srcCv.width,h=srcCv.height,d=srcCv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+    var g=new Float32Array(w*h);
+    for(var i=0,j=0;i<g.length;i++,j+=4) g[i]=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2];
+    return {w:w,h:h,g:g};
+  }
+  function omrIntegral(gr){
+    var w=gr.w,h=gr.h,IW=w+1,I=new Float64Array(IW*(h+1));
+    for(var y=0;y<h;y++){var rs=0;for(var x=0;x<w;x++){rs+=gr.g[y*w+x];I[(y+1)*IW+(x+1)]=I[y*IW+(x+1)]+rs;}}
+    return {I:I,IW:IW};
+  }
+  function omrBoxMean(gr,ig,x,y,rw){
+    var x0=Math.max(0,x-rw),x1=Math.min(gr.w-1,x+rw),y0=Math.max(0,y-rw),y1=Math.min(gr.h-1,y+rw);
+    var s=ig.I[(y1+1)*ig.IW+(x1+1)]-ig.I[y0*ig.IW+(x1+1)]-ig.I[(y1+1)*ig.IW+x0]+ig.I[y0*ig.IW+x0];
+    return s/((x1-x0+1)*(y1-y0+1));
+  }
+  /* Otsu 阈值 */
+  function omrOtsu(gr){
+    var N=gr.w*gr.h,hist=new Array(256).fill(0);
+    for(var k=0;k<N;k++) hist[Math.max(0,Math.min(255,gr.g[k]|0))]++;
+    var sum=0,t;for(t=0;t<256;t++) sum+=t*hist[t];
+    var sumB=0,wB=0,best=-1,thr=128;
+    for(t=0;t<256;t++){wB+=hist[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sumB+=t*hist[t];var mB=sumB/wB,mF=(sum-sumB)/wF,bt=wB*wF*(mB-mF)*(mB-mF);if(bt>best){best=bt;thr=t;}}
+    return thr;
+  }
+  /* 纸面分割：亮像素投影（平滑后取主区段），再按纸边内缩排除边缘干扰 */
+  function omrPaper(gr,thr){
+    var w=gr.w,h=gr.h,rowB=new Float32Array(h),colB=new Float32Array(w);
+    for(var y=0;y<h;y++)for(var x=0;x<w;x++) if(gr.g[y*w+x]>thr){rowB[y]++;colB[x]++;}
+    function span(profile,len){
+      var sm=new Float32Array(len),k=Math.max(4,Math.round(len*0.012));
+      for(var q=0;q<len;q++){var s=0,n=0;for(var j=Math.max(0,q-k);j<=Math.min(len-1,q+k);j++){s+=profile[j];n++;}sm[q]=s/n;}
+      var mx=0;for(var q2=0;q2<len;q2++) if(sm[q2]>mx) mx=sm[q2];
+      var th=mx*0.28,first=-1,last=-1;
+      for(var q3=0;q3<len;q3++) if(sm[q3]>=th){if(first<0)first=q3;last=q3;}
+      return first<0?{a:0,b:len-1}:{a:first,b:last};
+    }
+    var spR=span(rowB,h),spC=span(colB,w);
+    return {x0:spC.a,x1:spC.b,y0:spR.a,y1:spR.b};
+  }
+  /* 在纸面内找最暗的连通块质心（四角定位块），带聚类容错 */
+  function omrFindCorner(gr,ig,px0,px1,py0,py1,corner,pageW,pageH){
+    var w=gr.w,h=gr.h;
+    // 搜索窗口：纸面角点附近 (0~18% 宽/高)
+    var wx=Math.round(pageW*0.20),wy=Math.round(pageH*0.16);
+    var sx0,sx1,sy0,sy1;
+    if(corner==='tl'){sx0=px0;sx1=px0+wx;sy0=py0;sy1=py0+wy;}
+    else if(corner==='tr'){sx0=px1-wx;sx1=px1;sy0=py0;sy1=py0+wy;}
+    else if(corner==='bl'){sx0=px0;sx1=px0+wx;sy0=py1-wy;sy1=py1;}
+    else{sx0=px1-wx;sx1=px1;sy0=py1-wy;sy1=py1;}
+    sx0=Math.max(0,sx0);sy0=Math.max(0,sy0);sx1=Math.min(w-1,sx1);sy1=Math.min(h-1,sy1);
+    // 局部自适应阈值：明显暗于局部均值
+    var rw=Math.max(10,Math.round(pageW*0.035));
+    var pts=[],bx=0,by=0,bn=0;
+    for(var y=sy0;y<=sy1;y+=2)for(var x=sx0;x<=sx1;x+=2){
+      var v=gr.g[y*w+x],m=omrBoxMean(gr,ig,x,y,rw);
+      if(v<m-30&&v<110){pts.push([x,y]);bx+=x;by+=y;bn++;}
+    }
+    if(bn<12) return null;
+    bx/=bn;by/=bn;
+    // 二次迭代：只保留离质心较近的点，提高稳健性
+    var cx2=0,cy2=0,n2=0,rad=Math.max(pageW,pageH)*0.05;
+    for(var i=0;i<pts.length;i++){var dx=pts[i][0]-bx,dy=pts[i][1]-by;if(dx*dx+dy*dy<=rad*rad){cx2+=pts[i][0];cy2+=pts[i][1];n2++;}}
+    if(n2<8) return {x:bx,y:by,n:bn};
+    return {x:cx2/n2,y:cy2/n2,n:n2};
+  }
+  /* 单应性：把设计坐标（纸面 1240x1754）映射到照片坐标 */
+  function omrHomography(src,dst){
+    // 解 8 元线性方程组 A*h=b（高斯消元）
+    var A=[],b=[];
+    for(var i=0;i<4;i++){
+      var x=src[i][0],y=src[i][1],u=dst[i][0],v=dst[i][1];
+      A.push([x,y,1,0,0,0,-u*x,-u*y]); b.push(u);
+      A.push([0,0,0,x,y,1,-v*x,-v*y]); b.push(v);
+    }
+    var n=8;
+    for(var col=0;col<n;col++){
+      var piv=col;
+      for(var r2=col+1;r2<n;r2++) if(Math.abs(A[r2][col])>Math.abs(A[piv][col])) piv=r2;
+      if(Math.abs(A[piv][col])<1e-9) return null;
+      var t=A[col];A[col]=A[piv];A[piv]=t; var tb=b[col];b[col]=b[piv];b[piv]=tb;
+      var pv=A[col][col];
+      for(var c2=col;c2<n;c2++) A[col][c2]/=pv; b[col]/=pv;
+      for(var r3=0;r3<n;r3++){
+        if(r3===col) continue;
+        var f=A[r3][col]; if(!f) continue;
+        for(var c3=col;c3<n;c3++) A[r3][c3]-=f*A[col][c3];
+        b[r3]-=f*b[col];
+      }
+    }
+    var hh=b;
+    return function(x,y){
+      var w2=hh[6]*x+hh[7]*y+1;
+      return [(hh[0]*x+hh[1]*y+hh[2])/w2,(hh[3]*x+hh[4]*y+hh[5])/w2];
+    };
+  }
+  /* 鲁棒定位：返回四角映射函数 + 纸面框 */
+  function omrLocate(gr){
+    var thr=omrOtsu(gr),ig=omrIntegral(gr),pp=omrPaper(gr,thr);
+    var pageW=pp.x1-pp.x0+1,pageH=pp.y1-pp.y0+1;
+    if(pageW<gr.w*0.3||pageH<gr.h*0.2) return null;
+    // 设计纸面坐标：定位块中心 (43,75) (1197,75) (43,1679) (1197,1679)
+    var corners=[['tl',43,75],['tr',1197,75],['bl',43,1679],['br',1197,1679]];
+    var got=[];
+    for(var i=0;i<4;i++){
+      var c=omrFindCorner(gr,ig,pp.x0,pp.x1,pp.y0,pp.y1,corners[i][0],pageW,pageH);
+      if(!c) return null;
+      got.push(c);
+    }
+    var src=[[43,75],[1197,75],[43,1679],[1197,1679]];
+    var dst=[[got[0].x,got[0].y],[got[1].x,got[1].y],[got[2].x,got[2].y],[got[3].x,got[3].y]];
+    var map=omrHomography(src,dst);
+    if(!map) return null;
+    return {map:map,corners:got,paper:pp,thr:thr};
+  }
   function runOmr() {
     if(!state.imageLoaded||!originalImage)return;
     $('#runOmrBtn').disabled=true;$('#scanStatus').value='正在定位四角并读取填涂区域…';
     setTimeout(function(){
       try{
-        ctx.putImageData(originalImage,0,0);var w=canvas.width,h=canvas.height,data=ctx.getImageData(0,0,w,h);
-        var tl=markerCenter(data,43*w/1240,75*h/1754,w*.09,h*.08),tr=markerCenter(data,1197*w/1240,75*h/1754,w*.09,h*.08),bl=markerCenter(data,43*w/1240,1679*h/1754,w*.09,h*.08),br=markerCenter(data,1197*w/1240,1679*h/1754,w*.09,h*.08);
-        var left=(tl.x+bl.x)/2,right=(tr.x+br.x)/2,top=(tl.y+tr.y)/2,bottom=(bl.y+br.y)/2;
-        function mapX(x){return left+(x-43)/(1197-43)*(right-left);}function mapY(y){return top+(y-75)/(1679-75)*(bottom-top);}
-        var results=[],conf=[],raw=[];
-        for(var c=0;c<5;c++)for(var r=0;r<5;r++){
-          var densities=[],cx=96+c*(1048/5),yy=632+r*34;
-          for(var o=0;o<4;o++){
-            var xx=cx+51+o*43,x0=mapX(xx+3),x1=mapX(xx+12),y0=mapY(yy+12),y1=mapY(yy+21),dark=0,n=0;
-            for(var y=Math.floor(y0);y<=Math.ceil(y1);y++)for(var x=Math.floor(x0);x<=Math.ceil(x1);x++){
-              if(x<0||y<0||x>=w||y>=h)continue;var i=(y*w+x)*4,rr=data.data[i],gg=data.data[i+1],bb=data.data[i+2],mx=Math.max(rr,gg,bb),mn=Math.min(rr,gg,bb);n++;if((rr+gg+bb)/3<135&&mx-mn<80)dark++;
-            }
-            densities.push(n?dark/n:0);
+        ctx.putImageData(originalImage,0,0);
+        var gr=omrGray(canvas),ig=omrIntegral(gr),loc=omrLocate(gr);
+        if(!loc) throw new Error('未找到四角定位块');
+        var map=loc.map;
+        // 识别用：先缩小到 W=1000 提升速度与稳定性
+        var W=1000, sc=gr.w/W, H=Math.max(1,Math.round(gr.h/sc));
+        var c2=document.createElement('canvas');c2.width=W;c2.height=H;
+        var g2=c2.getContext('2d',{willReadFrequently:true});
+        g2.drawImage(canvas,0,0,gr.w,gr.h,0,0,W,H);
+        var small={w:W,h:H,g:null};
+        var d2=g2.getImageData(0,0,W,H).data, gg=new Float32Array(W*H);
+        for(var i2=0,j2=0;i2<gg.length;i2++,j2+=4) gg[i2]=0.299*d2[j2]+0.587*d2[j2+1]+0.114*d2[j2+2];
+        small.g=gg; small.rgb=d2;
+        var ig2=omrIntegral(small);
+        var rw=Math.max(14,Math.round(W*0.04));
+        function ratio(x,y){
+          // 设计坐标 → 照片坐标 → 缩小图坐标
+          var p=map(x,y), px=p[0]/sc, py=p[1]/sc;
+          var ax=Math.max(2, (map(x+8.5,y)[0]-map(x-8.5,y)[0])/sc*0.92);
+          var ay=Math.max(2, (map(x,y+8.5)[1]-map(x,y-8.5)[1])/sc*0.92);
+          var x0=Math.max(0,Math.floor(px-ax)),x1=Math.min(W-1,Math.ceil(px+ax));
+          var y0=Math.max(0,Math.floor(py-ay)),y1=Math.min(H-1,Math.ceil(py+ay));
+          var dark=0,tot=0;
+          for(var yy=y0;yy<=y1;yy++)for(var xx=x0;xx<=x1;xx++){
+            var dx=(xx-px)/ax,dy=(yy-py)/ay;if(dx*dx+dy*dy>1)continue;
+            tot++;
+            var v=small.g[yy*W+xx],m=omrBoxMean(small,ig2,xx,yy,rw);
+            var pi=(yy*W+xx)*4, rr=small.rgb[pi], gg2=small.rgb[pi+1], bb=small.rgb[pi+2];
+            var chroma=Math.max(rr,gg2,bb)-Math.min(rr,gg2,bb);
+            if(v<Math.min(m-18,m*0.78)&&chroma<70) dark++;
           }
-          var sorted=densities.map(function(v,i){return {v:v,i:i};}).sort(function(a,b){return b.v-a.v;}),max=sorted[0],second=sorted[1],ans='',cf=0;
-          if(max.v<.12){ans='';cf=Math.max(.25,.75-max.v*2);}
-          else if(second.v>.12&&max.v-second.v<.13){ans='多选';cf=.42;}
-          else{ans='ABCD'[max.i];cf=Math.min(.99,.58+(max.v-second.v)*1.8);}
-          results.push(ans);conf.push(cf);raw.push(densities);
+          return tot?dark/tot:0;
+        }
+        var results=[],conf=[],raw=[];
+        for(var cc=0;cc<5;cc++)for(var rr=0;rr<5;rr++){
+          var q=cc*5+rr,cx=sheetColX(cc),y=sheetRowY(rr);
+          var rs=[];
+          for(var o=0;o<4;o++) rs.push(ratio(cx+51+o*43+7.5,y+16.5));
+          var sorted=rs.map(function(v,k){return {v:v,k:k};}).sort(function(a,b){return b.v-a.v;});
+          var r1=sorted[0].v,r2=sorted[1].v,ans='',cf=0;
+          if(r1<0.30){ans='';cf=Math.max(.25,.75-r1*2);}
+          else if(r2>0.30&&r1-r2<0.14){ans='多选';cf=.42;}
+          else{ans='ABCD'[sorted[0].k];cf=Math.min(.99,.58+(r1-r2)*1.8);}
+          results.push(ans);conf.push(cf);raw.push(rs);
         }
         state.recognized=results;state.confidences=conf;state.scanReady=true;
+        state.locate={corners:loc.corners,paper:loc.paper};
         drawOmrOverlay();renderRecognition();toast('OMR 识别完成，请核对低置信度题号');
       }catch(e){console.error(e);toast('识别失败：请确保答题卡完整、图片清晰');$('#runOmrBtn').disabled=false;$('#scanStatus').value='识别失败 · 请重新拍摄';}
     },80);
   }
   function drawOmrOverlay() {
     ctx.lineWidth=Math.max(1,canvas.width/700);
+    // 画纸面与四角（调试可视化）
+    var loc=state.locate;
+    if(loc&&loc.corners){
+      ctx.save();
+      ctx.strokeStyle='rgba(19,150,90,.55)';ctx.lineWidth=Math.max(1.5,canvas.width/500);
+      var k=canvas.width/1240, ky=canvas.height/1754;
+      ctx.strokeRect(82*k,104*ky,1076*k,1508*ky);
+      ctx.restore();
+    }
     for(var q=0;q<25;q++){
       var c=Math.floor(q/5),r=q%5,cx=96+c*(1048/5),y=632+r*34;
       var o=state.recognized[q]?state.recognized[q].charCodeAt(0)-65:-1;
@@ -480,6 +749,13 @@
     $('#exportReportBtn').addEventListener('click',exportReport);$('#exportCsvBtn').addEventListener('click',exportCsv);
     $('#sheetFile').addEventListener('change',function(){loadFile(this.files[0]);});
     var dz=$('#dropZone');['dragenter','dragover'].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.add('drag');});});['dragleave','drop'].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.remove('drag');});});dz.addEventListener('drop',function(e){loadFile(e.dataTransfer.files[0]);});
+    $('#sheetGenBtn').addEventListener('click',openSheet);
+    $('#sheetClose').addEventListener('click',closeSheet);
+    $('#sheetModal').addEventListener('click',function(e){if(e.target===this)closeSheet();});
+    $('#sheetTitleInput').addEventListener('input',function(){var cv=$('#genSheetCanvas');if(cv)drawAnswerSheet(cv,this.value.trim()||'生物学答题卡',null);});
+    $('#sheetDownloadBtn').addEventListener('click',sheetDownload);
+    $('#sheetPrintBtn').addEventListener('click',sheetPrint);
+    $('#sheetSelfTestBtn').addEventListener('click',sheetSelfTest);
     $('#demoScanBtn').addEventListener('click',createDemoScan);$('#runOmrBtn').addEventListener('click',runOmr);$('#clearScanBtn').addEventListener('click',resetScan);$('#sendGradingBtn').addEventListener('click',sendToGrading);
     $('#recognizedGrid').addEventListener('change',function(e){var q=e.target.getAttribute('data-q');if(q===null)return;state.recognized[+q]=e.target.value;state.confidences[+q]=1;renderRecognition();});
     $('#answerKey').addEventListener('change',function(){var v=this.value.toUpperCase().replace(/[^A-D]/g,'').split('');if(v.length!==25){toast('标准答案需包含 25 个 A–D 字母');this.value=KEY.join('');return;}KEY=v;if(state.scanReady)renderRecognition();toast('标准答案已更新');});
@@ -492,7 +768,7 @@
     $('#generateBlueprintBtn').addEventListener('click',generateBlueprint);$('#exportBlueprintBtn').addEventListener('click',function(){if(!state.blueprint){toast('请先生成命题蓝图');return;}download('生命经纬-补偿练习命题蓝图.json',JSON.stringify(state.blueprint,null,2),'application/json');});
     $('#saveSettingsBtn').addEventListener('click',saveSettings);$('#testAiBtn').addEventListener('click',testAi);
     document.addEventListener('keydown',function(e){
-      if(e.key==='Escape'){$('#helpModal').hidden=true;closeGuide();}
+      if(e.key==='Escape'){$('#helpModal').hidden=true;closeGuide();if($('#sheetModal')&&!$('#sheetModal').hidden)closeSheet();}
       if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.matches&&e.target.matches('.help-card')){e.preventDefault();openGuide(e.target.getAttribute('data-guide-open'));}
     });
   }
