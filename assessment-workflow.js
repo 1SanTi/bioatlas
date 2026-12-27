@@ -4,64 +4,146 @@ window.BioWorkflow = function (ctx) {
   const B=BioBook, Store=BioStore, Media=BioMedia, AI=BioAI;
   const {$,$$,esc,icon,button,link,tool,field,area,select,check,option,tag,tile,head,caption,panel,empty,hint,
     table,td,meter,person,badge,size,updated,download}=BioUI;
-  const {actions,views,switches,inputs,changes,job,student,group,notify,fail,editJob,dialog,close,modal,
-    run,render,go,setDirty,setModalDirty}=ctx;
+  const {actions,views,inputs,job,student,group,notify,fail,editJob,dialog,close,modal,
+    render,go,setDirty,setModalDirty}=ctx;
   const configReady = c=>!!(c.endpoint && c.model && c.key);
   const roster = j=>B.roster(ctx.book,j);
   const options = (list,selected)=>list.map(s=>option(s.id,s.number+'　'+s.name,selected)).join('');
-  const isVisual = file=>file.type!=='text/plain';
+  const isVisual = file=>!Media.isText(file);
   const locateFile = id=>Store.filesOf(ctx.book).find(f=>f.id===id);
   const autoCopy = () => AI.config().auto ?
     '已开启自动 AI 批改。答卷内容和题目将发往 '+new URL(AI.config().endpoint).host+'，请先遮挡个人信息。' :
     '在本机识别标准答题卡和文字答案。普通照片或手写作答可在设置中开启 AI 批改。';
 
-  async function process(jid,sids,mode='auto') {
-    const j=job(jid), cfg=AI.config();
-    if (!B.ready(j)) throw Error('请先补齐题目、参考答案和分值。');
-    const ids=sids.filter(id=>j.subs[id]&&!B.reviewed(j,j.subs[id]));
-    if (!ids.length) return '';
-    const remote=mode==='ai'||(mode==='auto'&&cfg.auto);
-    if (remote) AI.validate(cfg);
-    let done=0,errors=0;
-    await run(remote?'AI 智能批改':'本机识别与批改',async (signal,progress)=>{
-      for (const sid of ids) {
-        if (signal.aborted) break;
-        progress(`正在处理第 ${done+1} / ${ids.length} 份，停止后已保存的答卷会保留。`);
-        const sub=structuredClone(j.subs[sid]);
-        sub.error='';
-        await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
-        try { await Media.recognize(j,sub); }
-        catch { sub.error='原件无法在本机识别，请检查文件或手动录入。'; }
-        if (signal.aborted) break;
-        if (remote) {
-          try { await AI.grade(cfg,j,sub,signal); }
-          catch (e) { sub.error=e.message; }
-        }
-        if (signal.aborted) break;
-        if (!B.complete(j,sub) && !sub.error) sub.error=remote?'仍有题目缺少分数，请手动核对。':'部分题目需要手动批改或使用 AI 识别。';
-        if (sub.error) errors++;
-        await editJob(jid,current=>{
-          if (current.subs[sid].id!==sub.id || B.reviewed(current,current.subs[sid])) throw Error('答卷已更新，请重新批改。');
-          current.subs[sid]=sub;
-        });
-        done++;
-      }
-    });
-    return done<ids.length ? `已停止。处理 ${done} / ${ids.length} 份，剩余答卷可稍后批改。` :
-      errors?`已处理 ${done} 份，其中 ${errors} 份需核对提示。`:`已完成 ${done} 份初评，请教师复核。`;
+  // 仅在此工作台标签页内运行，原卷先写入 IndexedDB，排队记录不保存密钥。
+  const queue=new Map();
+  const bar=document.createElement('aside');
+  bar.id='grading-progress';bar.hidden=true;
+  ctx.app.before(bar);
+  let total=0, attention=0, running=0;
+  ctx.grading=()=>queue.size>0;
+  ctx.pending=sub=>queue.has(sub?.id);
+  ctx.gradeBadge=(sub,state)=>{
+    const task=queue.get(sub?.id);
+    return task?tag(task.started?'批改中':'排队中',task.started?'purple':'blue'):badge(state);
+  };
+  function progress(){
+    const left=queue.size, finished=total-left;
+    bar.hidden=!left;
+    if(left){
+      bar.innerHTML='<strong role="status">后台批改　'+finished+' / '+total+'</strong>'+
+        '<progress value="'+finished+'" max="'+total+'" aria-label="已处理份数"></progress>'+
+        '<span>可继续上传或切换工作台页面，请保留此标签页。</span>'+
+        link('grading','查看进度','','text')+button('stop-queue','停止全部','','text');
+    }else{
+      bar.replaceChildren();
+      if(total&&!modal.open)notify(attention?'已处理 '+total+' 份，其中 '+attention+' 份需核对或重试。':'已完成 '+total+' 份初评，请教师复核。');
+      total=attention=0;
+    }
   }
-  async function afterUpload(jid,sids,message) {
+  function cancel(sub){
+    const task=queue.get(sub?.id);
+    if(!task)return;
+    task.controller.abort();
+    queue.delete(sub.id);
+    total--;
+  }
+  actions['stop-queue']=()=>{
+    if(!confirm('停止所有排队和批改中的任务？已保存的原卷和评分会保留。'))return;
+    for(const id of queue.keys())cancel({id});
+    progress();ctx.refreshGrading(ctx.route[1],ctx.route[2]);
+    notify('队列已停止。可在作业页重新批改。');
+  };
+  const aiBinding=c=>JSON.stringify([c.endpoint,c.model,c.api,c.auto]);
+  function valid(task,j){
+    const sub=j?.subs[task.sid];
+    return !task.controller.signal.aborted && sub?.id===task.id && !B.reviewed(j,sub) &&
+      JSON.stringify(j.items)===task.questions && JSON.stringify(sub)===task.original;
+  }
+  async function grade(task){
+    const {jid,sid,controller,binding}=task, signal=controller.signal;
+    const j=job(jid);
+    if(!valid(task,j))return false;
+    const sub=structuredClone(j.subs[sid]);
+    sub.error='';
+    try { await Media.recognize(j,sub); }
+    catch { sub.error='原件无法在本机识别，请检查文件或手动录入。'; }
+    if(!valid(task,job(jid)))return false;
+    if(binding){
+      const cfg=AI.config();
+      try {
+        if(!cfg.key||aiBinding(cfg)!==binding)throw Error('模型设置已变更，请核对设置后重新批改。');
+        await AI.grade(cfg,j,sub,signal);
+      } catch(e){sub.error=e.message;}
+    }
+    if(!valid(task,job(jid)))return false;
+    if(!B.complete(j,sub)&&!sub.error)sub.error=binding?'仍有题目缺少分数，请手动核对。':'部分题目需要手动批改或使用 AI 识别。';
+    await editJob(jid,current=>{
+      if(!valid(task,current))throw Error('答卷或评分标准已变更，跳过旧结果。');
+      current.subs[sid]=sub;
+    });
+    return !sub.error;
+  }
+  function pump(){
+    const changed=new Set();
+    for(const task of queue.values()){
+      if(running>=2)break;
+      if(task.started)continue;
+      running++;
+      task.started=true;
+      changed.add(task.jid);
+      grade(task).catch(e=>{
+        if(!task.controller.signal.aborted)notify(e.message,true);
+        return false;
+      }).then(ok=>{
+        running--;
+        if(queue.get(task.id)===task){
+          queue.delete(task.id);
+          if(!ok)attention++;
+          progress();
+          ctx.refreshGrading(task.jid,task.sid);
+        }
+        pump();
+      });
+    }
+    if(changed.has(ctx.route[1])||ctx.route[0]==='grading')ctx.refreshGrading(ctx.route[1]);
+  }
+  function enqueue(jid,sids,mode='auto'){
+    const j=job(jid),cfg=AI.config();
+    if(!B.ready(j))throw Error('请先补齐题目、参考答案和分值。');
+    const remote=mode==='ai'||(mode==='auto'&&cfg.auto);
+    if(remote)AI.validate(cfg);
+    const questions=JSON.stringify(j.items);
+    let added=0;
+    for(const sid of sids){
+      const sub=j.subs[sid];
+      if(!sub||B.reviewed(j,sub)||ctx.pending(sub))continue;
+      queue.set(sub.id,{id:sub.id,jid,sid,questions,original:JSON.stringify(sub),
+        controller:new AbortController(),binding:remote?aiBinding(cfg):null});
+      added++;
+    }
+    if(!added)return notify('答卷已在队列中或已复核。');
+    total+=added;
+    progress();
+    setTimeout(pump,0);
+  }
+  function afterUpload(jid,sids){
     close();
     setDirty(false);
-    if (ctx.route[0]!=='job'||ctx.route[1]!==jid||ctx.route[2]==='questions') go('job/'+jid);
+    if(ctx.route[0]!=='job'||ctx.route[1]!==jid||ctx.route[2]==='questions')go('job/'+jid);
     else render();
-    const result=await process(jid,sids);
-    render();
-    notify(result||message);
+    enqueue(jid,sids);
   }
+  actions['retry-grade']=val=>{
+    const [jid,sid]=val.split('/');
+    const cfg=AI.config();
+    if(cfg.key)return actions['grade-one'](val);
+    enqueue(jid,[sid],'local');
+  };
   actions['grade-all']=id=>{
-    const j=job(id), cfg=AI.config(), pending=Object.keys(j.subs).filter(sid=>!B.reviewed(j,j.subs[sid]));
+    const j=job(id), cfg=AI.config(), pending=Object.keys(j.subs).filter(sid=>!ctx.pending(j.subs[sid])&&!B.reviewed(j,j.subs[sid]));
     if (!B.ready(j)) return go('job/'+id+'/questions');
+    if(!pending.length)return notify('答卷已在队列中或已复核。');
     dialog('批量批改',`<p>本次处理 ${pending.length} 份未复核答卷，保留已确认的成绩和教师手动评分。</p>`+
       select('method','批改方式',option('local','仅本机识别与规则评分',cfg.auto?'':'local')+option('ai','本地识别 + AI 批改',cfg.auto?'ai':''))+
       hint(configReady(cfg)?'使用 AI 时，作答文字、答卷影像和评分标准会发送至 '+new URL(cfg.endpoint).host+'。请先遮挡身份信息。':'本机可独立处理标准答题卡和文字答案。若要批改普通照片，请配置视觉模型。',link('settings','AI 设置','','text')),
@@ -69,8 +151,7 @@ window.BioWorkflow = function (ctx) {
         const method=d.get('method');
         if (method==='ai') AI.validate(cfg);
         close();
-        const result=await process(j.id,pending,method);
-        render(); notify(result);
+        enqueue(j.id,pending,method);
       });
   };
   actions['choose-upload']=()=>{
@@ -82,7 +163,7 @@ window.BioWorkflow = function (ctx) {
       '下一步',d=>choose(job(d.get('jid'))));
   };
   function dropZone(label) {
-    return `<label class="drop" id="drop-zone">${icon('upload')}<strong>${esc(label)}</strong><small>拖入或选择 JPG、PNG、WebP、PDF（每份 ≤ 20 MB）、TXT（≤ 1 MB）</small>
+    return `<label class="drop" id="drop-zone">${icon('upload')}<strong>${esc(label)}</strong><small>可多选 JPG、PNG、WebP、PDF、DOCX（≤ 20 MB）、XLSX（≤ 8 MB）、TXT、CSV（≤ 1 MB）。文档只提取文字或首张表格，不含插图。</small>
       <input type="file" id="upload-files" multiple accept="${Media.accept}" aria-label="选择文件"></label>`;
   }
   function onFiles(fn) {
@@ -110,16 +191,16 @@ window.BioWorkflow = function (ctx) {
     setModalDirty(true);
     return fresh;
   }
-  actions.upload = val=>{
+  actions.upload = val=>openUpload(val);
+  function openUpload(val,entries=[]){
     if (ctx.dirty) throw Error('请先保存当前批改，再更换答卷。');
     const [jid,sid]=val.split('/'), j=job(jid), students=roster(j), current=students.find(s=>s.id===sid);
     if (!B.ready(j)) return go('job/'+jid+'/questions');
     if (!students.length) return go('job/'+jid);
-    const entries=[];
     const existing=sid&&j.subs[sid];
     const title=current?current.number+' '+current.name+' · 上传答卷':'批量上传答卷';
     const info=current?'同一名学生可一次上传多页。也可以直接录入文字。':'文件名使用学号、姓名或「学号_姓名」，同一学生的多份文件会合并为一份答卷。';
-    const body=`<p class="sub">${esc(j.title)} · ${esc(group(j.cid).name)}</p><p>${esc(info)}</p>${dropZone(current?'选择该学生的答卷':'选择全班答卷')}
+    const body=`<div class="split"><p class="sub">${esc(j.title)} · ${esc(group(j.cid).name)}</p>${current?button('switch-batch','改为多人上传','users','text'):''}</div><p>${esc(info)}</p>${dropZone(current?'选择该学生的答卷':'选择全班答卷')}
       <div id="upload-list"></div>${current?area('text','文字作答（选填）','','rows="4" placeholder="可输入 ABCD、逐行作答，或按题号填写，如 1. A&#10;2. 细胞核"'):''}
       ${existing||(!sid && Object.keys(j.subs).length)?select('policy','遇到已有答卷时',option('append','追加到原件后，重新批改')+option('replace','替换原答卷，重新批改')):''}
       ${hint(autoCopy())}`;
@@ -140,14 +221,15 @@ window.BioWorkflow = function (ctx) {
       for (const [key,files] of grouped) {
         const prev=append?j.subs[key]:null;
         const texts=[prev?.text,typed];
-        for (const entry of files.filter(f=>!isVisual(f.meta))) texts.push((await Media.text(entry.file)).trim());
+        for (const entry of files.filter(f=>!isVisual(f.meta))) texts.push((await Media.text(entry.file,entry.meta.type)).trim());
         const text=texts.filter(Boolean).join('\n');
         const metas=[...prev?.files||[],...files.map(f=>f.meta)];
         if (!text&&!metas.some(isVisual)) throw Error('发现空白文字答卷，请检查文件。');
         subs[key]=B.submission(text,metas);
       }
       await editJob(j.id,target=>Object.assign(target.subs,subs),blobs);
-      await afterUpload(j.id,Object.keys(subs),'已保存 '+grouped.size+' 份答卷');
+      for(const id of overwrites)cancel(j.subs[id]);
+      afterUpload(j.id,Object.keys(subs));
     },{wide:current?'':'wide'});
     function draw() {
       $('#upload-list').innerHTML=(entries.length?`<p class="fine">${entries.length} 个文件 · 已分配 ${new Set(entries.map(e=>e.sid).filter(Boolean)).size} 人 · ${entries.filter(e=>!e.sid).length} 个待指定</p>`:'')+
@@ -163,7 +245,13 @@ window.BioWorkflow = function (ctx) {
       entries[Number(e.target.dataset.assign)].sid=e.target.value;draw();
     };
     actions['remove-entry']=i=>{entries.splice(Number(i),1);draw();};
-  };
+    actions['switch-batch']=()=>{
+      if($('[name=text]',modal)?.value.trim())throw Error('请先提交这名学生的文字作答，再切换为多人上传。');
+      for(const entry of entries)entry.sid=B.matchFile(entry.meta.name,students);
+      openUpload(jid,entries);
+    };
+    if(entries.length){setModalDirty();draw();}
+  }
 
   actions['download-file']=async id=>{
     const meta=locateFile(id);
@@ -173,6 +261,7 @@ window.BioWorkflow = function (ctx) {
     const [jid,sid]=val.split('/'), j=job(jid);
     if (!confirm('确定移除 '+student(j,sid).name+' 的本次答卷、原件和成绩吗？班级名单不受影响。')) return;
     await editJob(jid,j=>{delete j.subs[sid];});
+    cancel(j.subs[sid]);progress();
     setDirty(false);go('job/'+jid);notify('已移除本次答卷');
   };
   actions.reassign=val=>{
@@ -188,6 +277,7 @@ window.BioWorkflow = function (ctx) {
           target.subs[key]={...target.subs[sid],reviewedAt:''};
           delete target.subs[sid];
         });
+        cancel(j.subs[sid]);progress();
         close(); go('review/'+jid+'/'+key);
       });
   };
@@ -221,7 +311,8 @@ window.BioWorkflow = function (ctx) {
   function showScore(b,score,max){
     b.textContent=score==null?'?':score===max?'✓':score===0?'×':'+'+score;
   }
-  actions['jump-mark']=i=>{
+  actions['jump-mark']=async i=>{
+    if(document.fullscreenElement===$('.viewer'))await document.exitFullscreen();
     const row=$$('.mark')[i];
     row.scrollIntoView({block:'center'});
     $('[name=answer]',row).focus({preventScroll:true});
@@ -233,17 +324,39 @@ window.BioWorkflow = function (ctx) {
     const j=job();
     let index=0;
     const box=$('#original');
+    if(sub.files.some(isVisual)){
+      Media.panCanvas(box);
+      const initial=matchMedia('(min-width: 801px)').matches?125:100;
+      box.dataset.scale=initial;
+      box.style.setProperty('--zoom',initial+'%');
+      $('[data-do=zoom][data-val="0"]').textContent=initial+'%';
+      box.addEventListener('dblclick',e=>{
+        if(e.target.tagName==='CANVAS')zoomAt(Number(box.dataset.scale)>=175?0:200-Number(box.dataset.scale),e);
+      });
+      box.addEventListener('wheel',e=>{
+        if(!e.ctrlKey || e.target.tagName!=='CANVAS' || !e.deltaY)return;
+        e.preventDefault();
+        zoomAt(e.deltaY<0?25:-25,e);
+      },{passive:false});
+    }
     for(const file of sub.files.filter(isVisual)){
+      if(!box.isConnected)return;
+      const loading=document.createElement('p');
+      loading.className='preview-loading';
+      loading.textContent='正在加载原卷…';
+      box.append(loading);
       try {
         for await (const {canvas,page,count} of Media.pages(await Store.blob(file),file.type,12)){
           if(!box.isConnected)return;
           canvas.setAttribute('aria-label',file.name+' 第 '+page+' 页');
           const sheet=document.createElement('div');
+          canvas.title='按住左键拖动 · 双击放大或还原 · Ctrl + 滚轮缩放';
           sheet.className='sheet-view';
-          sheet.append(canvas);drawPins(sheet,j,sub,++index);box.append(sheet);
+          sheet.append(canvas);drawPins(sheet,j,sub,++index);loading.before(sheet);
           if(page===12&&count>page)box.append('仅预览前 12 页，请下载原件查看全部内容。');
         }
       } catch {box.append('预览失败，请下载原件核对。');}
+      finally { loading.remove(); }
     }
   }
   views.review=()=>{
@@ -255,24 +368,59 @@ window.BioWorkflow = function (ctx) {
     return head(s.name+' · '+s.number,group(j.cid).name+' / '+j.title,
       link('job/'+jid,'返回作业','back')+button('upload','补交或替换','upload','',val)+button('reassign','更正归属','user','',val)+
       tool('delete-sub','移除本次答卷','trash',val,'danger'))+
-      (sub.error?hint(sub.error,'','warn'):'')+
+      (sub.error&&!ctx.pending(sub)?hint(sub.error,'','warn'):'')+
       (!B.ready(j)?hint('请先完善参考答案和分值。',link('job/'+jid+'/questions','编辑评分标准','pen','text'),'warn'):'')+
       `<div class="review-grid">${panel('学生原卷',
-        (pins?'<p class="fine">标记为模型估计位置，点击可跳到对应试题。请对照原件复核。</p>':'')+
-        sub.files.map(f=>fileLine(f,tool('download-file','下载原件','download',f.id))).join('')+
-        '<div id="original">'+(sub.text?'<p class="preserve">'+esc(sub.text)+'</p>':'')+'</div>',
-        (pins?button('toggle-marks','隐藏标记','','text'):'')+(sub.files.some(isVisual)?button('zoom','放大 / 还原','search','text'):''),'viewer')}
+        (sub.files.length?`<details class="review-files"><summary>原件下载 · ${sub.files.length} 个文件</summary><div>
+          ${sub.files.map(f=>fileLine(f,tool('download-file','下载原件','download',f.id))).join('')}</div></details>`:'')+
+        (pins?'<small>标记位置由模型估计，点击可跳到对应试题。</small>':'')+
+        '<div id="original" tabindex="0" aria-label="学生原卷预览">'+(sub.text?'<p class="preserve">'+esc(sub.text)+'</p>':'')+'</div>',
+        (pins?button('toggle-marks','隐藏标记','','text'):'')+(sub.files.some(isVisual)?
+          '<small class="pan-tip">拖动移卷 · 双击放大</small><div class="zoom-control">'+button('zoom','−','','text','-25','aria-label="缩小"')+
+          button('zoom','100%','','text','0','title="适合宽度" aria-label="适合宽度"')+
+          button('zoom','＋','','text','25','aria-label="放大"')+'</div>'+
+          (document.fullscreenEnabled?button('full-paper','全屏','scan','text'):''):''),'viewer')}
       ${panel('逐题复核',j.items.map((q,i)=>markRow(q,i,sub.marks[q.id])).join('')+
-        area('comment','教师总评',sub.note,'rows="3"'),badge(B.status(j,sub))+
+        area('comment','教师总评',sub.note,'rows="3"'),ctx.gradeBadge(sub,B.status(j,sub))+
         (!done?button('grade-one','AI 批改','sparkles','outline',val):''),'mark-list')}</div>
       <div class="commit"><strong id="score-total">已评 ${B.total(j,sub)} / ${B.full(j)} 分</strong><div class="actions">
         ${button('save-review','暂存评分')}${button('confirm-review','确认复核','check','primary')}${button('confirm-review','确认并下一份','next','outline','next')}</div></div>`;
   };
-  actions.zoom=()=>$('#original').classList.toggle('zoom');
+  actions.zoom=step=>zoomAt(Number(step));
+  function zoomAt(step,event){
+    const box=$('#original'),previous=Number(box.dataset.scale||100);
+    const scale=step?Math.max(75,Math.min(300,previous+step)):100;
+    const rect=box.getBoundingClientRect();
+    const x=event?event.clientX-rect.left:box.clientWidth/2;
+    const y=event?event.clientY-rect.top:box.clientHeight/2;
+    const paper=event?.target||document.elementFromPoint(rect.left+x,rect.top+y);
+    const anchor=paper?.closest('.sheet-view');
+    const before=anchor?.getBoundingClientRect();
+    const left=box.scrollLeft,top=box.scrollTop;
+    box.dataset.scale=scale;
+    box.style.setProperty('--zoom',scale+'%');
+    if(anchor && box.contains(anchor) && before.width){
+      const after=anchor.getBoundingClientRect(),ratio=after.width/before.width;
+      box.scrollBy(after.left-before.left+(rect.left+x-before.left)*(ratio-1),
+        after.top-before.top+(rect.top+y-before.top)*(ratio-1));
+    }else box.scrollTo((left+x)*scale/previous-x,(top+y)*scale/previous-y);
+    $('[data-do=zoom][data-val="0"]').textContent=scale+'%';
+  }
+  actions['full-paper']=()=>document.fullscreenElement?document.exitFullscreen():$('.viewer').requestFullscreen();
+  document.addEventListener('fullscreenchange',()=>{
+    const btn=$('[data-do=full-paper]');
+    if(btn)btn.textContent=document.fullscreenElement?'退出全屏':'全屏';
+  });
   inputs.push(el=>{
     const row=el.closest('[data-mark]');
     if(!row&&el.name!=='comment')return;
     setDirty();
+    const sub=job()?.subs[ctx.route[2]];
+    if(ctx.pending(sub)){
+      cancel(sub);progress();
+      $('.mark-list .caption .tag').outerHTML=badge(B.status(job(),sub));
+      notify('已停止此份初评，保留你的手动修改。');
+    }
     if(!row)return;
     const j=job(), q=j.items[row.dataset.mark];
     row.dataset.edited='1';
@@ -288,10 +436,13 @@ window.BioWorkflow = function (ctx) {
   actions['grade-one']=async val=>{
     if(ctx.dirty)throw Error('请先暂存已修改的评分。');
     const cfg=AI.config(), [jid,sid]=val.split('/');
+    if(ctx.pending(job(jid).subs[sid]))return notify('答卷已在队列中。');
     if(!cfg.key)return dialog('连接批改模型',hint('请先设置支持图片的模型和本次会话密钥。保存后可从智能批改返回。',link('settings','去设置','settings','primary')));
     AI.validate(cfg);
     if(!confirm('将此份答卷、题目和评分标准发送给 '+new URL(cfg.endpoint).host+'。请确认已遮挡个人信息。'))return;
-    const msg=await process(jid,[sid],'ai');render();notify(msg);
+    enqueue(jid,[sid],'ai');
+    const label=$('.mark-list .caption .tag');
+    if(label)label.outerHTML=tag('批改中','purple');
   };
   function nextReview(id,exclude){
     const j=job(id), ids=j.roster.filter(sid=>sid!==exclude&&j.subs[sid]&&!B.reviewed(j,j.subs[sid]));
@@ -322,6 +473,7 @@ window.BioWorkflow = function (ctx) {
     sub.note=$('[name=comment]').value.trim();
     sub.reviewedAt=final?B.now():'';
     if(final)sub.error='';
+    cancel(j.subs[sid]);progress();
     await editJob(j.id,target=>{target.subs[sid]=sub;});
     setDirty(false);
     if(next)return nextReview(j.id,sid);

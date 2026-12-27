@@ -1,0 +1,96 @@
+/* 教材书桌。学段、版本与课标分行排布，课标保留在学段旁。 */
+#glZoneBar {top:72px;display:block;white-space:nowrap}
+#glZoneBar b {font-size:13px;letter-spacing:.04em}
+#glZoneBar span {display:none}
+#glStdBar {top:102px;max-width:96vw}
+#glStdBar .gl-stdbtn {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#glWrap:has(#glBusy.on) {background:radial-gradient(ellipse at center,#213e37,#0c1e1c 76%)}
+#glBusy {top:48%;display:flex;align-items:center;gap:11px;padding:13px 20px;font-size:14px;background:#112c26ed;color:#ebfff2;z-index:42}
+#glBusy.on:not(.retry) i, #rdStatus:disabled::before {
+  content:"";width:14px;height:14px;flex:none;border-radius:50%;border:2px solid #77bb993d;border-top-color:#83edb5;
+  animation:desk-load .72s linear infinite;
+}
+#glBusy.on.retry,.stage-load.retry {pointer-events:auto;cursor:pointer}
+#glBusy:not(.on) {pointer-events:none!important}
+@keyframes desk-load {to{transform:rotate(1turn)}}
+
+/* 平面视图按阅读区实际宽高适配整跨页，放大后不遮挡控件。 */
+#reader {overflow:clip;padding:0;color:#e5eee8;background-color:#0c171b}
+#reader.is-gl {background-color:transparent}
+#reader .rd-toc {background:#12262b}
+#reader .rd-toc:not(.on) {visibility:hidden;transition:transform .24s,visibility 0s .24s}
+#reader .rd-toc.on {visibility:visible}
+#reader .toc-item:hover {background:#214039}
+#reader .rd-desk {background:radial-gradient(ellipse at center,#24373b,#0c171b 77%)}
+#reader .rd-top {
+  margin:0;min-height:56px;padding:10px clamp(10px,2vw,32px);
+  background:rgba(10,23,26,.94);border-bottom:1px solid #ffffff16;
+}
+#reader .rd-title {min-width:0}
+#reader .rd-title b {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:inherit;font-size:15px;letter-spacing:.03em}
+#reader .rd-title small {display:none}
+#reader .rd-actions {align-items:center;gap:6px}
+#reader .rd-actions button {white-space:nowrap;font-family:inherit;color:#dbe9e3;border-color:#ffffff1c}
+#reader .rd-actions button.on {background:#c2f3d6;color:#14382b}
+#reader .rd-body {margin:8px 0}
+#reader:not(.is-gl) .rd-body {overflow:hidden}
+#reader .rd-wrap {flex:1;container-type:size;min-height:0}
+#reader .rd-book {height:min(100cqh,70.62cqw);max-width:100%;flex:none}
+#reader:not(.is-gl) .rd-nav {position:absolute;top:50%;transform:translateY(-50%);z-index:4}
+#reader #rdPrev {left:clamp(5px,1.8vw,30px)}
+#reader #rdNext {right:clamp(5px,1.8vw,30px)}
+#reader .rd-nav {background:#12232ad9;color:white;box-shadow:0 4px 16px #0002}
+#reader .rd-nav:hover:not(:disabled) {background:#205946}
+#reader .rd-ctl {
+  max-width:calc(100% - 16px);align-self:center;align-items:center;gap:9px;flex-wrap:nowrap;
+  padding:6px 9px;margin:0 auto max(10px,env(safe-area-inset-bottom));border-radius:15px;
+  background:#14262bec;border:1px solid #ffffff24;box-shadow:0 8px 24px #050c0e3d;
+}
+#rdPage,#rdZoomIn,#rdZoomOut,#rdChapter {
+  border:none;background:#ffffff12;color:white;border-radius:8px;height:34px;padding:0 8px;font:inherit;font-size:13px;
+}
+#rdPage {width:53px;text-align:center;appearance:textfield;font-variant-numeric:tabular-nums;font-weight:700}
+#rdPage::-webkit-inner-spin-button,#rdPage::-webkit-outer-spin-button {-webkit-appearance:none;margin:0}
+#rdZoomIn,#rdZoomOut {width:34px;font-size:20px;cursor:pointer;padding:0;flex:none}
+#rdChapter {max-width:min(255px,27vw);cursor:pointer}
+#rdChapter option {color:#13282d;background:#fff}
+#rdZoomIn:hover,#rdZoomOut:hover,#rdChapter:hover {background:#ffffff24}
+#rdCounter {font:13px/1.5 system-ui,sans-serif;color:#cbdbd7;font-variant-numeric:tabular-nums;white-space:nowrap}
+#rdRange {width:min(235px,22vw);accent-color:#83d6ae;min-width:30px}
+#rdStatus:not([hidden]) {
+  position:absolute;top:76px;left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;
+  padding:9px 18px;border-radius:20px;background:#14362fee;color:white;font-size:13px;
+  white-space:nowrap;pointer-events:auto;cursor:pointer;border:1px solid #fff2;
+}
+#rdStatus:disabled {pointer-events:none}
+@media(max-width:760px) {
+  #glZoneBar {display:none}
+  #glStdBar {top:109px}
+  #reader .rd-top {justify-content:center;min-height:52px;padding:8px 6px}
+  #reader .rd-title {display:none}
+  #reader .rd-actions {gap:4px}
+  #reader .rd-actions button {padding:0 7px}
+  #reader .rd-actions .rd-ico,#reader .rd-actions .rd-x {padding:0;min-width:30px;width:30px}
+  #reader .rd-ctl {gap:5px;padding:6px}
+  #rdRange {display:none}
+  #rdChapter {max-width:26vw}
+  #rdCounter {font-size:11px}
+  #rdPage {width:46px}
+  #reader .rd-nav {width:32px;height:36px}
+  #reader:not(.is-gl) .rd-nav {top:auto;transform:none;bottom:2px}
+}
+@media(max-width:360px) {
+  #rdChapter {display:none}
+  #reader .rd-actions button {padding:0 5px}
+}
+@media(max-height:500px) {
+  #reader .rd-top {min-height:40px;padding:3px 12px}
+  #reader .rd-ctl {margin-bottom:3px;padding:2px 6px}
+  #reader .rd-body {margin:3px 0}
+  #glZoneBar {display:none}
+  #glStdBar {top:auto;bottom:6px}
+  #glHint {display:none}
+}
+@media(prefers-reduced-motion:reduce) {
+  #glBusy i,#rdStatus::before {animation:none!important}
+}

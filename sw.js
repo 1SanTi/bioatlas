@@ -6,10 +6,10 @@
    - 试卷 PDF：缓存优先（独立 DOC 缓存，最多保留 8 份），Range 分段请求直接放行
    - JS/CSS：先用缓存、后台更新（stale-while-revalidate）
    ============================================================ */
-const VER = 'v4';
+const VER = 'v5';
 const CORE = 'bioatlas-core-' + VER;
-const IMG = 'bioatlas-img-' + VER;
-const DOC = 'bioatlas-doc-' + VER;
+const IMG = 'bioatlas-img-v4';
+const DOC = 'bioatlas-doc-v4';
 const JSD_RE = /^\/gh\/1SanTi\/bioatlas@[^/]+\//i;
 
 self.addEventListener('install', function () { self.skipWaiting(); });
@@ -52,9 +52,9 @@ function navFetch(req, timeoutMs) {
   return new Promise(function (resolve) {
     var settled = false;
     var timer = setTimeout(function () {
-      if (settled) return; settled = true;
+      if (settled) return;
       caches.match(req, { ignoreSearch: true }).then(function (hit) {
-        resolve(hit || Response.error());
+        if (hit && !settled) { settled = true; resolve(hit); }
       });
     }, timeoutMs);
     fetch(new Request(req.url, { cache: 'no-store' })).then(function (res) {

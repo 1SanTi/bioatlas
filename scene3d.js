@@ -12,7 +12,7 @@ const THREE = await (async () => {
     ]);
   }
   /* 优先同源（GitHub Pages gzip ~167KB，且可被 Service Worker 缓存）；失败再走 CDN */
-  try { return await load(LOCAL, 30000); }
+  try { return await load(LOCAL, 8500); }
   catch (e) { return await load(CDN, 9000); }
 })();
 
@@ -30,8 +30,8 @@ const pageRel = (b, n, hi) => {
   return dir + b.id + '/page-' + pad3(n) + '.webp' + (v ? '?v=' + v : '');
 };
 const pageSrc = (b, n, hi) => pageRel(b, n, hi);
-/* 线上实测 GitHub Pages 相对路径偶发极慢/断流；jsDelivr 同文件稳定得多，CDN 优先、本站兜底 */
-const pageAttempts = (b, n, hi) => { const rel = pageRel(b, n, hi); return [ASSET_CDN + rel, rel, ASSET_CDN + rel, rel]; };
+/* 与平面阅读共用同源缓存。弱网超过短等待窗口再并发请求镜像。 */
+const pageAttempts = (b, n, hi) => { const rel = pageRel(b, n, hi); return [rel, ASSET_CDN + rel]; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeIO = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -187,8 +187,6 @@ function addProp(mesh, x, z, ry) {
   pencil.rotation.z = Math.PI / 2; pencil.position.y = .035;
   addProp(pencil, 2.9, 1.45, -.35);
   addProp(new THREE.Mesh(new THREE.BoxGeometry(.3, .09, .13), std(0xf3f0e6)), -2.95, 1.25, .3).position.y = .045;
-  const ruler = new THREE.Mesh(new THREE.BoxGeometry(1.6, .012, .17), std(0xdfe9f3, { transparent: true, opacity: .6, roughness: .2 }));
-  addProp(ruler, .2, -1.75, .06).position.y = .006;
   const mug = new THREE.Group();
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(.21, .19, .36, 40, 1, true), std(0x3f6b4f, { side: THREE.DoubleSide }));
   cup.position.y = .18;
@@ -207,7 +205,7 @@ const W = 1, H = 1.413;
 const texCache = new Map(), texBusy = new Map();      /* 低清 */
 const hiCache = new Map(), hiBusy = new Map();        /* 高清 */
 const coverCache = new Map(), coverBusy = new Map();  /* 合上的封面：单独缓存，不参与书页 LRU */
-const MAXTEX = 24, MAXHI = 3;
+const MAXTEX = 12, MAXHI = 3;
 const LOW_H = 1400, HI_H = 2400;   /* 高清页 2400 高已足够 500% 放大，显存占用比 3072 少约 40% */
 let hiMode = false, hiAskK = -1, hiZoneSince = 0;
 
@@ -260,11 +258,20 @@ function loadImgOnce(url, ms) {
     const im = new Image();
     im.crossOrigin = 'anonymous';
     let settled = false;
-    const timer = setTimeout(() => { if (settled) return; settled = true; im.onload = im.onerror = null; resolve(null); }, ms);
+    const timer = setTimeout(() => { if (settled) return; settled = true; im.onload = im.onerror = null; im.removeAttribute('src'); resolve(null); }, ms);
     im.onload = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(im); };
     im.onerror = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(null); };
     im.src = url;
   });
+}
+async function loadWithMirror(urls, ms) {
+  const first = loadImgOnce(urls[0], ms);
+  const quick = await Promise.race([first, wait(1250)]);
+  if (quick) return quick;
+  try {
+    return await Promise.any([first, loadImgOnce(urls[1], ms)].map(p =>
+      p.then(im => { if (!im) throw Error('Image unavailable'); return im; })));
+  } catch { return null; }
 }
 const texRetry = new Map();
 const texReady = { n: 0 };
@@ -275,9 +282,13 @@ function applyLoadedTex(book, n, hi, t) {
     if (openSpread === k && zoomRatio() >= HI_MIN * .9) applyHi(k);
     return;
   }
-  if (hiMode) return;
+  if (hiMode || busy) return;
   const want = n === 2 * k + 1 ? 'lm' : n === 2 * k + 2 ? 'rm' : null;
-  if (want) { setMap(openB.userData[want], t); try { redrawInk(); } catch (e) {} }
+  if (want) {
+    setMap(openB.userData[want], t);
+    const u = openB.userData;
+    if (u.lm.map !== paperTex && (2 * k + 2 > book.pages || u.rm.map !== paperTex)) api.onWait?.(false);
+  }
 }
 /* 纸面回退后继续在后台补拉真正的书页：弱网下先保证翻页/打开不卡死，图到了再替换，避免永久空白 */
 function scheduleTexRetry(book, n, hi, key) {
@@ -286,7 +297,8 @@ function scheduleTexRetry(book, n, hi, key) {
   if (c >= 6) return;
   texRetry.set(rk, c + 1);
   setTimeout(() => {
-    if (openB && openB.userData.book === book && (hi ? hiCache : texCache).has(key)) return;
+    if (openB?.userData.book !== book || Math.abs(n - (2 * openSpread + 1.5)) > 2.5 ||
+        (hi ? hiCache : texCache).has(key)) { texRetry.delete(rk); return; }
     loadPageTex(book, n, hi, true).then((t) => {
       if (t !== paperTex) texRetry.delete(rk);
       else scheduleTexRetry(book, n, hi, key);
@@ -300,15 +312,7 @@ function loadPageTex(book, n, hi, bg) {
   if (busyMap.has(key)) return busyMap.get(key);
   const p = (async () => {
     if (n < 1 || n > book.pages) return paperTex;
-    /* 前台（打开/翻页）只在 CDN 与本站各等一次，尽快回退并继续；后台补拉再试更多轮 */
-    const allUrls = pageAttempts(book, n, hi);
-    const urls = bg ? allUrls : allUrls.slice(0, 2);
-    const perMs = Math.min(api.texTimeout || 12000, bg ? 12000 : 7500);
-    let im = null;
-    for (let i = 0; i < urls.length && !im; i++) {
-      if (i) await new Promise((r) => setTimeout(r, 250 * i));
-      im = await loadImgOnce(urls[i], perMs);
-    }
+    const im = await loadWithMirror(pageAttempts(book, n, hi), api.texTimeout || 11000);
     if (!im) {
       if (!bg) scheduleTexRetry(book, n, hi, key);
       return paperTex;
@@ -343,18 +347,13 @@ function loadPageTex(book, n, hi, bg) {
 function pageTex(book, n) { return loadPageTex(book, n, false); }
 /* 书桌封面贴图：360px 小图（约 30KB），弱网也能秒开；不再用整页 300dpi 大图当封面 */
 function coverSrc(b) { return 'assets/thumbs-hd/' + b.id + '.webp'; }
-const coverAttempts = (b) => { const rel = coverSrc(b); return [ASSET_CDN + rel, rel, ASSET_CDN + rel, rel]; };
+const coverAttempts = (b) => { const rel = coverSrc(b); return [rel, ASSET_CDN + rel]; };
 function coverTex(book) {
   const key = book.id + ':cover';
   if (coverCache.has(key)) return Promise.resolve(coverCache.get(key));
   if (coverBusy.has(key)) return coverBusy.get(key);
   const p = (async () => {
-    const urls = coverAttempts(book);
-    let im = null;
-    for (let i = 0; i < urls.length && !im; i++) {
-      if (i) await new Promise((r) => setTimeout(r, 300 * i));
-      im = await loadImgOnce(urls[i], 10000);
-    }
+    const im = await loadWithMirror(coverAttempts(book), 10000);
     if (!im) return paperTex;
     try {
       const c = document.createElement('canvas');
@@ -375,7 +374,7 @@ function coverTex(book) {
 }
 function pageTexHi(book, n) { return loadPageTex(book, n, true); }
 function pageMat() { return new THREE.MeshStandardMaterial({ map: paperTex, roughness: .92 }); }
-function setMap(mat, tex) { mat.map = tex; mat.needsUpdate = true; }
+function setMap(mat, tex) { if (mat.map !== tex) { mat.map = tex; dirty = true; } }
 function pagePlane(mat) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
   m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
@@ -400,6 +399,7 @@ function stepTweens(now) {
 }
 
 /* ---------- 开始界面：平躺在书桌上的教材 ---------- */
+let dirty = true;
 let state = 'start';            /* start | opening | reader */
 let viewMode = 'spread';       /* spread | flat */
 let openB = null, openSpread = 0, busy = false;
@@ -491,9 +491,8 @@ function preset(name) {
       : { az: 0, el: 1.06, dist: 7.9, tx: 0, ty: .12, tz: .45 };
   }
   if (name === 'single') return { az: 0, el: 1.0, dist: 2.75, tx: W / 2, ty: .1, tz: 0 };
-  return narrow
-    ? { az: 0, el: 1.12, dist: 6.6, tx: 0, ty: .1, tz: 0 }
-    : { az: 0, el: .74, dist: 4.5, tx: 0, ty: .08, tz: 0 };
+  const ratio = wrap.clientWidth / Math.max(1, wrap.clientHeight);
+  return { az: 0, el: 1.14, dist: Math.max(3.34, 3.86 / ratio + .34), tx: 0, ty: .1, tz: .06 };
 }
 function layout() {
   const cw = wrap.clientWidth, ch = wrap.clientHeight;
@@ -529,15 +528,11 @@ function getContactShadowTex() {
 function makeOpen(b) {
   const g = new THREE.Group();
   const col = std(new THREE.Color(b.color).getHex(), { roughness: .5 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.14, .05, 1.07 * H), col);
-  base.position.y = .025; base.castShadow = false; base.receiveShadow = false;
-  const lb = new THREE.Mesh(new THREE.BoxGeometry(W, .05, H), edgeMat);
-  lb.position.set(-W / 2, .075, 0); lb.castShadow = false;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.045, .034, H + .048), col);
+  base.position.y = .017; base.castShadow = false; base.receiveShadow = false;
+  const lb = new THREE.Mesh(new THREE.BoxGeometry(W, .066, H), edgeMat);
+  lb.position.set(-W / 2, .067, 0); lb.castShadow = false;
   const rb = lb.clone(); rb.position.x = W / 2;
-  /* 两侧同色封皮立边：把最外侧书口用封面颜色封起来（书皮包住内页） */
-  const rimL = new THREE.Mesh(new THREE.BoxGeometry(.024, .1, 1.07 * H), col);
-  rimL.position.set(-1.06, .05, 0); rimL.castShadow = false; rimL.receiveShadow = false;
-  const rimR = rimL.clone(); rimR.position.x = 1.06;
   const lp = pagePlane(pageMat()); lp.position.set(-W / 2, .102, 0);
   const rp = pagePlane(pageMat()); rp.position.set(W / 2, .102, 0);
   /* 笔记层：每页一张透明 canvas 贴图，盖在书页上方一点点，随书页一起透视/缩放/平移 */
@@ -555,7 +550,7 @@ function makeOpen(b) {
      两面共用同一套形变；背面用 BackSide 渲染，转到左半边时才朝上。 */
   const sheet = new THREE.Group();
   sheet.position.y = .108;
-  const segX = 26, segY = 16;
+  const segX = 32, segY = 1;
   const fg = new THREE.PlaneGeometry(W, H, segX, segY);
   fg.rotateX(-Math.PI / 2);
   fg.translate(W / 2, 0, 0);
@@ -569,6 +564,7 @@ function makeOpen(b) {
   const sf = new THREE.Mesh(fg, frontMat);
   const sb = new THREE.Mesh(bg, backMat);
   sf.castShadow = sb.castShadow = false;
+  sf.frustumCulled = sb.frustumCulled = false;
   sf.receiveShadow = sb.receiveShadow = false;
   sheet.add(sf, sb);
   sheet.visible = false;
@@ -578,17 +574,29 @@ function makeOpen(b) {
     new THREE.MeshBasicMaterial({ map: getContactShadowTex(), transparent: true, opacity: .82, depthWrite: false, toneMapped: false })
   );
   contact.rotation.x = -Math.PI / 2; contact.position.y = .006; contact.renderOrder = -1;
-  g.add(contact, base, lb, rb, rimL, rimR, lp, rp, inkL, inkR, sheet);
+  g.add(contact, base, lb, rb, lp, rp, inkL, inkR, sheet);
   g.userData = { book: b, lm: lp.material, rm: rp.material, sfm: frontMat, sbm: backMat,
                  ink: { cvL: inkCvL, cvR: inkCvR, texL: inkTexL, texR: inkTexR, L: inkL, R: inkR },
                  sheet: sheet, fg: fg, bg: bg, segX: segX, segY: segY,
-                 basePos: Float32Array.from(fg.attributes.position.array),
                  turn: 0, lp: lp, rp: rp, lb: lb };
   scene.add(g);
   return g;
 }
+function releaseOpen() {
+  if (!openB) return;
+  const u = openB.userData;
+  scene.remove(openB);
+  openB.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    if (o.material !== edgeMat) o.material.dispose();
+  });
+  u.ink.texL.dispose(); u.ink.texR.dispose();
+  openB = null;
+  clearTimeout(preT);
+}
 function setOpen(book) {
-  if (openB) scene.remove(openB);
+  releaseOpen();
   openB = makeOpen(book);
 }
 /* 提前把「下一页」放到下面：2k+3 是翻过去那张纸的背面、2k+4 是翻开后露出的右页。
@@ -599,7 +607,7 @@ function preloadNext(b, k) {
   /* 往回翻的那一跨页稍后再预热，别和下一页抢带宽 */
   clearTimeout(preT);
   preT = setTimeout(() => {
-    if (!openB || openSpread !== k) return;
+    if (openB?.userData.book !== b || openSpread !== k) return;
     [2 * k - 1, 2 * k].forEach((n) => { if (n >= 1 && n <= b.pages) pageTex(b, n); });
   }, 900);
 }
@@ -638,6 +646,7 @@ function paintInkPage(cv, pageNo) {
   }
 }
 function redrawInk() {
+  dirty = true;
   if (!openB || !openB.userData.ink) return;
   const u = openB.userData, k = openSpread;
   paintInkPage(u.ink.cvL, 2 * k + 1);
@@ -645,6 +654,7 @@ function redrawInk() {
   u.ink.texL.needsUpdate = true; u.ink.texR.needsUpdate = true;
 }
 function inkSegmentOn(side, x0, y0, x1, y1, sty) {
+  dirty = true;
   if (!openB || !openB.userData.ink) return;
   const u = openB.userData.ink, cv = side ? u.cvR : u.cvL, g = cv.getContext('2d'), sc = inkPageScale(cv);
   const s2 = sty || { c: INK_COL, w: 4.2, m: 0 };
@@ -676,16 +686,15 @@ function paintSpread(k) {
   hiMode = false; hiAskK = -1;
   const l = 2 * k + 1, r = 2 * k + 2;
   const tl = texCache.get(b.id + ':' + l), tr = texCache.get(b.id + ':' + r);
-  if (tl) setMap(u.lm, tl);   /* 已在缓存就同步上屏，不等异步 */
-  if (tr) setMap(u.rm, tr);
-  const waiting = !(tl && tr);
-  if (waiting && api.onWait) api.onWait(true);
-  Promise.all([pageTex(b, l), pageTex(b, r)]).then((ts) => {
-    if (openSpread !== k || !openB) { if (waiting && api.onWait) api.onWait(false); return; }
-    if (waiting && api.onWait) api.onWait(false);
-    if (hiMode) return;   /* 高清已上屏时不被低清覆盖 */
-    setMap(u.lm, ts[0]);
-    setMap(u.rm, ts[1]);
+  setMap(u.lm, tl || paperTex);
+  setMap(u.rm, tr || paperTex);
+  const waiting = !tl || (!tr && r <= b.pages);
+  api.onWait?.(waiting);
+  if (waiting) Promise.all([pageTex(b, l), pageTex(b, r)]).then(([left, right]) => {
+    if (openB?.userData !== u || openSpread !== k || busy || hiMode) return;
+    setMap(u.lm, left);
+    setMap(u.rm, right);
+    api.onWait?.(false, left === paperTex || (r <= b.pages && right === paperTex));
   });
   preloadNext(b, k);
   hiZoneSince = 0;
@@ -695,27 +704,18 @@ function paintSpread(k) {
 function bendSheet(u) {
   const turn = u.turn;
   const nx = u.segX, ny = u.segY;
-  const curl = Math.sin(turn) * .95;
-  const arch = Math.sin(turn) * .2;
-  const xs = new Float32Array(nx + 1), zs = new Float32Array(nx + 1);
-  let x = 0, z = 0;
-  for (let i = 0; i <= nx; i++) {
-    const f = i / nx;
-    xs[i] = x; zs[i] = z;
-    const ang = turn + curl * Math.sin(Math.PI * f);
-    x += Math.cos(ang) * W / nx;
-    z -= Math.sin(ang) * W / nx;
-  }
-  const pf = u.fg.attributes.position, pb = u.bg.attributes.position, base = u.basePos;
-  for (let row = 0; row <= ny; row++) {
-    for (let col = 0; col <= nx; col++) {
-      const idx = (row * (nx + 1) + col) * 3;
-      const f = col / nx;
-      const y = base[idx + 1] + arch * Math.sin(Math.PI * f);
-      const z = zs[col] + base[idx + 2];
-      pf.array[idx] = xs[col]; pf.array[idx + 1] = y; pf.array[idx + 2] = z;
-      pb.array[idx] = xs[col]; pb.array[idx + 1] = y; pb.array[idx + 2] = z;
+  // 以书脊为轴沿 X/Y 截面积分纸面切线，保持弧长，Z 始终和书脊平行。
+  const curl = Math.sin(turn) * .84;
+  const pf = u.fg.attributes.position, pb = u.bg.attributes.position;
+  let x = 0, y = 0;
+  for (let col = 0; col <= nx; col++) {
+    for (let row = 0; row <= ny; row++) {
+      const i = row * (nx + 1) + col;
+      pf.setXY(i, x, y); pb.setXY(i, x, y);
     }
+    const angle = turn + curl * Math.cos(Math.PI * (col + .5) / nx);
+    x += Math.cos(angle) * W / nx;
+    y += Math.sin(angle) * W / nx;
   }
   pf.needsUpdate = true; pb.needsUpdate = true;
   u.fg.computeVertexNormals(); u.bg.computeVertexNormals();
@@ -724,88 +724,51 @@ function hideSheet() {
   const u = openB.userData;
   u.sheet.visible = false;
   u.turn = 0; bendSheet(u);
-  u.sheet.position.y = .128;
+  u.sheet.position.y = .106;
   u.curl = null;
 }
-/* 翻页动画：dir=1 向后翻，-1 向前翻；完成后回调新的跨页序号。
-   下一页两页在上一跨页显示时已由 preloadNext 预载进缓存 → 这里立刻开始动画；
-   万一还没就绪，就等落定跨页两页贴图全部到位再开始翻页：
-   不等就翻会让薄片用白纸上屏、落定后露出旧页（看起来像空白页，且页数与书上内容对不上）。 */
+/* 等待很短的预取窗口，再揭开底页。未到的纹理只显示空白纸和加载状态，不能复用旧页。 */
 function flip(dir, cb) {
   if (!openB || busy) return false;
-  const b = openB.userData.book;
-  const k = openSpread, spans = Math.ceil(b.pages / 2);
-  try { if (api.pages) api.pages['last:' + b.id] = spans - 1; } catch (e) {}
-  if ((dir > 0 && k >= spans - 1) || (dir < 0 && k <= 0)) return false;
+  const owner = openB, u = owner.userData, b = u.book;
+  const k = openSpread, target = k + dir;
+  if (target < 0 || target >= Math.ceil(b.pages / 2)) return false;
   busy = true;
   hideSheet();
-  const front = dir > 0 ? 2 * k + 2 : 2 * k;
-  const back = dir > 0 ? 2 * k + 3 : 2 * k + 1;
-  const destK = k + dir;
-  const need = [front, back, 2 * destK + 1, 2 * destK + 2];
-  const all = Promise.all(need.map((n) => pageTex(b, n)));
-  let destTex = null;
-  all.then((ts) => { const m = {}; need.forEach((n, i) => { m[n] = ts[i]; }); destTex = m; }).catch(() => {});
-  if (hiMode) requestHi(destK);      /* 已在看高清时顺手把下一页的高清贴图备好 */
-  let kicked = false;
-  const kick = () => {
-    if (kicked) return; kicked = true;
-    if (api.onWait) api.onWait(false);
-    if (!openB || openSpread !== k) { busy = false; return; }
-    const u = openB.userData;
-    u.curl = null;
-    setMap(u.sfm, texOf(b, front)); setMap(u.sbm, texOf(b, back));
+  const l = 2 * target + 1, r = l + 1;
+  const ready = texCache.has(b.id + ':' + l) && (r > b.pages || texCache.has(b.id + ':' + r));
+  if (!ready) api.onWait?.(true);
+  const pages = Promise.all([pageTex(b, l), pageTex(b, r)]);
+  Promise.race([pages, wait(550)]).then(() => {
+    if (openB !== owner || openSpread !== k) return;
+    const nextLeft = texOf(b, l), nextRight = texOf(b, r);
+    if (nextLeft !== paperTex && (r > b.pages || nextRight !== paperTex)) api.onWait?.(false);
+    setMap(u.sfm, dir > 0 ? u.rm.map : nextRight);
+    setMap(u.sbm, dir > 0 ? nextLeft : u.lm.map);
+    setMap(dir > 0 ? u.rm : u.lm, dir > 0 ? nextRight : nextLeft);
+    (dir > 0 ? u.ink.R : u.ink.L).visible = false;
     u.turn = dir > 0 ? 0 : Math.PI;
     bendSheet(u);
     u.sheet.visible = true;
-    tween(api.flipDur || 900, (t) => {
-      const e = easeIO(t);
-      u.turn = dir > 0 ? e * Math.PI : (1 - e) * Math.PI;
-      bendSheet(u);
-      u.sheet.position.y = .128 + Math.sin(e * Math.PI) * .07;
-    }).then(() => {
-      if (!openB) { busy = false; return; }
-      const uu = openB.userData;
-      const lk = b.id + ':' + (2 * destK + 1), rk = b.id + ':' + (2 * destK + 2);
-      const ntl = (destTex && destTex[2 * destK + 1]) || texCache.get(lk);
-      const ntr = (destTex && destTex[2 * destK + 2]) || texCache.get(rk);
-      const hasHi = hiCache.has(lk) && hiCache.has(rk);
-      if (hasHi && zoomRatio() >= HI_MIN) { setMap(uu.lm, hiCache.get(lk)); setMap(uu.rm, hiCache.get(rk)); }
-      else if (ntl && ntr) { setMap(uu.lm, ntl); setMap(uu.rm, ntr); }
-      /* 贴图还没到：先不动书页（保留刚翻过去的纸面），绝不换成空白纸；到了再补上并收起加载提示 */
-      const waiting = !(ntl && ntr);
-      openSpread = destK;
-      hideSheet();
-      redrawInk();
-      busy = false;
-      const zoomed = zoomRatio() >= HI_MIN;
-      hiMode = false; hiAskK = -1; hiZoneSince = 0;
-      if (zoomed) requestHi(destK);
-      preloadNext(b, destK);
-      if (cb) cb(destK);
-      if (waiting) {
-        if (api.onWait) api.onWait(true);
-        all.then(() => {
-          if (!openB || openSpread !== destK) { if (api.onWait) api.onWait(false); return; }
-          if (!hiMode) {
-            const nl = (destTex && destTex[2 * destK + 1]) || texCache.get(lk);
-            const nr = (destTex && destTex[2 * destK + 2]) || texCache.get(rk);
-            if (nl) setMap(uu.lm, nl);
-            if (nr) setMap(uu.rm, nr);
-          }
-          if (api.onWait) api.onWait(false);
-        });
-      }
+    pages.then(([a, b]) => {
+      if (owner !== openB || openSpread !== k || !busy) return;
+      setMap(dir > 0 ? u.sbm : u.sfm, dir > 0 ? a : b);
+      setMap(dir > 0 ? u.rm : u.lm, dir > 0 ? b : a);
     });
-  };
-  const ready = need.every((n) => texCache.has(b.id + ':' + n)) || need.every((n) => hiCache.has(b.id + ':' + n));
-  if (ready) kick();
-  else {
-    /* 必须等本跨页与落定跨页的贴图都到位再翻页：否则薄片会用白纸上屏、落定后露出旧页（看起来像空白页且页数对不上） */
-    if (api.onWait) api.onWait(true);
-    /* 最多等 2.5 秒：网络慢/卡住也先把翻页动画走完，落定后到齐再补上，busy 绝不长期卡住 */
-    Promise.race([all, wait(2500)]).then(() => { if (!kicked) kick(); else if (api.onWait) api.onWait(false); });
-  }
+    tween(api.flipDur || 460, t => {
+      if (openB !== owner) return;
+      u.turn = Math.PI * (dir > 0 ? easeIO(t) : 1 - easeIO(t));
+      bendSheet(u);
+    }).then(() => {
+      if (openB !== owner || openSpread !== k) return;
+      u.ink.R.visible = u.ink.L.visible = true;
+      hideSheet();
+      busy = false;
+      paintSpread(target);
+      if (zoomRatio() >= HI_MIN) requestHi(target);
+      if (cb) cb(target);
+    });
+  });
   return true;
 }
 
@@ -852,24 +815,9 @@ function setHover(g) {
     tip.classList.add('on');
   } else tip.classList.remove('on');
 }
-/* 阅读时把书页边角微微掀起，提示这一侧可以翻 */
-function curl(side) {
-  const u = openB.userData, b = u.book, k = openSpread;
-  if (!side) { if (!busy && u.curl) hideSheet(); return; }
-  const want = side + ':' + k;
-  if (u.curl === want || busy) return;
-  const spans = Math.ceil(b.pages / 2);
-  if ((side === 'r' && k >= spans - 1) || (side === 'l' && k <= 0)) return;
-  u.curl = want;
-  const f = side === 'r' ? 2 * k + 2 : 2 * k, bk = side === 'r' ? 2 * k + 3 : 2 * k + 1;
-  Promise.all([pageTex(b, f), pageTex(b, bk)]).then((ts) => {
-    if (u.curl !== want || busy) return;
-    setMap(u.sfm, ts[0]); setMap(u.sbm, ts[1]);
-    u.turn = side === 'r' ? .16 : Math.PI - .16;
-    bendSheet(u);
-    u.sheet.position.y = .142;
-    u.sheet.visible = true;
-  });
+/* 悬停只改变指针，不叠加第二份正文。 */
+function curl() {
+  if (openB && !busy && openB.userData.sheet.visible) hideSheet();
 }
 
 /* ---- 缩放范围与反馈：书桌可拉近、阅读模式可贴近书页 ---- */
@@ -928,7 +876,7 @@ function applyDist(d) {
 }
 /* ---- 放大后自动换高清贴图 ---- */
 function applyHi(k) {
-  if (!openB) return false;
+  if (!openB || busy || openSpread !== k) return false;
   const b = openB.userData.book, u = openB.userData;
   const tl = hiCache.get(b.id + ':' + (2 * k + 1)), tr = hiCache.get(b.id + ':' + (2 * k + 2));
   if (!tl || !tr) return false;
@@ -937,14 +885,15 @@ function applyHi(k) {
   return true;
 }
 function requestHi(k) {
-  if (!openB) return;
+  if (!openB || openB.userData.book.zone === 'senior') return;
   if (applyHi(k)) return;
   if (hiAskK === k) return;
   hiAskK = k;
   const b = openB.userData.book;
   Promise.all([pageTexHi(b, 2 * k + 1), pageTexHi(b, 2 * k + 2)]).then(() => {
-    if (hiAskK === k) hiAskK = -1;
-    if (openB && openSpread === k && zoomRatio() >= HI_MIN * .9) applyHi(k);
+    if (openB?.userData.book !== b || openSpread !== k || hiAskK !== k) return;
+    // 若高清贴图暂时不可用，由后台重试接管。避免每帧重发请求。
+    if (zoomRatio() >= HI_MIN * .9 && applyHi(k)) hiAskK = -1;
   }).catch(() => { if (hiAskK === k) hiAskK = -1; });
 }
 function texOf(b, n) {
@@ -1145,17 +1094,14 @@ async function openFrom(g) {
   setHover(null);
   Object.assign(goal, { tx: from.x, ty: .25, tz: from.z, dist: 4.3, el: 1.08, az: 0 });
   try {
-    const pages = Promise.all([1, 2].map((n) => pageTex(b, n)));
-    let pagesReady = false;
-    pages.then(() => { pagesReady = true; if (state === 'reader' && openB && openSpread === 0 && api.onWait) api.onWait(false); }).catch(() => {});
-    /* 只等首跨两页，且最多等 2.4 秒：图片慢/卡住也照常翻开，到齐后再补上 */
+    pageTex(b, 1); pageTex(b, 2);
     await Promise.all([
-      tween(720, (t) => {
+      tween(520, (t) => {
+        if (mySeq !== openSeq) return;
         const e = easeIO(t), a = Math.sin(e * Math.PI);
         u.cover = e * Math.PI; u.lift = a * .95; u.tilt = a * -.38;
       }),
-      tween(560, (t) => { closed.forEach((o) => { if (o !== g) o.userData.sink = easeIO(t); }); }),
-      Promise.race([pages, wait(2400)])
+      tween(440, (t) => { if (mySeq !== openSeq) return; closed.forEach((o) => { if (o !== g) o.userData.sink = easeIO(t); }); })
     ]);
     if (mySeq !== openSeq) return;
     [3, 4].forEach((n) => pageTex(b, n));
@@ -1167,15 +1113,10 @@ async function openFrom(g) {
     openB.position.copy(from); openB.rotation.y = yaw;
     state = 'reader';
     Object.assign(goal, preset(viewMode));
-    if (!pagesReady && api.onWait) api.onWait(true);
-    /* 首跨页若还在路上，到了自动补上（不阻塞进入阅读） */
-    pages.then((ts) => {
-      if (!openB || openB.userData.book !== b || openSpread !== 0 || hiMode) return;
-      setMap(openB.userData.lm, ts[0]); setMap(openB.userData.rm, ts[1]);
-    }).catch(() => {});
-    await tween(420, (t) => {
+    renderer.shadowMap.needsUpdate = true;
+    await tween(280, (t) => {
       const e = easeIO(t);
-      if (openB) {
+      if (openB && mySeq === openSeq) {
         openB.position.lerpVectors(from, tmpV.set(0, 0, 0), e);
         openB.rotation.y = yaw * (1 - e);
       }
@@ -1192,6 +1133,7 @@ async function openFrom(g) {
 /* ---------- 主循环 ---------- */
 let lastPct = -1, lastDbg = 0;
 function resize() {
+  dirty = true;
   const w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
   /* 高分屏 / 大窗口：限制像素比与像素总量，避免显存吃紧导致 WebGL 上下文丢失黑屏。
@@ -1212,12 +1154,15 @@ function resize() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!visible) return;
+  if (!visible || document.hidden) return;
   const t = now / 1000;
   stepTweens(now);
   /* 阅读状态静止时复用阴影贴图，省掉每帧的阴影通道 */
-  renderer.shadowMap.autoUpdate = !(state === 'reader' && !busy);
-  if (state === 'reader' && !busy && renderer.shadowMap.needsUpdate === false) { /* keep frozen */ }
+  renderer.shadowMap.autoUpdate = state !== 'reader';
+  if (state === 'reader' && !busy && !dirty && !tweens.length &&
+      !Object.keys(view).some(key => Math.abs(view[key] - goal[key]) > .0001) &&
+      (!hiZoneSince || hiMode || hiAskK >= 0)) return;
+  dirty = false;
   /* 放大阅读：允许自由俯仰（≥0.55），只把目标点夹在书页内，避免看到一片黑 */
   if (state === 'reader' && openB && !busy && zoomedIn()) {
     goal.el = clamp(goal.el, .55, 1.48);
@@ -1225,7 +1170,7 @@ function frame(now) {
   }
   const r = wrap.getBoundingClientRect();
 
-  if (state === 'start' || state === 'reader') {
+  if (state !== 'reader') {
     closed.forEach((g) => {
       const u = g.userData;
       if (state === 'start') {
@@ -1241,7 +1186,7 @@ function frame(now) {
       g.rotation.set(u.tilt, u.yaw + (reduced ? 0 : Math.sin(t * .5 + u.phase) * .014), 0);
       u.pivot.rotation.z = u.cover;
       u.first.visible = u.cover > .1;
-      g.visible = state === 'start' && u.sink < .985 && zoneOf(g) === activeZone;
+      g.visible = u.sink < .985 && zoneOf(g) === activeZone;
     });
   }
 
@@ -1257,7 +1202,7 @@ function frame(now) {
   /* 放大 ≥ HI_MIN 自动换 300dpi 高清贴图（翻页/缩放后都检查）；缩回则换回低清省显存 */
   if (state === 'reader' && openB && !busy) {
     const zr = zoomRatio();
-    if (!hiMode && zr >= HI_MIN) {
+    if (!hiMode && zr >= HI_MIN && openB.userData.book.zone !== 'senior' && openSpread * 2 + 2 <= openB.userData.book.pages) {
       if (!hiZoneSince) hiZoneSince = now;
       if (now - hiZoneSince > 250) requestHi(openSpread);
     } else if (!hiMode) {
@@ -1294,6 +1239,13 @@ api.open = openFrom;
 api.pages = {};   /* 书籍总跨页数：{ [bookId]: spans }，由 api.enter 写入，供翻页测试用 */
 api.enter = function (book, k, mode) {
   api.pages[book.id] = Math.ceil(book.pages / 2);
+  openSeq++;
+  busy = false;
+  visible = true;
+  wrap.style.display = '';
+  fadeEl.style.opacity = '0';
+  renderer.shadowMap.needsUpdate = true;
+  resize();
   state = 'reader';
   closed.forEach((g) => { g.visible = false; });
   k = clamp(k | 0, 0, Math.ceil(book.pages / 2) - 1);
@@ -1301,43 +1253,14 @@ api.enter = function (book, k, mode) {
   openB.position.set(0, 0, 0); openB.rotation.y = 0;
   Object.assign(view, preset(mode)); Object.assign(goal, preset(mode));
   applyMode(mode);
-  /* 先把目标跨页两页贴图载进来再上屏：直接进阅读器时不会先闪一页空白纸 */
-  const l = 2 * k + 1, r = 2 * k + 2;
-  const u = openB.userData;
-  const tl = texCache.get(book.id + ':' + l), tr = texCache.get(book.id + ':' + r);
-  if (tl) setMap(u.lm, tl);
-  if (tr) setMap(u.rm, tr);
-  openSpread = k; hiMode = false; hiAskK = -1;
-  const waiting = !(tl && tr);
-  if (waiting && api.onWait) api.onWait(true);
-  Promise.all([pageTex(book, l), pageTex(book, r)]).then((ts) => {
-    if (waiting && api.onWait) api.onWait(false);
-    if (!openB || openB.userData.book !== book || openSpread !== k) return;
-    if (hiMode) return;
-    setMap(u.lm, ts[0]); setMap(u.rm, ts[1]);
-  }).catch(() => { if (waiting && api.onWait) api.onWait(false); });
-  preloadNext(book, k);
-  hiZoneSince = 0;
-  redrawInk();
+  paintSpread(k);
 };
 api.show = function (k, cb) {
-  if (!openB) return;
+  if (!openB || busy) return false;
   hideSheet();
-  const b = openB.userData.book;
-  const l = 2 * k + 1, r = 2 * k + 2;
-  const has = () => texCache.has(b.id + ':' + l) && texCache.has(b.id + ':' + r);
-  const go = () => {
-    if (!openB || openB.userData.book !== b) return;
-    paintSpread(k);
-    if (cb) cb(k);
-  };
-  if (has()) { go(); return; }
-  /* 跳页时同样等两页贴图到位再上屏，避免计数器与书页内容错位 */
-  if (api.onWait) api.onWait(true);
-  Promise.all([pageTex(b, l), pageTex(b, r)]).then(() => {
-    go();
-    if (api.onWait) api.onWait(false);
-  }).catch(() => { go(); if (api.onWait) api.onWait(false); });
+  paintSpread(k);
+  if (cb) cb(k);
+  return true;
 };
 api.setMode = function (mode) { applyMode(mode); };
 function applyMode(mode) {
@@ -1353,11 +1276,12 @@ api.leave = function () {
   openSeq++;
   inkDraw = null;
   busy = false;
+  api.onWait?.(false);
   try { fadeEl.style.opacity = '0'; } catch (e) {}
   if (openB) hideSheet();
   if (state === 'start') return;
   state = 'start';
-  if (openB) { scene.remove(openB); openB = null; }
+  releaseOpen();
   closed.forEach((g) => { const u = g.userData; u.sink = 1; g.visible = true; u.cover = 0; u.lift = 0; u.tilt = 0; u.hov = false; });
   layout();
   updateZoneUI();
@@ -1453,9 +1377,11 @@ api.setZone = setZone;
 api.activeZone = () => activeZone;
 api.zones = () => ZONES.map((z) => ({ id: z.id, name: z.name, count: booksInZone(z.id).length }));
 api.panel = function (on) {
+  if (!on && state === 'opening') api.leave();
   visible = !!on; wrap.style.display = on ? '' : 'none';
   /* 阅读器在平面模式时（笔记），即使书桌面板可见也不能抢显示 */
-  if (on && document.getElementById('reader') && document.getElementById('reader').classList.contains('ink-on') && document.getElementById('reader').classList.contains('open')) {
+  if (on && document.querySelector('#reader.open:not(.is-gl)')) {
+    visible = false;
     wrap.style.display = 'none';
   }
   /* 3D 书桌面板 = 纯净模式：由 3D 就绪本身驱动，避免脚本加载竞态导致导航没隐藏 */

@@ -1,0 +1,85 @@
+/* 芽镜 · 跨页面基础动效。所有加载提示均跟随实际加载状态。 */
+@keyframes budEnter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes budSpin{to{transform:rotate(360deg)}}
+@keyframes budPulse{50%{transform:translateY(-6px) rotate(-5deg)}}
+@keyframes budFlow{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes budCell{50%{transform:translate(1px,-12px) rotate(12deg)}}
+.boot{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at 55% 70%,#124c3f,#061c1a 80%);color:#dbf4e9;font:500 14px system-ui;letter-spacing:.08em;pointer-events:none}
+.boot img{animation:budPulse 1.4s ease-in-out infinite}
+.boot::after,#app>.muted:only-child::after{content:"";width:108px;height:3px;border-radius:3px;display:block;background:linear-gradient(90deg,#69d7b3,#c1fd7c);animation:budFlow 1.6s ease-in-out infinite;clip-path:inset(0 0 0 0)}
+.boot::after{width:44px;margin-left:-60px}
+#app>.muted:only-child{overflow:hidden;width:200px;margin:25vh auto}
+#app>.muted:only-child::after{margin-top:15px}
+.stage-load:not(.off)::before,.preview-loading::before{
+  content:"";display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:9px;vertical-align:-2px;animation:budSpin .8s linear infinite}
+#app>.page-head,#app>.panel:first-child,dialog[open]>.modal-body,.landing .hero-grid>div:first-child,.landing .stage{animation:budEnter .45s cubic-bezier(.22,.72,.22,1)}
+.landing{--green:#09765c;--green-dark:#045844;--fg:#0c302b;--green-soft:#e0f6eb;--green-line:#aedcc9}
+.landing .brand{letter-spacing:.08em;font-size:21px;line-height:1.36}
+.landing .brand small{margin-top:1px;font-size:9px}
+.landing .hero{isolation:isolate;background:radial-gradient(ellipse at 78% 72%,#c8f4db,transparent 52%),linear-gradient(112deg,#f7fcf6 20%,#e1f4eb 85%)}
+.landing .hero::before{content:"";position:absolute;inset:0;background-image:radial-gradient(#06674c23 .8px,transparent .9px);background-size:17px 17px;mask-image:linear-gradient(105deg,transparent 26%,#000);z-index:-1}
+.landing .hero h1{font-size:clamp(32px,4.25vw,56px);line-height:1.29;letter-spacing:-.04em;margin:18px 0}
+.landing .hero .eyebrow{background:none;padding:0;color:#10735d}
+.landing .hero .eyebrow .dot{box-shadow:0 0 0 5px #69ca9033}
+.landing .lead{max-width:28em;font-size:16px;color:#32574e}
+.landing .hero-grid{padding-block:clamp(46px,7vh,96px)}
+.landing .hero .stage{order:initial}
+.specimen{position:absolute;inset:-5%;width:110%;height:110%;pointer-events:none}
+.specimen .scope{transform-origin:290px 273px;animation:budSpin 90s linear infinite}
+.float-cell{animation:budCell 6s ease-in-out infinite}
+.specimen g:nth-last-child(2) use{animation-delay:-2.8s}
+.specimen g:last-child use{animation-delay:-1.3s}
+.paused *{animation-play-state:paused!important}
+.landing .b3-cover{box-shadow:18px 26px 42px #09392735}
+.landing .book3d:focus-visible{outline:3px solid #168554;outline-offset:6px}
+.landing .book-hint{z-index:1}
+#flipBtn{cursor:pointer;border:1px solid #a5cfb8;background:#f5fff9;color:#155545;font:600 13px system-ui;padding:8px 18px;border-radius:24px}
+#flipBtn:hover{background:#075643;color:#fff}
+.landing .stats{background:#083a33}
+.landing .stat b{color:#c5f696;font-weight:650}
+.landing .stat span{color:#e6f4ee}
+.landing .stat{border-color:#ffffff24}
+.landing .cta{background:linear-gradient(120deg,#064534,#108268)}
+@media(min-width:601px) and (max-width:960px){
+ .landing .hero-grid{grid-template-columns:1fr 1fr;gap:16px}
+ .landing .book3d{width:min(31vw,275px)}
+ .landing .hero-actions .btn{padding:11px;font-size:13px}
+ .landing .hero-actions{gap:5px}
+}
+@media(max-width:600px){
+ .landing .hero h1{font-size:clamp(29px,8.9vw,45px)}
+ .landing .hero-grid{gap:26px}
+ .landing .book3d{width:min(53vw,240px)}
+ .landing .b3-pages{padding:13px}
+ .landing .b3-pages h3{font-size:15px}
+ .landing .b3-pages li{font-size:10px;padding:3px 0}
+ .landing .b3-pages li:nth-child(n+6){display:none}
+ .landing .b3-pages .sub{display:none}
+ .landing .b3-open{padding:5px}
+ .landing .brand img{width:30px;height:30px}
+ .landing .specimen{width:100%;left:0}
+}
+/* 教具页统一导航 */
+body.room:not(.gl-clean) #top{background:#0c2926;color:#fff;height:60px;gap:14px;padding:0 clamp(12px,2.2vw,40px);backdrop-filter:none;border-bottom:1px solid #ffffff20}
+body.room:not(.gl-clean):not(.fs) .track{top:60px}
+body.room .track:not(.drag){transition:transform .36s cubic-bezier(.24,.76,.26,1)}
+#top .brand-text b{font-size:19px;letter-spacing:.09em;font-weight:750}
+#top .brand-text small{font-size:9px;letter-spacing:.12em}
+body:not(.gl-clean) #top .brand-text{color:#fff}
+body:not(.gl-clean) #top .brand-text small{color:#a2c9bf}
+body:not(.gl-clean) #top .nav{display:flex;align-items:center;gap:3px;min-width:0;margin:0 0 0 1.4vw;overflow-x:auto;scrollbar-width:none}
+body:not(.gl-clean) #top .nav-btn{color:#c2d8d1;flex:none;font-size:14px;white-space:nowrap;padding:9px clamp(8px,1vw,18px);border-radius:9px;border:0;letter-spacing:0}
+#top .nav-btn-assessment::after{display:none}
+body:not(.gl-clean) #top .nav-btn:hover{background:#ffffff13;color:#fff}
+body:not(.gl-clean) #top .nav-btn.on{background:#22504a;color:#c7fca9}
+body:not(.gl-clean) #top .nav-btn-assessment{color:#8be5be}
+body:not(.gl-clean) #top .search input,body:not(.gl-clean) #top .fs-btn-top,body:not(.gl-clean) #top .back-link{background:#ffffff0a;color:#edf7f1;border:1px solid #ffffff30;border-radius:9px;height:34px;white-space:nowrap}
+body:not(.gl-clean) #top .search input{width:clamp(105px,13vw,210px);padding-left:12px}
+body:not(.gl-clean) #top .search input::placeholder{color:#abc7be}
+#top .search-pop{border-radius:12px}
+@media(max-width:1040px){body:not(.gl-clean) #top .back-link{display:none}body:not(.gl-clean) #top .nav{margin-left:0}}
+@media(max-width:800px){body:not(.gl-clean) #top .search{display:none}body:not(.gl-clean) #top .brand-text{display:none}body:not(.gl-clean) #top .nav-btn{font-size:13px}body:not(.gl-clean) #top .top-r{flex:none}}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto!important}
+ .landing *,.boot *,.stage-load,#app>*,.track,#glBusy i,.boot::after,.stage-load::before,#app>.muted:only-child::after{animation:none!important;transition:none!important}
+}

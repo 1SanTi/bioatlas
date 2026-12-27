@@ -104,6 +104,7 @@ window.BioExams=function(ctx){
         await include(f,queue);
       },{wide:'wide paper-dialog',cleanup:()=>{closed=true;controller?.abort();loader?.destroy();}});
     const box=$('#pdf-page'), label=$('#page-no');
+    BioMedia.panCanvas(box);
     async function show(n){
       if(!doc||closed||n<1||n>doc.numPages)return;
       const token=++seq;page=n;
@@ -163,8 +164,9 @@ window.BioExams=function(ctx){
         const data=await blob.arrayBuffer();
         current.signal.throwIfAborted();
         loader=pdf.getDocument({data,isEvalSupported:false,useSystemFonts:true});
-        doc=await loader.promise;
+        const loaded=await loader.promise;
         current.signal.throwIfAborted();
+        doc=loaded;
         await show(Math.min(page,doc.numPages));
       }catch(e){
         if(!current.signal.aborted)current.abort();

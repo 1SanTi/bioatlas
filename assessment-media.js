@@ -1,17 +1,27 @@
 /* 原件只在本机解码。PDF 使用站内阅读器同一份 PDF.js，在需要时才加载。 */
 (function (B, Store) {
   'use strict';
-  const types = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', pdf:'application/pdf', txt:'text/plain'};
-  const accept = '.png,.jpg,.jpeg,.webp,.pdf,.txt';
-  const text = async file => {
+  const docx='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const xlsx='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const isText=f=>[docx,xlsx,'text/plain'].includes(f.type);
+  const types = {docx,xlsx,csv:'text/plain',png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', pdf:'application/pdf', txt:'text/plain'};
+  const accept = Object.keys(types).map(k=>'.'+k).join(',');
+  const text = async (file,mime=file.type) => {
+    if(mime===docx || mime===xlsx){
+      const value=mime===xlsx ? await workbook(file) : await wordText(file);
+      if(!value.trim())throw Error('文档没有可读取的文字。如含扫描件或插图，请另存为 PDF。');
+      return value;
+    }
     const buf = await file.arrayBuffer();
     try { return new TextDecoder('utf-8', {fatal:true}).decode(buf); }
     catch { return new TextDecoder('gb18030').decode(buf); }
   };
   function fileInfo(file, role = 'paper') {
     const type = types[file.name.split('.').pop().toLowerCase()];
-    if (!type || !file.size || file.size > (type === 'text/plain' ? 1 : 20)*1024*1024)
-      throw Error(file.name + ' 无法导入，请选用非空 JPG、PNG、WebP、PDF（每份不超过 20 MB）或 TXT（不超过 1 MB）。');
+    if (/\.doc$/i.test(file.name)) throw Error('请将旧版 DOC 另存为 DOCX 或 PDF。');
+    if(type===xlsx && file.size>8*1024*1024)throw Error('XLSX 需小于或等于 8 MB。');
+    if (!Object.values(types).includes(type) || !file.size || file.size > (type === 'text/plain' ? 1 : 20)*1024*1024)
+      throw Error(file.name + ' 无法导入，请选用非空 JPG、PNG、WebP、PDF、DOCX（每份不超过 20 MB）、XLSX（不超过 8 MB）或 TXT、CSV（不超过 1 MB）。');
     return {id:B.id(), role, name:file.name, type, size:file.size};
   }
   async function imageCanvas(file) {
@@ -60,7 +70,7 @@
     B.localGrade(j, sub);
     if (!canScan) return;
     for (const meta of sub.files) {
-      if (meta.type === 'text/plain') continue;
+      if (isText(meta)) continue;
       for await (const {canvas} of pages(await Store.blob(meta), meta.type)) {
         const result = BioSheet.read(canvas);
         if (!result || !result.answers.slice(0,choices.length).some(Boolean)) continue;
@@ -73,14 +83,13 @@
     }
   }
 
-  // 只解包 XLSX 里的首张表与共享字符串，限制解压大小，不计算公式或加载外部链接。
-  async function workbook(file) {
-    if (file.size > 8*1024*1024) throw Error('名单文件过大，请仅保留学号和姓名两列。');
+  // 仅读取指定 XML，不执行宏、公式，也不请求外部资源。
+  async function officeXML(file) {
     const bytes = new Uint8Array(await file.arrayBuffer()), view = new DataView(bytes.buffer);
     const u16 = i => view.getUint16(i,true), u32 = i => view.getUint32(i,true);
     let end = bytes.length-22;
     while (end >= 0 && u32(end) !== 0x06054b50) end--;
-    if (end < 0) throw Error('无法读取表格，请另存为 XLSX，或直接粘贴两列名单。');
+    if (end < 0) throw Error('无法打开 Office 文档，请检查文件格式或移除密码。');
     const entries = new Map(), decoder = new TextDecoder();
     let pos = u32(end + 16);
     for (let n = 0; n < u16(end+10); n++) {
@@ -101,13 +110,34 @@
         const {done, value} = await reader.read();
         if (done) break;
         size += value.length;
-        if (size > 12*1024*1024) { await reader.cancel(); throw Error('表格内容过大，请直接粘贴名单。'); }
+        if (size > 12*1024*1024) { await reader.cancel(); throw Error('文档解压后过大，请拆分后上传。'); }
         content += decoder.decode(value,{stream:true});
       }
+      if (/<!DOCTYPE/i.test(content)) throw Error('不支持此文档格式。');
       const doc = new DOMParser().parseFromString(content+decoder.decode(),'application/xml');
-      if (doc.querySelector('parsererror')) throw Error('表格解析失败，可改用粘贴名单。');
+      if (doc.querySelector('parsererror')) throw Error('文档格式异常，请重新另存为 Office 文档。');
       return doc;
     }
+    return xml;
+  }
+  async function wordText(file) {
+    const xml=await officeXML(file);
+    const doc=await xml('word/document.xml');
+    if(!doc)throw Error('没有找到 Word 正文。');
+    const parts=[];
+    for(const node of doc.getElementsByTagName('*')){
+      switch(node.localName){
+        case 'p': parts.push('\n');break;
+        case 't': parts.push(node.textContent);break;
+        case 'tab': parts.push('\t');break;
+        case 'br': case 'cr': parts.push('\n');break;
+      }
+    }
+    return parts.join('').trim();
+  }
+  async function workbook(file) {
+    if (file.size > 8*1024*1024) throw Error('表格过大，请保留必要内容。');
+    const xml=await officeXML(file);
     const strings = [...(await xml('xl/sharedStrings.xml'))?.querySelectorAll('si') || []].map(el => el.textContent);
     const sheet = await xml('xl/worksheets/sheet1.xml');
     if (!sheet) throw Error('没有找到首张工作表，请复制名单粘贴到输入框。');
@@ -122,5 +152,29 @@
       return cells.join('\t').trimEnd();
     }).filter(Boolean).join('\n');
   }
-  window.BioMedia = {accept, fileInfo, text, pages, recognize, workbook};
+  // 只从画布开始拖动，按钮和可复制的正文保留浏览器默认行为。
+  function panCanvas(box){
+    let drag=null, moved=false;
+    box.addEventListener('pointerdown',e=>{
+      moved=false;
+      if(e.button!==0 || !e.isPrimary || e.pointerType==='touch' || e.target.tagName!=='CANVAS')return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:box.scrollLeft,top:box.scrollTop};
+      e.target.setPointerCapture(e.pointerId);
+      box.classList.add('panning');
+    });
+    box.addEventListener('pointermove',e=>{
+      if(drag?.id!==e.pointerId)return;
+      const dx=drag.x-e.clientX,dy=drag.y-e.clientY;
+      if(!moved && Math.hypot(dx,dy)<4)return;
+      moved=true;
+      box.scrollTo(drag.left+dx,drag.top+dy);
+    });
+    box.addEventListener('lostpointercapture',e=>{
+      if(drag?.id===e.pointerId){drag=null;box.classList.remove('panning');}
+    });
+    box.addEventListener('click',e=>{
+      if(moved && e.target.tagName==='CANVAS'){e.stopPropagation();moved=false;}
+    },true);
+  }
+  window.BioMedia = {panCanvas, accept, isText, fileInfo, text, pages, recognize, workbook};
 })(BioBook, BioStore);

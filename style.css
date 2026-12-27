@@ -384,6 +384,8 @@ h1,h2,h3,h4,p{margin:0}
 .rd-x{width:36px;padding:0;font-size:15px}
 
 .rd-body{position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(4px,1.6vw,18px);min-height:0}
+/* 放大的书页自带层叠上下文，翻页按钮始终置于书页上方。 */
+.reader:not(.is-gl) .rd-nav{position:relative;z-index:1;background:rgba(24,39,32,.84)}
 .rd-nav{
   width:42px;height:42px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.14);
   background:rgba(255,255,255,.08);color:#f2e9da;font-size:22px;line-height:1;cursor:pointer;transition:.18s;
@@ -1387,7 +1389,8 @@ body.room .foot{display:none}
 .top .search input::placeholder{color:var(--p-dim)}
 .top .search input:focus{border-color:var(--p-acc);box-shadow:none}
 .top .search-pop{background:var(--p-paper-2);border:1px solid var(--p-rule);color:var(--p-ink);border-radius:3px;box-shadow:0 14px 30px rgba(60,48,28,.14)}
-.top .sp-item:hover{background:rgba(30,74,57,.07)}
+.top .sp-item:hover,.top .sp-item[aria-selected="true"]{background:rgba(30,74,57,.09)}
+.top .sp-empty{overflow-wrap:anywhere}
 .top .sp-item small{color:var(--p-dim)}
 .top .back-link{border:1px solid var(--p-rule-2);border-radius:3px;padding:7px 12px;font-size:12.5px;color:var(--p-ink);background:none}
 .top .back-link:hover{border-color:var(--p-ink);color:var(--p-ink)}
@@ -2855,6 +2858,7 @@ body.fs .dv-tools{padding-right:0}
   background:rgba(246,251,247,.7);border:1px solid rgba(20,70,45,.16);color:rgba(14,38,25,.82);
   -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);opacity:.78;transition:opacity .15s,background .15s;
 }
+.ml.label-left span{left:auto;right:10px}
 .ml:hover i,.ml.on i{opacity:1}
 .ml:hover span,.ml.on span{opacity:1}
 .ml.on span{background:#15803d;color:#fff;border-color:#15803d}

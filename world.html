@@ -6,32 +6,42 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#f2f7f2">
-<title>教具工作台 — 生命经纬 BioAtlas</title>
-<link rel="stylesheet" href="style.css?v=58">
+<title>教具工作台 — 芽镜 BioAtlas</title>
+<link rel="stylesheet" href="style.css?v=61">
 
+<link rel="preload" as="script" href="data.js?v=13">
+<link rel="preload" as="script" href="app.js?v=70">
+<link rel="preload" as="script" href="exam-data.js?v=9">
+<link rel="preload" as="script" href="shelf.js?v=26">
+<link rel="icon" href="bud.svg">
+<link rel="stylesheet" href="motion.css?v=12">
+<link rel="stylesheet" href="reader-polish.css?v=12">
+<link rel="stylesheet" href="models-polish.css?v=12">
 </head>
 <body class="room">
+<div class="boot" role="status"><img src="bud.svg" width="52" height="52" alt="">正在打开教具工作台</div>
+<script>document.addEventListener('DOMContentLoaded',()=>document.querySelector('.boot').remove());</script>
 
 <header class="top" id="top">
   <a class="brand" href="index.html">
-    <span class="brand-mark">生</span>
-    <span class="brand-text"><b>生命经纬</b><small>教具图录 · BIOATLAS</small></span>
+    <img width="35" height="35" src="bud.svg" alt="">
+    <span class="brand-text"><b>芽镜</b><small>BIOATLAS</small></span>
   </a>
   <nav class="nav" id="navTabs">
     <button class="nav-btn on" data-panel="0" type="button">教材书桌</button>
-    <button class="nav-btn" data-panel="1" type="button">虚拟实验室</button>
-    <button class="nav-btn" data-panel="2" type="button">模型库</button>
+    <button class="nav-btn" data-panel="1" type="button">实验室</button>
+    <button class="nav-btn" data-panel="2" type="button">3D 模型</button>
     <button class="nav-btn" data-panel="3" type="button">考试中心</button>
     <button class="nav-btn" data-panel="4" type="button">论文库</button>
     <button class="nav-btn nav-btn-assessment" data-assessment type="button" title="进入教师工作台，管理班级与批改作业">教师工作台</button>
   </nav>
   <div class="top-r">
     <div class="search">
-      <input id="searchInput" type="search" placeholder="搜索章节、实验、模型" autocomplete="off">
-      <div class="search-pop" id="searchPop"></div>
+      <input id="searchInput" type="search" role="combobox" aria-label="搜索章节、实验、模型" aria-expanded="false" aria-autocomplete="list" aria-controls="searchPop" placeholder="搜索资源" autocomplete="off">
+      <div class="search-pop" id="searchPop" role="listbox" aria-label="搜索结果"></div>
     </div>
     <button class="fs-btn-top" data-fs type="button" title="全屏显示"><span class="fs-label">全屏</span></button>
-    <a class="back-link" href="index.html">← 首页</a>
+    <a class="back-link" href="index.html">首页</a>
   </div>
 </header>
 
@@ -42,9 +52,9 @@
     <div class="scene" id="scene">
       <div class="shelf" id="shelfGrid"></div>
       <div class="desk-head">
-        <span class="eyebrow light">3D TEXTBOOKS · 四本人教版教材</span>
+        <span class="eyebrow light">3D TEXTBOOKS · 生物学教材</span>
         <h1>活页课本</h1>
-        <p>4 本教材 · 523 页高清页面 · 可摊开成 3D 立体书阅读</p>
+        <p>10 本教材 · 1336 页高清页面 · 支持平面与 3D 阅读</p>
       </div>
     </div>
   </section>
@@ -273,7 +283,7 @@
 <div id="glWrap">
   <canvas id="gl"></canvas>
   <div class="gl-vignette"></div>
-  <a class="gl-fab gl-home" id="glHome" href="index.html">← 首页</a>
+  <a class="gl-fab gl-home" id="glHome" href="index.html">首页</a>
   <button class="gl-fab gl-menu" id="glMenu" aria-label="打开菜单" aria-expanded="false">☰</button>
   <div class="gl-hintbar" id="glHint">点书翻开 · 上方切换学段 · 拖动旋转</div>
   <button class="gl-fab gl-fs" id="glFs" data-fs type="button" title="全屏显示" aria-label="全屏"><span class="fs-label">全屏</span></button>
@@ -459,9 +469,9 @@
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
 <script src="data.js?v=13"></script>
-<script src="app.js?v=65"></script>
+<script src="app.js?v=70"></script>
 <script src="exam-data.js?v=9"></script>
-<script src="shelf.js?v=25"></script>
+<script src="shelf.js?v=26"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 
 </body>

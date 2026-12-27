@@ -110,13 +110,15 @@
     for (const f of filesOf(book)) {
       unique(f.id);
       check(str(f.name) && Number.isSafeInteger(f.size) && f.size > 0 &&
-        ['image/jpeg','image/png','image/webp','application/pdf','text/plain'].includes(f.type));
+        ['image/jpeg','image/png','image/webp','application/pdf','text/plain',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(f.type));
     }
   }
   async function unpack(file) {
     const len = signature.length + 13;
     const head = await file.slice(0,len).text(), bytes = Number(head.slice(signature.length));
-    if (!head.startsWith(signature) || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > 128*1024*1024) throw Error('请选择生命经纬工作台生成的备份文件。');
+    if (!head.startsWith(signature) || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > 128*1024*1024) throw Error('请选择芽镜工作台生成的备份文件。');
     let pos = len + bytes;
     const book = JSON.parse(await file.slice(len,pos).text());
     validate(book);

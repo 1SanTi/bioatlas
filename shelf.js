@@ -283,7 +283,12 @@
   var cardMenu, smMask, smDialog, smTitle, smSub, smInput, smErr, smList, smCancel, smOk, shelfToastEl;
   var dlg = null, toastT = 0, menuTarget = null;
   var view = { folder: null };       // null = 根目录
-  var viewerState = null;
+  var viewerState = null, viewerSeq = 0;
+  // 同一个连续编号覆盖所有文档，旧请求不能写入刚打开的新试卷。
+  function nextToken(state) {
+    state.token = ++viewerSeq;
+    return state.token;
+  }
   var thumbCache = {};
 
   function allFiles(folder) {
@@ -713,8 +718,25 @@
   }
 
   /* ---------------- 缩略图 ---------------- */
+  var thumbObserver;
   function buildThumbs() {
     if (!root) return;
+    thumbQ.length = 0;
+    if (thumbObserver) thumbObserver.disconnect();
+    if (window.IntersectionObserver) {
+      thumbObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          var box = entry.target;
+          if (!box.isConnected) return;
+          if (!entry.isIntersecting) {
+            thumbQ = thumbQ.filter(function (job) { return job[1] !== box; });
+            return;
+          }
+          var f = findFile(box.dataset.thumb);
+          if (f && !thumbCache[f.id]) queuePdfThumb(f, box);
+        });
+      }, { rootMargin: '160px 0px' });
+    }
     var cards = root.querySelectorAll('.doc-card');
     cards.forEach(function (card) {
       var id = card.getAttribute('data-id');
@@ -728,7 +750,8 @@
         paintThumb(box, thumbCache[id]);
       } else if (f.kind === 'pdf') {
         // 延迟渲染首页缩略图：一次只跑一张，且用 Range 只取首页所需数据，避免把整份 PDF 都拉下来
-        setTimeout(function () { if (box.isConnected) queuePdfThumb(f, box); }, 60);
+        if (thumbObserver) thumbObserver.observe(box);
+        else queuePdfThumb(f, box);
       }
     });
   }
@@ -752,8 +775,8 @@
     if (pdfjsP) return pdfjsP;
     pdfjsP = import('./vendor/pdfjs/pdf.min.mjs').then(function (m) {
       var lib = m.default || m;
-      /* 跨域 worker 由 pdf.js 自动包成 blob 模块；jsDelivr 快且支持 CORS，失败时会切回本地 */
-      lib.GlobalWorkerOptions.workerSrc = ASSET_CDN + 'vendor/pdfjs/pdf.worker.min.mjs';
+      // 与主模块使用同版本的站内 worker，避免 CDN 失败后 PDF.js 缓存失效的 worker。
+      lib.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs';
       return lib;
     }).catch(function () {
       pdfjsP = null;
@@ -762,8 +785,8 @@
     return pdfjsP;
   }
   function warmPdf() {
+    pumpThumbQ();
     loadPdf().catch(function () {});
-    fetchOneStall(ASSET_CDN + 'vendor/pdfjs/pdf.worker.min.mjs', null, 25000).catch(function () {});
   }
   function pdfBytes(f) {
     if (f.builtin) return fetchArrayBuffer(f.url);
@@ -793,9 +816,8 @@
       }
       var urls = assetUrls(f.url);
       var p = Promise.reject(new Error('no-url'));
-      urls.forEach(function (u, i) {
+      urls.forEach(function (u) {
         p = p.catch(function () {
-          if (i > 0) lib.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs';
           var task = lib.getDocument({ url: u, withCredentials: false });
           if (onProgress) task.onProgress = function (d) { try { onProgress(d && d.loaded, d && d.total); } catch (e) {} };
           return waitPdfDoc(task, 25000);
@@ -826,9 +848,9 @@
     pumpThumbQ();
   }
   function pumpThumbQ() {
-    if (thumbBusy || !thumbQ.length) return;
+    if (thumbBusy || viewerState || !thumbQ.length || document.body.dataset.panel !== '3') return;
     var job = thumbQ.shift(), f = job[0], box = job[1];
-    if (!box || !box.isConnected) { pumpThumbQ(); return; }
+    if (!box || !box.isConnected || thumbCache[f.id]) { pumpThumbQ(); return; }
     thumbBusy = true;
     pdfThumb(f).then(function (canvas) {
       if (!canvas) return;
@@ -1741,11 +1763,11 @@
     inkReset(null);
     docBody.style.transform = ''; docBody.style.transformOrigin = '';
     viewer.classList.remove('has-ink');
-    if (viewerState && viewerState.token) viewerState.token++;
     if (viewerState && viewerState.doc) { try { viewerState.doc.destroy(); } catch (e) {} }
     if (viewerState && viewerState.url) { try { URL.revokeObjectURL(viewerState.url); } catch (e) {} }
     if (viewerState && viewerState.blobUrls) { viewerState.blobUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); }
     viewerState = null;
+    queueMicrotask(pumpThumbQ);
     viewer.classList.remove('on', 'dv-pop');
     viewer.setAttribute('aria-hidden', 'true');
     docBody.innerHTML = '';
@@ -1807,7 +1829,7 @@
 
   function openOffice(f) {
     docHiddenFoot();
-    var token = ++viewerState.token;
+    var token = nextToken(viewerState);
     docCounter.textContent = '载入中…';
     docBody.innerHTML = dvLoading(f.kind === 'pptx' ? '正在解析演示文稿…' : '正在载入文档…', f.name);
     var onProg = function (loaded, total) {
@@ -1840,7 +1862,7 @@
   function openPdf(f) {
     docBody.innerHTML = dvLoading('正在载入 PDF…', f.name);
     docCounter.textContent = '载入中…';
-    var token = ++viewerState.token, progDone = false;
+    var token = nextToken(viewerState), progDone = false;
     var onProg = function (loaded, total) {
       if (progDone || !viewerState || token !== viewerState.token) return;
       if (total > 0) {
@@ -2091,7 +2113,7 @@
     var st = viewerState;
     if (!st || st.kind !== 'pdf' || !st.doc || !st.pages || !st.pages.length) return;
     var holders = docBody.querySelectorAll('.dv-page-wrap');
-    if (holders.length !== st.pages.length) { buildPdfPages(++st.token, st.cur || 0); return; }
+    if (holders.length !== st.pages.length) { buildPdfPages(nextToken(st), st.cur || 0); return; }
     var anchor = st._anchor; st._anchor = null;
     var oldSW = Math.max(1, docBody.scrollWidth), oldSH = Math.max(1, docBody.scrollHeight);
     var ax = anchor && anchor.x != null ? anchor.x : docBody.clientWidth / 2;
@@ -2140,7 +2162,7 @@
     st.zoom = z; st._anchor = null;
     zoomUi(z);
     var holders = docBody.querySelectorAll('.dv-page-wrap');
-    if (holders.length !== (st.pages || []).length) { buildPdfPages(++st.token, st.cur || 0); return; }
+    if (holders.length !== (st.pages || []).length) { buildPdfPages(nextToken(st), st.cur || 0); return; }
     paintInkAll();
     pdfHiRefresh();
   }
@@ -2249,7 +2271,7 @@
     if (!st.pages || !st.pages.length) return;
     var avail = pdfAvail();
     if (st.avail && Math.abs(avail - st.avail) < 6) return;
-    var keep = st.cur || 0, token = ++st.token;
+    var keep = st.cur || 0, token = nextToken(st);
     var cx = (docBody.scrollLeft + docBody.clientWidth / 2) / Math.max(1, docBody.scrollWidth);
     buildPdfPages(token, keep).then(function () {
       if (!viewerState || token !== viewerState.token) return;
@@ -3156,7 +3178,7 @@
   }
 
   window.BioShelf = {
-    init: init, openFolder: function (id) { goFolder(id); }, warmPdf: warmPdf,
+    init: init, openFolder: function (id) { goFolder(id); }, warmPdf: warmPdf, openPdfDoc: openPdfDoc,
     openFileId: function (id) {
       var f = findFile(id);
       if (!f) return false;

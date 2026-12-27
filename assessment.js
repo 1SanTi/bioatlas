@@ -1,4 +1,4 @@
-/* 生命经纬 · 教师工作台。路由只记录随机 ID，便于刷新、前进和后退。 */
+/* 芽镜 · 教师工作台。路由只记录随机 ID，便于刷新、前进和后退。 */
 (function (B, Store, U, Reports) {
   'use strict';
   const {$,$$,esc,icon,button,tool,link,field,area,select,check,search,option,tag,tile,head,caption,panel,empty,hint,
@@ -7,7 +7,8 @@
   const actions = Object.create(null), views = Object.create(null), switches = Object.create(null);
   const inputs = [], changes = [];
   let book, route = [], path = '', dirty = false, modalDirty = false, modalSubmit, modalCleanup;
-  let toastTimer, filter = 'all', saving = false, working = false, controller;
+  let toastTimer, filter = 'all', saving = 0, working = false, controller;
+  let writes=Promise.resolve();
   const group = id => B.findClass(book,id);
   const job = (id=route[1]) => B.findJob(book,id);
   const student = (j,sid) => group(j.cid)?.students.find(s=>s.id===sid);
@@ -34,10 +35,12 @@
     } else notify(text,true);
   }
   async function save(edit,blobs) {
-    if (saving) throw Error('上一项更改仍在保存，请稍后重试。');
-    saving = true;
-    try { book = await Store.change(book,edit,blobs); }
-    finally { saving = false; }
+    // 前台表单和后台批改共享同一条写入队列。每次事务都从最新提交的版本开始。
+    saving++;
+    const write=writes.then(async()=>{book=await Store.change(book,edit,blobs);});
+    writes=write.catch(()=>{});
+    try { await write; }
+    finally { saving--; }
   }
   const editJob = (id,edit,blobs) => save(b=>{
     const j = B.findJob(b,id);
@@ -103,7 +106,7 @@
     $('.side-foot a').classList.toggle('current',current==='settings');
     const back = page==='class' ? ['classes','班级管理'] : page==='job' ? ['jobs','我的作业'] : page==='review' ? ['job/'+route[1],'作业详情'] : null;
     $('#crumb').innerHTML = `<a href="#/home">教师工作台</a>${icon('next')}${back?`<a href="#/${esc(back[0])}">${back[1]}</a>${icon('next')}`:''}<strong>${names[page]}</strong>`;
-    document.title = (job()?.title || names[page]) + ' · 教师工作台 — 生命经纬';
+    document.title = (job()?.title || names[page]) + ' · 教师工作台 — 芽镜';
   }
   function render(reset=false) {
     nav();
@@ -419,13 +422,13 @@
       const label = state==='done'?'查看批改':state==='review'?'复核答卷':state==='grade'?'去批改':'查看答卷';
       const score = B.complete(j,sub)?`<div class="student-score"><strong>${B.total(j,sub)}</strong><small>/ ${B.full(j)} 分${state==='review'?' · 建议':''}</small></div>`:
         `<span class="fine">${sub?(sub.files.length?sub.files.length+' 份原件':'文字作答'):'等待上传'}</span>`;
-      return `<article class="student-card ${state}"><div class="split">${person(s)}${badge(state)}</div>
+      return `<article class="student-card ${state}"><div class="split">${person(s)}${context.gradeBadge(sub,state)}</div>
         <div class="split">${score}${sub?tool('upload','补交或替换答卷','upload',val):''}</div>
-        ${sub?.error?`<small class="error-note">${esc(sub.error)}</small>`:''}
+        ${sub?.error&&!context.pending(sub)?`<small class="error-note">${esc(sub.error)}</small>${state!=='done'?button('retry-grade','重新批改','','text',val):''}`:''}
         ${sub?link('review/'+val,label,'',state==='review'?'outline':''):button('upload','上传答卷','upload','',val)}</article>`;
     }).join('')}</div>`;
   }
-  function assignment(j) {
+  function assignment(j,query='') {
     const g=group(j.cid), c=B.counts(j);
     if (!g) return panel('关联班级',`<p class="sub">这份作业已保存。关联班级后，就可以按学生收卷。也可以先录入题目与答案。</p>
       <div class="toolbar">${book.classes.length?`<select id="pending-class" aria-label="选择班级">${classOptions(book)}</select>
@@ -441,13 +444,13 @@
       '当前使用本机评分。批改普通照片和手写试卷，请先连接视觉模型。';
     return (!B.ready(j)?hint('请先补齐题目、参考答案和分值，再上传答卷。',link('job/'+j.id+'/questions','补充答案','pen','text'),'warn'):
       hint(mode,link('settings',cfg.key?'批改设置':'连接模型','sparkles','text')))+
-      panel('学生答卷',`<div class="toolbar">${chips(tabs,filter)}${search('搜索姓名或学号')}</div><div id="filtered">${studentList(j)}</div>`,
+      panel('学生答卷',`<div class="toolbar">${chips(tabs,filter)}${search('搜索姓名或学号')}</div><div id="filtered">${studentList(j,query)}</div>`,
         button('roster','调整名单','users','text',j.id)+button('sheet','标准答题卡','scan','',j.id)+
         (c.sent?button('csv','导出成绩','download','',j.id):'')+
         (c.grade||c.review?button('grade-all','批量批改','sparkles','',j.id):'')+
         (c.review?button('next-review','连续复核','check','outline',j.id):'')+button('upload','批量上传','upload','primary',j.id),'paper-panel');
   }
-  views.job = ()=>{
+  views.job = (query='')=>{
     const j=job();
     if (!j) return;
     const c=B.counts(j), g=group(j.cid), tab=route[2]||'students';
@@ -460,7 +463,7 @@
         <div><span>已复核</span><b>${c.done} / ${c.all}</b>${meter(B.rate(c.done,c.all),'blue')}</div>
         <div><span>待复核</span><b>${c.review}</b></div></div>
       <nav class="tabs" aria-label="作业详情">${tabs.map(([key,name,ic])=>`<a href="#/job/${j.id}/${key}" ${key===tab?'aria-current="page"':''}>${icon(ic)}${name}</a>`).join('')}</nav>`+
-      (tab==='questions'?context.questions(j):tab==='analysis'?Reports.report(book,j):assignment(j));
+      (tab==='questions'?context.questions(j):tab==='analysis'?Reports.report(book,j):assignment(j,query));
   };
   function gradeList(q='') {
     const rows=[];
@@ -468,7 +471,7 @@
       for (const s of B.roster(book,j)) {
         const sub=j.subs[s.id], state=B.status(j,sub);
         if (!sub || (filter!=='all'&&state!==filter) || !matches([s.name,s.number,group(j.cid).name,j.title].join(' '),q)) continue;
-        rows.push(td([person(s),esc(group(j.cid).name),link('job/'+j.id,j.title,'','text'),badge(state),
+        rows.push(td([person(s),esc(group(j.cid).name),link('job/'+j.id,j.title,'','text'),context.gradeBadge(sub,state),
           B.complete(j,sub)?B.total(j,sub)+' / '+B.full(j):'—',state==='waiting'?link('job/'+j.id+'/questions','补充答案','','text'):link('review/'+j.id+'/'+s.id,state==='done'?'查看批改':state==='review'?'去复核':'去批改','','text')]));
       }
     }
@@ -503,10 +506,28 @@
   actions.close=()=>{if(!modalDirty||confirm('确定放弃未保存的更改吗？'))close();};
   actions.guide=()=>go('help');
 
+  function refreshGrading(jid,sid) {
+    // 只更新进度相关区域，避免切换答卷、编辑作业或再次上传时丢失输入。
+    if (route[0]==='review' && route[1]===jid && route[2]===sid && !dirty) {
+      render();
+      return;
+    }
+    if (route[0]==='grading') updateFilter();
+    if (route[0]==='job' && route[1]===jid && $('.paper-panel')) {
+      const template=document.createElement('template');
+        template.innerHTML=views.job($('#filter')?.value||'');
+      for (const selector of ['.job-summary','.paper-panel>.caption','.paper-panel .chips','#filtered']) {
+        const old=$(selector,app), fresh=$(selector,template.content);
+        if (old && fresh && old.innerHTML!==fresh.innerHTML) old.replaceWith(fresh);
+      }
+    }
+    if (!dirty && !modal.open && ['home','jobs'].includes(route[0]) && !$('#filter')?.value && !app.contains(document.activeElement)) render();
+    else nav();
+  }
   const context = {
     get book(){return book;}, get route(){return route;}, get filter(){return filter;}, get dirty(){return dirty;},
     actions,views,switches,inputs,changes,group,job,student,notify,fail,save,editJob,close,dialog,run,
-    setDirty,setModalDirty,go,render,matches,app,modal
+    setDirty,setModalDirty,go,render,matches,app,modal,refreshGrading
   };
   function bind() {
     document.addEventListener('click',async e=>{
@@ -559,7 +580,7 @@
       }
     });
     window.addEventListener('beforeunload',e=>{
-      if (modalDirty||dirty||working||saving) {e.preventDefault();e.returnValue='';}
+      if (modalDirty||dirty||working||saving||context.grading()) {e.preventDefault();e.returnValue='';}
     });
     window.addEventListener('hashchange',()=>{
       if (location.hash==='#app') { app.focus();history.replaceState(null,'','#/'+path);return; }

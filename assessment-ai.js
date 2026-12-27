@@ -106,7 +106,7 @@
   async function imagesOf(files, ranges = new Map()) {
     const images = [];
     for (const f of files) {
-      if (f.type === 'text/plain') continue;
+      if (Media.isText(f)) continue;
       const start=images.length+1;
       for await (const {canvas,count,page} of Media.pages(await Store.blob(f),f.type,12)) {
         if (images.length + count - page + 1 > 12) throw Error('本次超过 12 页，请拆分材料或手动批改。');
@@ -119,7 +119,7 @@
   async function extract(c, files, signal) {
     const materials = [], ranges = new Map(), images = await imagesOf(files,ranges);
     for (const f of files) {
-      const content = f.type === 'text/plain' ? await Media.text(await Store.blob(f)) : ranges.get(f.id);
+      const content = Media.isText(f) ? await Media.text(await Store.blob(f),f.type) : ranges.get(f.id);
       materials.push({role:f.role === 'key' ? '参考答案与评分标准' : '题目', content});
     }
     const out = await request(c,'依原题顺序提取题干、知识点、分值和给定的参考答案。不要猜测答案，缺少的字段留空。' +

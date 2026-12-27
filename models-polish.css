@@ -1,0 +1,47 @@
+﻿/* Model stage and searchable catalogue. */
+#modelStage {background:radial-gradient(ellipse at 50% 54%,#1b4141,#0b2426 55%,#071517)}
+#modelStage .stage-tools {max-width:calc(100% - 22px);flex-wrap:wrap;justify-content:end}
+.model-standards {position:relative}
+.model-standards summary {list-style:none}
+.model-standards summary::-webkit-details-marker {display:none}
+.model-standards div {position:absolute;top:calc(100% + 8px);left:0;background:#f6fcfa;border-radius:12px;padding:6px;box-shadow:0 8px 22px #0004;min-width:160px}
+.model-standards button {font:inherit;font-size:13px;color:#233e37;background:none;border:0;border-radius:7px;padding:10px;text-align:left;width:100%;cursor:pointer}
+.model-standards button:hover {background:#dbeee7}
+#modelLabels .ml b {position:absolute;left:0;top:-.5px;width:1px;height:1px;transform-origin:left center;background:#e2eee3a6;pointer-events:none}
+#modelLabels .ml span {left:0;right:auto;top:-13px;opacity:1;color:#e0f5ef;background:#112c30f2;border:1px solid #a4cbc366;padding:4px 10px;line-height:16px;font-size:12px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#modelLabels .ml.label-left span {left:auto;right:0}
+#modelLabels .ml:is(:hover,.on,:focus-visible) span {color:#14382f;background:#a7f0ce}
+#modelLabels .ml i {opacity:1;box-shadow:0 0 0 2px #27595088}
+#modelPartInfo {border-radius:12px;bottom:106px}
+#modelList.model-list {background:#041a1abf;backdrop-filter:none;-webkit-backdrop-filter:none}
+#modelList .mp-card {width:min(730px,100%);height:min(630px,100%);max-height:100%;background:#f9fbfa;border-radius:20px}
+#modelList .mp-head {padding-top:12px}
+#modelList .mp-tab {font-size:16px;padding:8px 0 13px}
+#modelList .mp-body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px;padding:6px 18px 12px}
+#modelList .mp-row {padding:11px 12px;border:1px solid #dae7e1;background:white;border-radius:12px;gap:8px}
+#modelList .mp-row+.mp-row {margin:0}
+#modelList .mp-row:is(:hover,.on) {background:#ddf4ea;border-color:#8cc8b1}
+#modelList .mp-row.on::before {display:none}
+#modelList .mp-row-ico {background:#e9f3ef}
+#modelList .mp-row-main b {font-size:14px}
+#modelList .mp-row-main small {font-size:11px;color:#5c7169}
+#modelList .mp-search {padding:14px 18px 6px}
+#modelList .mp-search input {width:100%;background:#edf3f0;border:1px solid #dbe7e0;padding:9px 14px;border-radius:10px;color:#173831;font:inherit;font-size:14px}
+#modelList .mp-filters {display:flex;gap:4px;margin:3px 18px 10px;flex:none;overflow:auto}
+#modelList .mp-filters button {cursor:pointer;color:#3e5c53;background:none;border:none;white-space:nowrap;border-radius:9px;padding:7px 12px;font:inherit;font-size:13px}
+#modelList .mp-filters button[aria-pressed=true] {color:white;background:#16674f}
+#modelList .mp-empty {grid-column:1/-1}
+#modelList .mp-foot {background:#eef5f2;color:#365a4d}
+@media(max-width:650px) {
+  #modelList .mp-body {grid-template-columns:1fr;padding:4px 10px}
+  #modelList .mp-filters button {font-size:12px;padding:6px 8px}
+  #modelStage .stage-tools {gap:4px;top:10px;right:10px}
+  #modelStage .st-btn {padding:0 8px;font-size:12px;height:32px}
+  #modelStage .st-ico {width:32px}
+  #modelLabels .ml span {font-size:10px;max-width:78px;text-overflow:ellipsis;overflow:hidden;padding:3px 5px}
+  #modelPartInfo {max-width:calc(100% - 24px);bottom:84px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #modelList.open .mp-card {animation:model-in .18s ease-out}
+  @keyframes model-in {from {opacity:0;transform:translateY(10px)}}
+}

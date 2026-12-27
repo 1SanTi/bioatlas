@@ -10,7 +10,7 @@ window.BioTools=function(ctx){
     ctx.mounted=()=>{$('#ai [name=key]').value=c.key;};
     return head('工作台设置','模型连接和自动批改仅对本次浏览器会话生效。')+
       `<div class="settings-grid">${panel('AI 批改模型',`<form id="ai" autocomplete="off">
-        <div class="actions">${button('zk-preset','中科云星 · DeepSeek 1214','sparkles','outline')}${button('load-models','读取可用模型','layers')}</div>
+        <div class="actions">${button('zk-preset','中科云星 · DeepSeek 1214','sparkles','outline')}${button('load-models','读取可用模型','layers')}${button('check-setup','一键自检','check','outline')}</div>
         <div id="model-list" hidden></div>
         ${field('endpoint','接口地址',c.endpoint,'type="url" placeholder="https://api.openai.com/v1"')}
         ${select('api','兼容协议',option('chat','Chat Completions',c.api)+option('responses','Responses',c.api))}
@@ -94,19 +94,48 @@ window.BioTools=function(ctx){
     }catch(e){feedback(e.message,true);}
   }
   actions['test-ai']=()=>probe(false);
+  async function sampleGrade(c,signal){
+    const q=B.question({kind:'text',prompt:'植物细胞中进行光合作用的主要细胞器是什么？',ref:'叶绿体',max:2});
+    const sub=B.submission('1. 叶绿体');
+    await AI.grade(c,{items:[q]},sub,signal);
+    return sub.marks[q.id];
+  }
   actions['test-grade']=async()=>{
     const c=settings();
     try{
       AI.validate(c);
-      const q=B.question({kind:'text',prompt:'植物细胞中进行光合作用的主要细胞器是什么？',ref:'叶绿体',max:2});
-      const sub=B.submission('1. 叶绿体');
-      await run('批改虚拟样题',signal=>AI.grade(c,{items:[q]},sub,signal));
-      const mark=sub.marks[q.id];
+      const mark=await run('批改虚拟样题',signal=>sampleGrade(c,signal));
       feedback('样题批改 · '+c.model+' · 作答「叶绿体」 · 得分 '+mark.score+'/2（预期 2 分） '+mark.note,mark.score!==2);
     }catch(e){feedback(e.message,true);}
   };
+  actions['check-setup']=async()=>{
+    const c=settings(),result=[];
+    let warn=false;
+    if(!confirm('将依次测试文字连接、虚拟样题评分和随机数字图，共 3 次模型调用，可能产生费用。不会发送学生答卷。继续吗？'))return;
+    try{
+      AI.validate(c);
+      await run('检查模型能力',async(signal,progress)=>{
+        progress('1 / 3　文字连接');
+        await AI.test(c,signal);
+        result.push('文字连接成功');
+        for(const [label,fn] of [['样题评分',sampleGrade],['图片识别',AI.testVision]]){
+          if(signal.aborted)throw Error('已停止');
+          progress((result.length+1)+' / 3　'+label);
+          try{
+            const mark=await fn(c,signal);
+            if(mark&&mark.score!==2)warn=true;
+            result.push(label+(mark?' '+mark.score+'/2（预期 2 分）':'通过'));
+          }catch(e){
+            if(signal.aborted)throw Error('已停止');
+            warn=true;result.push(label+'失败，'+e.message);
+          }
+        }
+      });
+    }catch(e){warn=true;result.push(e.message);}
+    feedback(c.model+' · '+result.join(' ｜ ')+(warn?'':'。如修改了配置，请保存设置。'),warn);
+  };
   actions['test-vision']=()=>probe(true);
-  actions.backup=async()=>download('生命经纬-'+B.day()+'.bioatlas',await run('正在打包原件',()=>Store.backup(ctx.book),false));
+  actions.backup=async()=>download('芽镜-'+B.day()+'.bioatlas',await run('正在打包原件',()=>Store.backup(ctx.book),false));
   ctx.changes.push(async el=>{
     if(el.id!=='restore'||!el.files.length)return;
     const file=el.files[0];el.value='';
@@ -209,9 +238,9 @@ window.BioTools=function(ctx){
     B.question({kind,topic,max,guide:[type,scene,ability,difficulty].join(' · ')})),blueprint.topic+' · 巩固练习');
   const faq=[
     ['如何新建班级？','在班级管理中新建班级，粘贴学号与姓名两列。也可稍后导入 XLSX、CSV 或 TXT 文件。同名学生需要不同学号。','classes'],
-    ['如何提前准备评分标准？','填写题干、参考答案和分值，也可以上传试题和答案，用 AI 提取后校对。题库可复用历次作业。草稿可在我的作业中继续。','design'],
+    ['如何提前准备评分标准？','可上传 DOCX、XLSX、TXT 或 CSV，按「1. A」的格式每行写一道答案，点击「预览并填入答案」核对。含图片的试题请转成 PDF。题库可复用历次作业。草稿可在我的作业中继续。','design'],
     ['如何连接 AI？','设置兼容接口、模型和密钥，测试连接后保存。识别照片请使用视觉模型。开启自动批改后，提交时会发送内容给指定服务。','settings'],
-    ['怎样批量收卷？','在作业内选择批量上传，用学号或学号_姓名命名文件。多页可分配给同一人。不确定的文件需手动指定。','jobs'],
+    ['怎样批量收卷？','在作业内选择批量上传，用学号或学号_姓名命名文件。多页可分配给同一人。不确定的文件需手动指定。上传后可继续收卷，后台最多同时处理两份。切换工作台栏目不会中断，关闭或刷新标签页会停止队列，已保存的原件可以重新批改。','jobs'],
     ['如何复核和订正？','在智能批改中打开答卷，核对原件、改分并确认。自动评分只作建议，未确认的成绩不会计入统计。','grading'],
     ['怎样导出报告？','进入作业分析或个人成长报告后可导出成绩，或打印并另存为 PDF。报告仅包含教师确认过的成绩。','analysis']
   ];

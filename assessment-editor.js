@@ -45,7 +45,7 @@ window.BioEditor = function(ctx) {
   };
   function editor(){
     ctx.mounted=summary;
-    return panel('试题与参考答案',`<p class="sub">可直接填写，或上传试题和答案，用视觉模型提取后逐题校对。</p>
+    return panel('试题与参考答案',`<p class="sub">支持 Word（DOCX）、Excel（XLSX）、TXT、CSV、PDF 和图片。Office 文档提取正文或首张表，含插图请转成 PDF。</p>
       <div class="toolbar">${['题目','参考答案'].map((name,i)=>`<label class="btn">＋ 上传${name}<input type="file" hidden multiple accept="${Media.accept}" data-material="${i?'key':'paper'}"></label>`).join('')}
         ${button('extract','AI 提取题目与答案','sparkles','outline')}${link('settings','模型设置','settings','text')}</div>
       <div id="materials">${materials()}</div><div id="questions">${rows()}</div>
@@ -55,6 +55,7 @@ window.BioEditor = function(ctx) {
   const additions=()=>button('add-q','单选题','plus','','choice')+button('add-q','填空 / 解答题','plus','','text');
   function materials(){
     return draft.materials.map(m=>`<div class="file-line">${tag(m.role==='key'?'参考答案':'题目','green')}<div>${esc(m.name)} · ${size(m.size)}</div>
+      ${Media.isText(m)?button('read-doc',m.role==='key'?'预览并填入答案':'查看文字','book','text',m.id):''}
       ${tool('download-file','下载原件','download',m.id)}${tool('remove-mat','移除','close',m.id)}</div>`).join('');
   }
   function rows(){
@@ -138,6 +139,40 @@ window.BioEditor = function(ctx) {
     $('#materials').innerHTML=materials();
     notify('资料已保存在本机，请提取或填写评分标准。');
   });
+  actions['read-doc']=async id=>{
+    const m=draft.materials.find(f=>f.id===id);
+    const text=await Media.text(await BioStore.blob(m),m.type);
+    const key=m.role==='key';
+    dialog(m.name,(key?hint('每行写一道答案，例如「1. A」或「2. 叶绿体」。优先匹配原卷题号，只填空缺答案，未录题时按编号生成题目。'):'')+
+      area('answers','文档文字',text,'rows="12" '+(key?'':'readonly')),key?'填入答案':'',key?d=>{
+        const lines=d.get('answers').trim().split(/\r?\n/).filter(s=>s.trim());
+        const answers=new Map();
+        for(const line of lines){
+          const match=line.match(/^\s*(\d+)(?:[.、．:：,，\s]+)(.+?)\s*$/);
+          if(!match||!match[2].trim()||answers.has(+match[1])||+match[1]<1)throw Error('请每行填写一个不重复的正整数题号和答案。');
+          answers.set(+match[1],match[2].trim());
+        }
+        if(!answers.size||answers.size>200)throw Error('请一次录入 1 到 200 道题。');
+        const blank=!draft.items.length||draft.items.length===1&&!['prompt','ref','criteria','topic'].some(k=>draft.items[0][k]);
+        if(blank){
+          append([...answers].map(([n,ref])=>B.question({prompt:'原卷第 '+n+' 题',number:String(n),
+            ref:/^[a-d]$/i.test(ref)?ref.toUpperCase():ref,kind:/^[a-d]$/i.test(ref)?'choice':'text'})));
+        }else{
+          const edits=[];
+          for(const [n,ref] of answers){
+            const found=draft.items.filter((q,i)=>Number(q.number||i+1)===n);
+            if(found.length!==1||found[0].ref)continue;
+            if(found[0].kind==='choice'&&!/^[a-d]$/i.test(ref))throw Error('请检查第 '+n+' 题的题型或答案。');
+            edits.push([found[0],ref]);
+          }
+          if(!edits.length)throw Error('没有唯一匹配且缺少答案的题目。');
+          for(const [q,ref] of edits)q.ref=q.kind==='choice'?ref.toUpperCase():ref;
+          redraw();
+          notify('填入 '+edits.length+' 道答案，请核对后保存。');
+        }
+        close();
+      }:null);
+  };
   actions['remove-mat']=async id=>{
     if(!confirm('从本机移除这份资料？已录入的题目不受影响。'))return;
     const before=draft.materials;

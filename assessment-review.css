@@ -1,0 +1,50 @@
+/* 初评进度独立于当前页面，批改时仍可继续上传、查阅和复核。 */
+@media screen {
+  #grading-progress:not([hidden]){
+    display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;
+    background:var(--mint);color:var(--deep);padding:5px 3.3%;font-size:13px
+  }
+  #grading-progress progress{width:clamp(60px,10vw,150px);height:6px;accent-color:var(--green)}
+  #grading-progress span{flex:1;color:var(--text)}
+  #grading-progress .btn{padding:4px}
+  #app[data-page="review"]{max-width:none;padding:18px 1.8%;gap:14px}
+  .review-grid{gap:14px;grid-template-columns:minmax(0,1.72fr) minmax(340px,1fr)}
+  .review-grid .viewer{
+    display:flex;flex-direction:column;top:8px;max-height:calc(100dvh - 104px);
+    overflow:hidden;padding:9px 12px 12px
+  }
+  .viewer>.caption{margin:0 0 3px;gap:6px}
+  .viewer .actions{gap:4px}
+  .viewer .btn{min-height:30px;font-size:12px;padding:4px 7px}
+  .zoom-control{display:flex;border-radius:8px;background:#f2f7f5}
+  .zoom-control .btn{min-width:32px;font-weight:650;font-size:16px;padding:1px 5px}
+  .zoom-control .btn[data-val="0"]{font-size:12px;min-width:48px}
+  .review-files{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .review-files summary{cursor:pointer;padding:3px 0;width:fit-content}
+  .review-files>div{overflow:auto;max-height:min(22dvh,132px)}
+  .review-files .file-line{gap:6px;font-size:12px;padding:1px 0}
+  .review-files .file-line .tile{display:none}
+  .review-files .file-line small{display:inline;margin-left:8px}
+  .review-files .file-line .icon-only{width:30px;height:28px}
+  .viewer #original{max-height:none;min-height:0;overscroll-behavior:contain;scrollbar-width:thin}
+  .viewer #original .sheet-view{width:var(--zoom,100%);margin:0 auto 8px}
+  .viewer #original .preserve{padding:10px;font-size:16px}
+  .viewer:fullscreen{height:100dvh;max-height:none;border-radius:0}
+  .viewer:fullscreen #original{flex:1}
+  .preview-loading{padding:18px;background:var(--bg);text-align:center}
+}
+@media screen and (max-width:800px){
+  .review-grid{grid-template-columns:minmax(0,1fr)}
+  .review-grid .viewer:not(:fullscreen){position:static;max-height:72dvh}
+  #grading-progress span{flex-basis:100%;order:4;font-size:12px}
+  #grading-progress:not([hidden]){gap:3px 6px}
+  #grading-progress progress{flex:1;min-width:28px}
+  .review-grid .viewer{padding:8px}
+}
+@media print{#grading-progress,.review-files,.zoom-control,.preview-loading{display:none}}
+
+#original canvas,.pdf-page canvas{cursor:grab;user-select:none}
+#original.panning canvas,.pdf-page.panning canvas{cursor:grabbing}
+#original,.pdf-page{overflow-anchor:none}
+.pan-tip{font-weight:400;font-size:12px;color:var(--muted)}
+@media(max-width:1260px),(pointer:coarse){.pan-tip{display:none}}

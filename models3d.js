@@ -16,8 +16,6 @@ const THREE = await (async () => {
   catch (e) { return await load(CDN, 9000); }
 })();
 
-const GLTF_MOD = import('./vendor/GLTFLoader.js').catch(() => null);
-const GLB_IDS = new Set(['animal-cell', 'plant-cell', 'neuron']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const canvas = document.getElementById('modelCanvas');
 const labelsBox = document.getElementById('modelLabels');
@@ -41,31 +39,13 @@ function boot() {
   renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.14;
+  renderer.toneMappingExposure = 0.88;
 
   const scene = new THREE.Scene();
-  /* 影棚环境贴图：给半透明膜、液泡、细胞器带来柔和镜面高光 */
-  try {
-    const ec = document.createElement('canvas'); ec.width = 256; ec.height = 128;
-    const ex = ec.getContext('2d');
-    const eg = ex.createLinearGradient(0, 0, 0, 128);
-    eg.addColorStop(0, '#f7fbff'); eg.addColorStop(0.42, '#d7e7f5');
-    eg.addColorStop(0.56, '#9b9388'); eg.addColorStop(1, '#3c332b');
-    ex.fillStyle = eg; ex.fillRect(0, 0, 256, 128);
-    ex.fillStyle = 'rgba(255,255,255,0.96)'; ex.fillRect(22, 12, 64, 32); ex.fillRect(150, 16, 78, 26);
-    ex.fillStyle = 'rgba(255,238,210,0.72)'; ex.fillRect(88, 60, 62, 18);
-    const etex = new THREE.CanvasTexture(ec);
-    etex.mapping = THREE.EquirectangularReflectionMapping;
-    etex.colorSpace = THREE.SRGBColorSpace;
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromEquirectangular(etex).texture;
-    pmrem.dispose(); etex.dispose();
-  } catch (e) {}
-
   const camera = new THREE.PerspectiveCamera(34, 1.4, 0.1, 60);
 
-  scene.add(new THREE.HemisphereLight(0xe9f4ff, 0x2a221a, 1.05));
-  const key = new THREE.DirectionalLight(0xfff4e2, 2.3);
+  scene.add(new THREE.HemisphereLight(0xe9f4ff, 0x75675b, 1.45));
+  const key = new THREE.DirectionalLight(0xfff4e2, 2.15);
   key.position.set(4, 7, 5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -73,8 +53,8 @@ function boot() {
   key.shadow.camera.top = 5; key.shadow.camera.bottom = -5;
   key.shadow.bias = -0.0005;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x8fb7ff, 0.7);
-  fill.position.set(-5, 2.5, -4);
+  const fill = new THREE.DirectionalLight(0xa4c4ff, 0.90);
+  fill.position.set(-5, 2.5, 3);
   scene.add(fill);
   const rim = new THREE.DirectionalLight(0xaef5c9, 0.85);
   rim.position.set(0, 3, -6);
@@ -87,8 +67,8 @@ function boot() {
   );
   pedestal.position.y = -0.1; pedestal.receiveShadow = true; stage.add(pedestal);
   const rimRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.93, 0.028, 12, 72),
-    new THREE.MeshBasicMaterial({ color: 0x5fd6a0 })
+    new THREE.TorusGeometry(1.93, 0.012, 12, 72),
+    new THREE.MeshBasicMaterial({ color: 0x286958 })
   );
   rimRing.rotation.x = Math.PI / 2; rimRing.position.y = -0.018; stage.add(rimRing);
   const innerRing = new THREE.Mesh(
@@ -973,19 +953,13 @@ function boot() {
      标注：DNA（双螺旋/骨架）、碱基对、基因（有效片段）。
      ============================================================ */
   BUILDERS['dna'] = function (g) {
-    const turns = 2.25, R = 0.44, H = 1.62, N = 150;
+    const turns = 2, R = 0.44, H = 1.62;
     const sugarMat = P({ color: 0xa9b6cc, roughness: 0.32 });
     const sugarMat2 = P({ color: 0x8f9fbb, roughness: 0.32 });
-    const baseMats = [
-      P({ color: 0xe25c53, roughness: 0.4 }),  // A 红
-      P({ color: 0xf0c04a, roughness: 0.4 }),  // T 黄
-      P({ color: 0x4f8fd9, roughness: 0.4 }),  // G 蓝
-      P({ color: 0x57b36a, roughness: 0.4 })   // C 绿
-    ];
     const geneGold = P({ color: 0xf4b63a, roughness: 0.3, emissive: 0x6a4000, emissiveIntensity: 0.35 });
     function helixPts(phase, t0, t1, seg) {
       const pts = [];
-      for (let i = 0; i <= seg; i++) { const t = t0 + (t1 - t0) * i / seg, a = t * Math.PI * 2 * turns + phase; pts.push([Math.cos(a) * R, -H + t * 2 * H, Math.sin(a) * R]); }
+      for (let i = 0; i <= seg; i++) { const t = t0 + (t1 - t0) * i / seg, a = -t * Math.PI * 2 * turns + phase; pts.push([Math.cos(a) * R, -H + t * 2 * H, Math.sin(a) * R]); }
       return pts;
     }
     // 两条磷酸-脱氧核糖骨架（管状带，盘旋）
@@ -995,28 +969,44 @@ function boot() {
     const g0 = 0.56, g1 = 0.78;
     taper(g, helixPts(0, g0, g1, 26), 0.092, 0.092, geneGold, 30, 8);
     taper(g, helixPts(Math.PI, g0, g1, 26), 0.092, 0.092, geneGold, 30, 8);
-    // 碱基对横档（每层由两半组成，各连在一条骨架上）
-    const layers = 15;
-    for (let k = 0; k < layers; k++) {
-      const t = (k + 0.5) / layers, a = t * Math.PI * 2 * turns, y = -H + t * 2 * H;
-      const p1 = [Math.cos(a) * R, y, Math.sin(a) * R], p2 = [-Math.cos(a) * R, y, -Math.sin(a) * R];
-      const mid = [0, y, 0];
-      const inGene = t >= g0 && t <= g1;
-      const pair = (k * 3 + 1) % 4, c1 = baseMats[pair], c2 = baseMats[3 - pair];
-      const r = inGene ? 0.062 : 0.045;
-      strut(g, p1, mid, r, inGene ? geneGold : c1, 8);
-      strut(g, mid, p2, r, inGene ? geneGold : c2, 8);
-      add(g, new THREE.SphereGeometry(r * 1.15, 10, 8), inGene ? geneGold : c1, p1[0] * 0.86, y, p1[2] * 0.86);
-      add(g, new THREE.SphereGeometry(r * 1.15, 10, 8), inGene ? geneGold : c2, p2[0] * 0.86, y, p2[2] * 0.86);
+    // 教学示意序列。所有碱基与氢键共用一个圆柱网格。
+    const colors = { A: 0xe25c53, T: 0xf0c04a, G: 0x4f8fd9, C: 0x57b36a };
+    const complement = { A: 'T', T: 'A', G: 'C', C: 'G' };
+    const sequence = 'ATGCCTAGTCAGTACGATGCA';
+    const bonds = Array.from(sequence, base => 'AT'.includes(base) ? 2 : 3);
+    const count = bonds.reduce((n, b) => n + b + 2, 0);
+    const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 10), P({ roughness: 0.4 }), count);
+    rods.castShadow = rods.receiveShadow = true;
+    g.add(rods);
+    const pose = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0);
+    let index = 0;
+    for (let k = 0; k < sequence.length; k++) {
+      const t = (k + 0.5) / sequence.length, a = -t * Math.PI * 2 * turns;
+      const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      pose.quaternion.setFromUnitVectors(up, dir);
+      function rod(start, end, dy, radius, color) {
+        pose.position.copy(dir).multiplyScalar((start + end) / 2);
+        pose.position.y = H * (2 * t - 1) + dy;
+        pose.scale.set(radius, end - start, radius);
+        pose.updateMatrix();
+        rods.setMatrixAt(index, pose.matrix);
+        rods.setColorAt(index++, new THREE.Color(color));
+      }
+      const base = sequence[k];
+      rod(0.075, R, 0, 0.05, colors[base]);
+      rod(-R, -0.075, 0, 0.05, colors[complement[base]]);
+      for (let j = 0; j < bonds[k]; j++) {
+        rod(-0.078, 0.078, (j - (bonds[k] - 1) / 2) * 0.033, 0.009, 0x87a5b8);
+      }
     }
-    // 基因片段的框选标记（金色括号环）
-    const gy = -H + (g0 + g1) / 2 * 2 * H;
-    add(g, new THREE.TorusGeometry(R + 0.22, 0.045, 8, 44), geneGold, 0, gy, 0, Math.PI / 2, 0, 0).scale.set(1, 1, 1.35);
+    for (const t of [g0, g1]) {
+      add(g, new THREE.TorusGeometry(R + 0.17, 0.018, 8, 48), geneGold, 0, H * (2 * t - 1), 0, Math.PI / 2);
+    }
     // 标注锚点
     return [
-      { loc: 'DNA', desc: '脱氧核糖核酸，是主要的遗传物质；由两条长链盘旋成规则的双螺旋结构，外侧是交替连接的脱氧核糖和磷酸，内侧是配对的碱基。', p: [R + 0.02, -1.05, 0.30] },
-      { loc: '碱基对', desc: '两条链上的碱基通过氢键连接成碱基对，遵循 A—T、G—C 的配对原则，储存着遗传信息。', p: [0.57, -0.38, 0.05] },
-      { loc: '基因', desc: 'DNA 上有遗传效应的片段（图中金色框选段），是控制生物性状的基本遗传单位。', p: [R + 0.36, gy + 0.42, 0.22] }
+      { loc: 'DNA', desc: '脱氧核糖核酸，是主要的遗传物质；由两条长链盘旋成规则的双螺旋结构，外侧是交替连接的脱氧核糖和磷酸，内侧是配对的碱基。', p: [R, -H / 2, 0] },
+      { loc: '碱基对', desc: '放大观察横档中央的细线。A（红）与 T（黄）之间有两条氢键，G（蓝）与 C（绿）之间有三条氢键。', p: [0, -2 * H / sequence.length, 0] },
+      { loc: '基因', desc: 'DNA 上有遗传效应的片段（两道金环之间为示意片段，长度未按比例绘制），是控制生物性状的基本遗传单位。', p: [R + 0.17, H * (2 * g1 - 1), 0] }
     ];
   };
 
@@ -1837,14 +1827,14 @@ function boot() {
       const pts = [];
       for (let i = 0; i <= 24; i++) {
         const y = -0.95 + i / 24 * 1.9;
-        const a = y * 5.2 + s * Math.PI;
+        const a = -y * 5.2 + s * Math.PI;
         pts.push([hx + Math.cos(a) * 0.17, y, 0.12 + Math.sin(a) * 0.17]);
       }
       tube(g, pts, 0.045, s === 0 ? dnaA : dnaB, 60, false);
     }
     for (let i = 0; i < 9; i++) {
       const y = -0.82 + i * 0.21;
-      const a = y * 5.2;
+      const a = -y * 5.2;
       strut(g, [hx + Math.cos(a) * 0.17, y, 0.12 + Math.sin(a) * 0.17], [hx - Math.cos(a) * 0.17, y, 0.12 - Math.sin(a) * 0.17], 0.022, proM, 6);
     }
     // 染色单体 → DNA 的连接线
@@ -1863,8 +1853,8 @@ function boot() {
      模型目录（教材对应）
      ============================================================ */
   const META = [
-    { id: 'animal-cell', name: '动物细胞', cat: '细胞', icon: '🧫', book: '七上 · 第一单元 第二章 认识细胞', desc: '教材图（第26页 图1-13）：动物细胞基本结构为细胞膜、细胞质、细胞核和线粒体；与植物细胞相比，没有细胞壁、液泡和叶绿体。' },
-    { id: 'plant-cell', name: '植物细胞', cat: '细胞', icon: '🌿', book: '七上 · 第一单元 第二章 认识细胞', desc: '教材图（第21页 图1-12）：植物细胞有细胞壁、细胞膜、细胞质、细胞核、液泡和叶绿体，绿色部分还有线粒体；叶绿体是光合作用场所。' },
+    { id: 'animal-cell', name: '动物细胞', cat: '细胞', icon: '🧫', book: '七上 · 第一单元 第二章 认识细胞', desc: '教材图（第26页 图1-13）：动物细胞基本结构为细胞膜、细胞质、细胞核和线粒体；与植物细胞相比，没有细胞壁、中央大液泡和叶绿体。' },
+    { id: 'plant-cell', name: '植物细胞', cat: '细胞', icon: '🌿', book: '七上 · 第一单元 第二章 认识细胞', desc: '教材图（第21页 图1-12）：植物细胞有细胞壁、细胞膜、细胞质、细胞核、液泡和叶绿体，植物细胞也有线粒体。叶绿体是光合作用的场所，主要分布在绿色部分。' },
     { id: 'leaf', name: '叶片的结构', cat: '植物', icon: '🍃', book: '七下 · 第二章 植物体内的物质与能量变化', desc: '教材图（第25页 图3-15）：叶片由表皮（上、下表皮）、叶肉（栅栏组织、海绵组织）和叶脉组成；气孔由一对保卫细胞围成，是气体交换和水分散失的门户。' },
     { id: 'flower', name: '花的结构', cat: '植物', icon: '🌸', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第17页 图3-7，桃花纵剖）：花由花柄、花托、花萼、花瓣（5枚）、雄蕊（花药+花丝）和雌蕊（柱头+花柱+子房，子房内有胚珠）组成。' },
     { id: 'digestive', name: '人体消化系统', cat: '人体', icon: '🍽️', book: '七下 · 第二章 人体的营养', desc: '教材图（第82页 图4-18）：消化道包括口腔、咽、食管、胃、小肠、大肠、肛门；消化腺有唾液腺、肝、胰及胃腺、肠腺。小肠是消化和吸收的主要场所。' },
@@ -1899,32 +1889,56 @@ function boot() {
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const pointers = new Map();
   let dragging = null, pinch = null, moved = 0, downPos = null;
-  let active = false, ready = false, lastTouch = 0, autoRot = true;
+  let active = false, ready = false, lastTouch = 0, autoRot = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let currentGroup = null, currentModel = null, labelEls = [], labelAnchors = [], dots = null;
   let stageWrap = canvas.parentElement, W = 1, H = 1;
-  let focusLabel = -1;
+  let focusLabel = -1, redraw = true;
+  const pins = [];
+  const picker = document.getElementById('modelList');
+  const bounds = new THREE.Vector3();
+  let fitDist = goal.dist;
+  function fitCamera(preserveZoom) {
+    const maxDim = Math.max(bounds.x, bounds.y, bounds.z);
+    const halfWidth = Math.max(bounds.x, bounds.z) * 0.5;
+    // 竖屏按水平视野留白。旋转设备或替换高清模型时保留用户的缩放比例。
+    const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    const next = clamp(Math.max(maxDim * 2.35 + 1.15, halfWidth / Math.sin(halfFov) * 1.18), 2.6, 32);
+    const zoom = preserveZoom ? goal.dist / fitDist : 1;
+    fitDist = next;
+    goal.dist = clamp(fitDist * zoom, 1.8, Math.max(15, fitDist * 1.25));
+    view.dist = goal.dist;
+  }
+  api.resetView = function () {
+    goal.dist = fitDist; const cutaway = currentModel?.id.endsWith('-cell');
+    goal.pol = cutaway ? 0.76 : 1.22;
+    goal.az = cutaway ? 0.12 : 0.28;
+    lastTouch = performance.now();
+  };
 
   function applyPR() {
     if (!renderer) return;
     const dpr = window.devicePixelRatio || 1;
     let pr = Math.min(dpr, prCap);
-    if (W * H * pr * pr > 1.9e6) pr = Math.sqrt(1.9e6 / Math.max(1, W * H));
+    if (W * H * pr * pr > 2.2e6) pr = Math.sqrt(2.2e6 / Math.max(1, W * H));
     pr = Math.max(0.7, Math.round(pr * 100) / 100);
     if (pr !== lastPR) { lastPR = pr; renderer.setPixelRatio(pr); }
   }
   function resize() {
     if (!stageWrap) return;
-    W = stageWrap.clientWidth || 600; H = stageWrap.clientHeight || 420;
+    const width = stageWrap.clientWidth, height = stageWrap.clientHeight;
+    if (!width || !height || (width === W && height === H)) return;
+    W = width; H = height; redraw = true;
     applyPR();
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.fov = W / H < 1 ? 42 : 34;
     camera.updateProjectionMatrix();
+    if (currentGroup) fitCamera(true);
   }
 
   function clearLabels() {
     if (labelsBox) labelsBox.innerHTML = '';
-    labelEls = []; labelAnchors = [];
+    labelEls = []; labelAnchors = []; pins.length = 0;
   }
 
   function showPartInfo(i) {
@@ -1937,80 +1951,95 @@ function boot() {
   }
   api.focusPart = showPartInfo;
 
-  /* ---------- Blender Bridge 高精度 GLB 模型（细胞 / 神经元） ---------- */
-  const glbCache = {};
+  /* ---------- Blender 资源按需加载。慢网或离线时保留程序化示意。 ---------- */
+  const glbCache = new Map();
+  let loadTimer;
+  function disposeModel(root) {
+    root.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      o.geometry?.dispose();
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      materials.forEach(m => m?.dispose());
+    });
+  }
+  function remember(id, scene) {
+    glbCache.delete(id);
+    glbCache.set(id,scene);
+    if (glbCache.size > 5) {
+      for (const [key, group] of glbCache) {
+        if (key === currentModel.id) continue;
+        glbCache.delete(key);
+        disposeModel(group);
+        break;
+      }
+    }
+  }
   const glbParts = {};
-  GLB_IDS.forEach(function (id) {
-    try { glbParts[id] = BUILDERS[id] ? BUILDERS[id](new THREE.Group()) : []; }
-    catch (e) { glbParts[id] = []; }
-  });
-  (glbParts['animal-cell'] || []).forEach(function (p) {
-    if (p.loc === '细胞核') p.p = [-0.42, 1.18, 0.08];
-  });
-  (glbParts['plant-cell'] || []).forEach(function (p) {
-    if (p.loc === '细胞核') p.p = [0.60, 0.96, -0.26];
-    else if (p.loc === '液泡') p.p = [-0.44, 0.96, 0.12];
-    else if (p.loc === '叶绿体') p.p = [-0.12, 0.52, 0.62];
-    else if (p.loc === '线粒体') p.p = [0.32, 0.46, -0.50];
-  });
+  const pendingGLB = new Map();
+  const glbAnchors = {
+    'animal-cell': {
+      '细胞核': [-.50, .41, -.36], '细胞膜': [-1.37, 0, 0],
+      '线粒体': [.94, .11, .36], '细胞质': [.46, .03, -.05]
+    },
+    'plant-cell': {
+      '细胞核': [.47, .39, -.50], '液泡': [-.38, .43, .04],
+      '叶绿体': [-.63, .17, .71], '线粒体': [.86, .11, .24],
+      '细胞质': [.48, .01, .40], '细胞膜': [-1.48, -.015, 0], '细胞壁': [.80, -.23, 1.19]
+    }
+  };
   function loadGLB(id) {
-    return GLTF_MOD.then(function (mod) {
-      if (!mod || !mod.GLTFLoader || glbCache[id]) return glbCache[id] || null;
+    if (pendingGLB.has(id)) return pendingGLB.get(id);
+    const task = import('./vendor/GLTFLoader.js').then(function (mod) {
       return new Promise(function (res) {
-        new mod.GLTFLoader().load('assets/models/' + id + '.glb', function (gltf) {
+        new mod.GLTFLoader().load('assets/models/' + id + '.glb?v=2', function (gltf) {
           gltf.scene.traverse(function (o) {
             if (!o.isMesh || !o.material) return;
             const m = o.material;
             o.castShadow = true; o.receiveShadow = true;
             if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-            const pm = new THREE.MeshPhysicalMaterial({
-              color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
-              map: m.map || null,
-              roughness: m.roughness != null ? m.roughness : 0.35,
-              metalness: m.metalness != null ? m.metalness : 0,
-              transparent: !!m.transparent,
-              opacity: m.opacity != null ? m.opacity : 1,
-              side: m.side || THREE.FrontSide,
-              clearcoat: 0.38, clearcoatRoughness: 0.22,
-              sheen: 0.25, sheenColor: new THREE.Color(0xffffff),
-              emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0),
-              depthWrite: (m.opacity != null ? m.opacity : 1) > 0.88
-            });
-            pm.envMapIntensity = 1.25;
-            o.material = pm;
-            m.dispose();
+            // Reuse Blender's matte PBR materials and shared primitives.
+            m.roughness = Math.max(.44, m.roughness);
+            m.depthWrite = m.opacity > .88;
           });
-          glbCache[id] = gltf.scene;
+          remember(id, gltf.scene);
           res(gltf.scene);
         }, undefined, function () { res(null); });
       });
-    });
+    }).catch(() => null).finally(() => pendingGLB.delete(id));
+    pendingGLB.set(id, task);
+    return task;
   }
-  GLB_IDS.forEach(loadGLB);
 
-  function select(index) {
+  function select(index, upgrade = false) {
     const meta = META[index]; if (!meta) return;
+    if (!upgrade && api.current === index && currentGroup) return;
+    clearTimeout(loadTimer);
+    const previousFocus = upgrade ? focusLabel : -1;
     api.current = index; currentModel = meta;
     if (currentGroup) {
       stage.remove(currentGroup);
-      currentGroup.traverse(function (o) {
-        if (o.geometry) o.geometry.dispose();
-        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-        ms.forEach(function (m) { if (m && m.dispose) m.dispose(); });
-      });
+      // GLB 场景复用同一份几何体和材质，只释放程序化模型。
+      if (!currentGroup.userData.cachedGLB) disposeModel(currentGroup);
     }
     const g = new THREE.Group();
     const builder = BUILDERS[meta.id];
     let parts = [];
-    if (GLB_IDS.has(meta.id)) {
-      parts = glbParts[meta.id] || [];
-      if (glbCache[meta.id]) g.add(glbCache[meta.id].clone(true));
-      else {
-        if (builder) builder(g);
-        loadGLB(meta.id).then(function (src) { if (src && api.current === index) select(index); });
-      }
+    const cached = glbCache.get(meta.id);
+    if (cached) {
+      parts = glbParts[meta.id];
+      g.userData.cachedGLB = true;
+      remember(meta.id, cached);
+      g.add(cached);
     } else {
       parts = builder ? builder(g) : [];
+      const anchors = glbAnchors[meta.id] || {};
+      glbParts[meta.id] = parts.map(p => anchors[p.loc] ? { ...p, p: anchors[p.loc] } : p);
+      // Avoid issuing one request per tap while skipping through a long selection.
+      loadTimer = setTimeout(() => {
+        loadGLB(meta.id).then(src => {
+          if (src && currentGroup === g) select(index, true);
+        });
+      }, 100);
     }
     // 居中并放在底座上
     const box = new THREE.Box3().setFromObject(g);
@@ -2018,6 +2047,9 @@ function boot() {
     const center = box.getCenter(new THREE.Vector3());
     g.position.set(-center.x, -box.min.y + 0.16, -center.z);
     stage.add(g); currentGroup = g;
+    canvas.dataset.model = meta.id;
+    canvas.dataset.asset = g.userData.cachedGLB ? 'glb' : 'procedural';
+    redraw = true;
     renderer.shadowMap.needsUpdate = true;
     currentModel = { id: meta.id, name: meta.name, parts: parts };
     dots = g.userData._dots || null;
@@ -2029,9 +2061,9 @@ function boot() {
     // 相机目标与距离
     const height = box.max.y - box.min.y;
     target.set(0, height * 0.5 + 0.05, 0);
-    const maxDim = Math.max(size.x, size.y, size.z);
-    goal.dist = clamp(maxDim * 2.35 + 1.15, 2.6, 13);
-    goal.pol = 1.16; goal.az = 0.52;
+    bounds.copy(size);
+    fitCamera(upgrade);
+    if (!upgrade) api.resetView();
     // 标签
     clearLabels();
     parts.forEach(function (p, i) {
@@ -2039,15 +2071,17 @@ function boot() {
       labelAnchors.push(a);
       const el = document.createElement('button');
       el.className = 'ml';
-      el.innerHTML = '<i></i><span>' + p.loc + '</span>';
+      el.innerHTML = '<b></b><i></i><span>' + p.loc + '</span>';
       el.addEventListener('click', function (e) { e.stopPropagation(); showPartInfo(i); });
       if (labelsBox) labelsBox.appendChild(el);
       labelEls.push(el);
+      pins.push({el, anchor:a, line:el.firstElementChild, text:el.lastElementChild, x:0, y:0});
     });
     focusLabel = -1;
     showPartInfo(-1);
     api.model = meta;
     if (api.onSelect) api.onSelect(index, meta, parts);
+    if (previousFocus >= 0) showPartInfo(previousFocus);
   }
 
   /* ---------- 交互 ---------- */
@@ -2069,7 +2103,7 @@ function boot() {
     if (pointers.size === 2 && pinch) {
       const arr = Array.from(pointers.values());
       const d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
-      if (d > 10 && pinch.d0 > 10) goal.dist = clamp(pinch.z0 * pinch.d0 / d, 1.8, 15);
+      if (d > 10 && pinch.d0 > 10) goal.dist = clamp(pinch.z0 * pinch.d0 / d, 1.8, Math.max(15, fitDist * 1.25));
       moved += 10; return;
     }
     if (dragging && dragging.id === e.pointerId) {
@@ -2104,10 +2138,10 @@ function boot() {
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    goal.dist = clamp(goal.dist * (e.deltaY > 0 ? 1.09 : 0.92), 1.8, 15);
+    goal.dist = clamp(goal.dist * (e.deltaY > 0 ? 1.09 : 0.92), 1.8, Math.max(15, fitDist * 1.25));
   }, { passive: false });
 
-  api.setActive = function (on) { active = !!on; if (on) resize(); };
+  api.setActive = function (on) { active = !!on; redraw = true; if (on) resize(); };
   api.setAutoRotate = function (on) { autoRot = !!on; };
   api.autoRotate = function () { return autoRot; };
   api.models = META;
@@ -2120,8 +2154,12 @@ function boot() {
   let perfAcc = 0, perfN = 0;
   function frame() {
     requestAnimationFrame(frame);
-    if (!active || !ready) return;
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (!active || !ready || document.hidden || picker?.classList.contains('open')) return;
+    const rotating = autoRot && performance.now() - lastTouch > 3200 && pointers.size === 0;
+    const moving = Math.abs(goal.az-view.az)+Math.abs(goal.pol-view.pol)+Math.abs(goal.dist-view.dist) > .00008;
+    if (!redraw && !rotating && !moving && !dots) return;
+    redraw = false;
+    const dt = Math.min(clock.getDelta(), 0.05);
     if (dt > 0.004 && document.visibilityState === 'visible') {
       perfAcc += dt; perfN++;
       if (perfN >= 24) {
@@ -2131,7 +2169,7 @@ function boot() {
         else if (avg < 0.019 && prCap < CAP) { prCap = Math.min(CAP, prCap + 0.07); applyPR(); }
       }
     }
-    if (autoRot && performance.now() - lastTouch > 3200 && pointers.size === 0) goal.az += dt * 0.16;
+    if (rotating) goal.az += dt * 0.14;
     view.az += (goal.az - view.az) * Math.min(1, dt * 7);
     view.pol += (goal.pol - view.pol) * Math.min(1, dt * 7);
     view.dist += (goal.dist - view.dist) * Math.min(1, dt * 6);
@@ -2142,28 +2180,46 @@ function boot() {
       target.z + r * Math.sin(view.pol) * Math.cos(view.az)
     );
     camera.lookAt(target);
-    if (currentGroup) currentGroup.position.y = (currentGroup.userData._baseY == null ? currentGroup.userData._baseY = currentGroup.position.y : currentGroup.userData._baseY) + Math.sin(t * 1.4) * 0.03;
+
     if (dots) dots.forEach(function (d) {
       d.t = (d.t + dt * 0.075) % 1;
       const p = d.curve.getPointAt(d.t);
       d.m.position.copy(p);
     });
-    if (rimRing) rimRing.material.color.setHSL(0.41 + Math.sin(t * 0.5) * 0.015, 0.48, 0.56);
+
     renderer.render(scene, camera);
-    // 更新标签屏幕坐标
-    for (let i = 0; i < labelEls.length; i++) {
-      const el = labelEls[i], a = labelAnchors[i];
-      v.copy(a).project(camera);
-      const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
-      const visible = v.z < 1 && x > -10 && x < W + 10 && y > -10 && y < H + 10;
-      el.style.display = visible ? '' : 'none';
-      el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    // Split projected anchors into two banks and separate callouts vertically.
+    const banks = [[], []];
+    for (const pin of pins) {
+      v.copy(pin.anchor).project(camera);
+      pin.x = (v.x * .5 + .5) * W;
+      pin.y = (.5 - v.y * .5) * H;
+      const visible = v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
+      pin.el.style.display = visible ? '' : 'none';
+      if (visible) banks[Number(pin.x > W/2)].push(pin);
     }
+    const rail = Math.min(W * .5 - 80, H * .36);
+    const top = H > 400 ? 82 : 54, bottom = Math.max(top, H - (H > 400 ? 108 : 68));
+    banks.forEach((bank, side) => {
+      bank.sort((a,b) => a.y - b.y);
+      const gap = Math.min(35, (bottom - top)/Math.max(1, bank.length-1));
+      let next = top;
+      bank.forEach((pin, index) => {
+        const y = clamp(pin.y, next, bottom - (bank.length-1-index)*gap);
+        next = y + gap;
+        const x = W/2 + (side ? rail : -rail);
+        const dx = x-pin.x, dy = y-pin.y;
+        pin.el.style.transform = 'translate('+pin.x.toFixed(1)+'px,'+pin.y.toFixed(1)+'px)';
+        pin.el.classList.toggle('label-left', !side);
+        pin.line.style.transform = 'rotate('+Math.atan2(dy,dx)+'rad) scaleX('+Math.hypot(dx,dy)+')';
+        pin.text.style.transform = 'translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px)';
+      });
+    });
   }
 
   if (stageWrap && window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(stageWrap);
   else window.addEventListener('resize', resize);
   resize(); ready = true;
-  select(0);
+  // 由模型面板接入时选择首个模型，保留加载期间的搜索选择。
   frame();
 }
