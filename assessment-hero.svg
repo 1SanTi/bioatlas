@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 240" fill="none">
+<defs>
+ <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".32" stop-color="white"/></linearGradient>
+ <mask id="f"><path fill="url(#fade)" d="M0 0h620v240H0z"/></mask>
+ <linearGradient id="sky" x1="0" y1="0" x2=".9" y2=".6"><stop stop-color="#e1f6ed"/><stop offset="1" stop-color="#bde9da"/></linearGradient>
+ <linearGradient id="leaf" x2=".8" y2="1"><stop stop-color="#7cc69d"/><stop offset="1" stop-color="#237a60"/></linearGradient>
+ <linearGradient id="metal"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f4fffa"/><stop offset="1" stop-color="#a1d4c4"/></linearGradient>
+ <g id="sprig">
+ <path d="M0 0Q-6-72 12-119Q26-68 0 0" fill="#318563"/>
+ <path d="M3-74Q-31-87-26-122Q10-108 3-74M7-91Q39-99 39-130Q12-123 7-91M8-104Q-4-135 21-157Q30-131 8-104M0-41Q-36-44-39-84Q-6-77 0-41M1-51Q3-83 38-86Q37-60 1-51M0-19Q12-49 45-40Q35-22 0-19" fill="url(#leaf)"/>
+ <path d="M1-20 10-117M-30-72 0-42M1-53 31-80M4-75-21-113M7-92 31-120M8-109 19-145M1-20 34-36" stroke="#d1ecb3" stroke-width="1.6"/>
+ </g>
+ <g id="spark" fill="#fff"><path d="M0-10Q1 0 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10"/></g>
+</defs>
+<g mask="url(#f)">
+ <path fill="url(#sky)" d="M0 0h620v240H0z"/>
+ <circle cx="458" cy="101" r="81" fill="#e3f7da"/><circle cx="458" cy="101" r="88" stroke="#fff" opacity=".7"/>
+ <path fill="#fff" opacity=".55" d="M96 81q23-3 36-15 18-22 42-3 10-3 24 9 22 3 28 9zm377-18q24-4 33-17 23-27 43-1 16-4 22 7 12 1 24 11z"/>
+ <path fill="#a5dcbc" d="M0 167Q80 160 179 121T403 129Q472 150 539 106T662 102V240H0"/>
+ <path fill="#88cbb1" d="M0 140Q104 95 229 161T498 151Q572 104 630 139V240H0"/>
+ <path fill="#6dbba0" d="M0 199Q131 156 243 184T489 175Q577 147 650 173V240H0"/>
+ <path fill="#b1e1bf" d="M0 233Q246 144 620 210V240H0"/>
+ <use href="#sprig" transform="translate(528 217) rotate(25) scale(1.15)"/>
+ <use href="#sprig" transform="translate(275 210) rotate(-31) scale(.9)"/>
+ <use href="#sprig" transform="translate(253 216) rotate(-62) scale(.58)"/>
+ <ellipse cx="387" cy="215" rx="204" ry="12" fill="#488d76" opacity=".35"/>
+ <use href="#spark" x="255" y="67"/><use href="#spark" x="509" y="89"/><use href="#spark" x="338" y="28"/>
+ <g stroke="#28735f" stroke-width="2.5" stroke-linejoin="round">
+ <path d="M256 188h139v25H256q-18-13 0-25Z" fill="#1c795e"/>
+ <path d="M262 192h130v16H262q-15-9 0-16Z" fill="#fffce7"/>
+ <path d="M244 166h134q20 11 0 23H244Z" fill="#ffbe59" stroke="#c38137"/>
+ <path d="M246 170h126q12 8 0 15H246Z" fill="#fff9df" stroke="none"/>
+ <path d="M263 146h119v20H263q-17-11 0-20Z" fill="#45a985"/>
+ <path d="M266 150h114v12H266q-11-6 0-12Z" fill="#f4fff0" stroke="none"/>
+ <path d="M290 153v22l8-5 8 5v-22" fill="#f08b5c" stroke="none"/>
+ <path d="M450 76Q532 117 474 192H439Q504 124 431 96Z" fill="url(#metal)"/>
+ <g transform="rotate(31 421 80)">
+ <path d="M408 13h26v34h-26z" fill="#195349"/><rect x="403" y="12" rx="4" width="36" height="10" fill="#226c57"/>
+ <rect x="399" y="37" width="44" height="74" rx="7" fill="url(#metal)"/>
+ <path d="M399 48h44v10h-44z" fill="#f4ba58" stroke="none"/>
+ <path d="M412 111h18v24h-18z" fill="#286f60"/>
+ <rect x="397" y="101" width="48" height="13" rx="5" fill="#2f9580"/>
+ </g>
+ <circle cx="443" cy="93" r="23" fill="#ecffef"/><circle cx="443" cy="93" r="15" fill="#2b836c"/>
+ <circle cx="443" cy="93" r="7" fill="#a2dbc0" stroke="none"/>
+ <rect x="352" y="147" width="98" height="11" rx="4" fill="#155548"/>
+ <path d="M377 146h44" stroke="#fff" stroke-width="4"/>
+ <path d="M379 192v-18h37v18" fill="#f4c36c"/>
+ <path d="M350 208q2-21 23-21h110q21 0 22 21Z" fill="url(#metal)"/>
+ <rect x="346" y="207" width="164" height="8" rx="4" fill="#175c4d"/>
+ <path d="M519 159v19l-16 27q-4 10 6 10h47q10 0 5-10l-17-27v-19" fill="#e8fff6"/>
+ <path d="M518 190q5-4 13 0t13 0l13 20h-50Z" stroke="none" fill="#4bbf9b"/>
+ <rect x="515" y="153" width="33" height="7" rx="3" fill="#fff"/>
+ </g>
+ <g fill="white"><circle cx="523" cy="201" r="3"/><circle cx="536" cy="196" r="2"/><circle cx="528" cy="141" r="4"/><circle cx="540" cy="127" r="6"/></g>
+ <use href="#sprig" transform="translate(595 257) rotate(-18) scale(.55)"/>
+</g>
+</svg>
