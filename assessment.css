@@ -344,3 +344,15 @@ dialog::backdrop,#mask{background:#102e2566;backdrop-filter:blur(3px)}
  #print-root{display:block}
  #print-root canvas{width:100%;display:block}
 }
+
+dialog.paper-dialog{width:min(1100px,96vw)}
+.paper-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(230px,1fr);gap:20px}
+.paper-fields{display:grid;gap:10px;align-content:start}
+.pdf-page{margin-top:12px;overflow:auto;background:#eef4f1;max-height:60vh;min-height:150px}
+.pdf-page canvas{display:block;width:100%;cursor:zoom-in}
+.pdf-page canvas.large{width:175%;cursor:zoom-out}
+.pdf-page details{padding:10px;cursor:pointer}
+.pdf-page pre{font:inherit;cursor:text}
+.btn.source{white-space:normal;text-align:left}
+#model-list select{width:100%}
+@media(max-width:700px){.paper-grid{grid-template-columns:1fr}.pdf-page{max-height:40vh}.paper-grid .toolbar{gap:5px}}

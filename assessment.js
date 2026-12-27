@@ -12,7 +12,7 @@
   const job = (id=route[1]) => B.findJob(book,id);
   const student = (j,sid) => group(j.cid)?.students.find(s=>s.id===sid);
   const names = {home:'首页',classes:'班级管理',class:'学生名单',jobs:'我的作业',job:'作业详情',review:'批改答卷',
-    grading:'智能批改',analysis:'学情分析',growth:'成长报告',bank:'题库',blueprint:'命题设计',design:'新建作业',settings:'工作台设置',help:'使用帮助'};
+    grading:'智能批改',analysis:'学情分析',growth:'成长报告',bank:'题库',papers:'考试中心选题',blueprint:'命题设计',design:'新建作业',settings:'工作台设置',help:'使用帮助'};
   function notify(message, error=false) {
     const node = $('#toast');
     clearTimeout(toastTimer);
@@ -90,7 +90,7 @@
   }
   function nav() {
     const [page] = route;
-    const current = ({class:'classes',job:'jobs',review:'grading',design:'jobs'})[page] || page;
+    const current = ({class:'classes',job:'jobs',review:'grading',design:'jobs',papers:'bank'})[page] || page;
     const pending = book.jobs.filter(j=>!j.archived).reduce((n,j)=>n+B.counts(j).review,0);
     const sections = [
       ['', [['home','home'],['classes','users'],['jobs','file'],['grading','check']]],
@@ -176,7 +176,7 @@
       `<div class="guide-list">${[['建立班级','导入学号与姓名','new-class'],['录入题目与答案','设置每题分值，创建作业','new-job'],['收卷与 AI 批改','配置模型，上传后自动初评','ai-settings']].map(([name,desc,action],i)=>
         `<button data-do="${action}"><span class="rank">${i+1}</span><span><b>${name}</b><small>${desc}</small></span>${icon('next')}</button>`).join('')}</div>`;
     const tools = `<div class="quick">
-      ${button('choose-import','导入名单','users')}${link('bank','题库选题','book')}${button('sheet','标准答题卡','scan')}
+      ${button('choose-import','导入名单','users')}${link('papers','题库选题','book')}${button('sheet','标准答题卡','scan')}
       ${button('choose-upload','批量上传','upload')}${link('grading','批改记录','check')}${link('settings',BioAI.config().auto?'AI 自动批改中':'AI 批改设置','sparkles')}</div>`;
     const reports = jobs.filter(j=>B.results(j).length).slice(0,4);
     const summaries = reports.length ? panel('作业学情',`<div class="tasks">${reports.map(j=>{
@@ -573,6 +573,7 @@
       BioWorkflow(context);
       BioEditor(context);
       BioTools(context);
+      BioExams(context);
       bind();
       go(location.hash.replace(/^#\/?/,'')||'home',true);
     } catch (error) {

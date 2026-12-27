@@ -24,6 +24,8 @@
   }
   function validate(c) {
     validateEndpoint(c);
+    if(isZK(c)&&/^zk-deepseek$/i.test(c.model))throw Error('请使用模型 ID，不能填密钥名称。点击「读取可用模型」或选用中科云星 1214 配置。');
+    if(isZK(c)&&/^deepseek/i.test(c.model)&&c.api==='responses')throw Error('中科云星 DeepSeek 使用 Chat Completions，请切换兼容协议。');
     if (!c.model || !c.key) throw Error('请先在设置中填写模型名称和本次会话的 API Key。');
   }
   function save(c) {
@@ -37,9 +39,30 @@
     sessionStorage.setItem(pref+'key',c.key);
     sessionStorage.setItem(pref+'auto',c.auto ? '1' : '0');
   }
-  function url(c) {
-    return c.endpoint.replace(/\/+$/,'').replace(/\/(chat\/completions|responses)$/i,'') +
-      (c.api === 'responses' ? '/responses' : '/chat/completions');
+  function base(c) {
+    const addr=c.endpoint.replace(/\/+$/,'').replace(/\/(chat\/completions|responses|models)$/i,'');
+    return /^https:\/\/(www\.)?zhongkeyunx\.com$/i.test(addr)?addr+'/v1':addr;
+  }
+  const isZK=c=>/^https:\/\/(www\.)?zhongkeyunx\.com\/v1$/i.test(base(c));
+  const url=c=>base(c)+(c.api==='responses'?'/responses':'/chat/completions');
+  function diagnose(status,details,c){
+    const group=/no available channel|channel_not_found|无可用渠道|无可用通道|model_not_found/i.test(details);
+    const reason=group?'当前分组没有此模型的可用通道。请读取可用模型，核对分组和模型 ID。':
+      /image|vision|multimodal|图片|视觉/i.test(details)?'模型或协议未接受图片，请测试图片识别，或改用文字作答。':
+      ({401:'密钥无效、过期或已停用，请核对密钥。',403:'当前密钥或分组无权调用该模型。',402:'请检查账户余额或密钥额度。',404:'请检查接口地址、协议和模型 ID。',429:'额度不足或调用过于频繁，请查看服务商用量。',503:'服务暂不可用或当前分组没有可用通道，请核对模型 ID 和协议后再试。'})[status]||
+      (status>=500?'服务商暂时无法处理请求，请稍后重试。':'请求被拒绝，请检查模型 ID、协议与输入类型。');
+    return Error('HTTP '+status+' · '+reason+(isZK(c)&&c.api==='responses'?' 中科云星 DeepSeek 请用 Chat Completions。':''));
+  }
+  async function models(c,signal){
+    validateEndpoint(c);
+    if(!c.key)throw Error('请先填写本次会话的 API Key。');
+    const res=await fetch(base(c)+'/models',{headers:{Authorization:'Bearer '+c.key},credentials:'omit',
+      redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal});
+    if(!res.ok)throw diagnose(res.status,await res.text(),c);
+    const data=await res.json();
+    const ids=[...new Set((Array.isArray(data.data)?data.data:[]).map(x=>x?.id).filter(x=>typeof x==='string'&&x.trim()&&x.length<180))];
+    if(!ids.length)throw Error('服务未列出可用模型，请在模型广场核对密钥分组和模型 ID。');
+    return ids.sort();
   }
   async function request(c, prompt, images = [], signal) {
     validate(c);
@@ -60,12 +83,12 @@
     try {
       const res = await fetch(url(c), {method:'POST', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
         signal:controller.signal, headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.key}, body:JSON.stringify(body)});
-      if (!res.ok) throw Error('AI 接口返回 HTTP ' + res.status + '，请检查模型、权限和用量。');
+      if (!res.ok) throw diagnose(res.status,await res.text(),c);
       const data = await res.json();
       const raw = responses ? data.output_text || data.output?.flatMap(m => m.content || []).filter(p => p.type === 'output_text').map(p => p.text).join('')
         : data.choices?.[0]?.message?.content;
       if (!raw || typeof raw !== 'string') throw Error('没有收到有效的 AI 文本结果，请核对接口类型。');
-      return JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+      return JSON.parse(raw.trim().replace(/^<think>[\s\S]*?<\/think>\s*/i,'').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
     } catch (e) {
       if (controller.signal.aborted) throw Error(signal?.aborted ? '已取消批改' : 'AI 请求超时，请稍后重试。');
       if (e instanceof SyntaxError) throw Error('AI 没有返回有效的 JSON，建议重试或手动评分。');
@@ -155,5 +178,12 @@
     for (const [qid,m] of changes) sub.marks[qid] = m;
     if (changes.length < pending.length) sub.error = '部分题目未能识别，请对照原件逐题核对。';
   }
-  window.BioAI = {config, save, dimensions, validate, test, grade, extract};
+  async function testVision(c,signal){
+    const cv=document.createElement('canvas');cv.width=320;cv.height=130;
+    const g=cv.getContext('2d'),value=String(1000+Math.floor(Math.random()*9000));
+    g.fillStyle='white';g.fillRect(0,0,320,130);g.font='bold 72px Arial';g.fillStyle='black';g.fillText(value,76,90);
+    const result=await request(c,'读取图中四位数字。仅返回 JSON 对象，字段 digits 为识别的数字字符串。',[cv.toDataURL('image/png')],signal);
+    if(String(result?.digits)!==value)throw Error('未能正确识别样图，请更换支持图片的模型。');
+  }
+  window.BioAI = {models,testVision,isZK,config, save, dimensions, validate, test, grade, extract};
 })(BioBook, BioMedia, BioStore);

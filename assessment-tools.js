@@ -10,17 +10,19 @@ window.BioTools=function(ctx){
     ctx.mounted=()=>{$('#ai [name=key]').value=c.key;};
     return head('工作台设置','模型连接和自动批改仅对本次浏览器会话生效。')+
       `<div class="settings-grid">${panel('AI 批改模型',`<form id="ai" autocomplete="off">
+        <div class="actions">${button('zk-preset','中科云星 · DeepSeek 1214','sparkles','outline')}${button('load-models','读取可用模型','layers')}</div>
+        <div id="model-list" hidden></div>
         ${field('endpoint','接口地址',c.endpoint,'type="url" placeholder="https://api.openai.com/v1"')}
         ${select('api','兼容协议',option('chat','Chat Completions',c.api)+option('responses','Responses',c.api))}
-        ${field('model','模型名称',c.model,'placeholder="填写服务商提供的视觉模型 ID"')}
+        ${field('model','模型 ID（不要填密钥名称）',c.model,'placeholder="填写服务商提供的视觉模型 ID"')}
         ${field('key','API Key（仅本次会话）','','type="password" autocomplete="off" placeholder="请使用受限密钥或自管网关"')}
         <strong>批改关注点</strong><div class="actions">${AI.dimensions.map(d=>check('dims',d,c.dims.includes(d),'value="'+d+'"')).join('')}</div>
         ${check('auto','上传后自动发送答卷给模型进行初评',c.auto)}
         ${hint('开启后会发送试题、评分标准、学生作答及原卷影像。请先确认授权并遮挡个人信息，教师复核后才计入报告。','','warn')}
-        <div class="actions">${button('test-ai','测试连接','sparkles')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div></form>`,
+        <div class="actions">${button('test-ai','测试连接','sparkles')}${button('test-vision','图片测试','scan')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div><div id="ai-result" role="status" hidden></div></form>`,
         tag(c.auto?'自动批改已开启':c.key?'手动调用':'仅本机',c.auto?'green':'gray'))}
       <div class="stack">${panel('连接说明',`<p>填写兼容服务的版本地址或完整端点。浏览器直接请求接口，服务需允许跨域访问。仅本机服务可使用 HTTP。</p>
-        <p>普通照片、手写试卷和 PDF 需要视觉模型，每次最多 12 页。测试连接仅发送测试文字。选择题按参考答案计分，解答题允许部分得分。</p>
+        <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，图片测试只发随机数字图。手写试卷需要通过图片识别，每次最多 12 页。选择题按参考答案计分，解答题允许部分得分。</p>
         <p>接口地址、模型名和关注点保存在本机。密钥不随备份导出，请勿在公共设备填写长期密钥。</p>`)}
       ${panel('本机数据与备份',`<p>${ctx.book.classes.length} 个班级 · ${ctx.book.jobs.length} 份作业 · ${Store.filesOf(ctx.book).length} 份原件</p>
         <p>数据只保存在当前网站和浏览器，清理网站数据前请备份。备份包含名单、原件和成绩，请妥善保管。</p>
@@ -35,7 +37,9 @@ window.BioTools=function(ctx){
     if(el.closest('#plan-form')){blueprint=null;$('#blueprint').replaceChildren();}
     if(el.closest('#ai')){
       setDirty();
-      if(['endpoint','model','api'].includes(el.name)){
+      $('#ai-result').hidden=true;
+      if(['endpoint','key'].includes(el.name))$('#model-list').hidden=true;
+      if(el.name==='endpoint'){
         $('#ai [name=key]').value='';
         $('#ai [name=auto]').checked=false;
       }
@@ -50,10 +54,47 @@ window.BioTools=function(ctx){
   actions.forget=()=>{
     AI.save({...AI.config(),key:'',auto:false});setDirty(false);render();notify('本次会话密钥已清除。');
   };
-  actions['test-ai']=async()=>{
-    const c=settings();AI.validate(c);
-    await run('测试模型连接',signal=>AI.test(c,signal));notify('连接成功，请保存设置。');
+  function chooseModel(id){
+    $('#ai [name=model]').value=id;
+    if(AI.isZK(settings())&&/^deepseek/i.test(id))$('#ai [name=api]').value='chat';
+    setDirty();
+    $('#ai-result').hidden=true;
+  }
+  actions['zk-preset']=()=>{
+    const form=$('#ai'),endpoint='https://www.zhongkeyunx.com/v1';
+    if(!/^https:\/\/www\.zhongkeyunx\.com(?:\/|$)/i.test(settings().endpoint)){
+      form.elements.key.value='';form.elements.auto.checked=false;
+    }
+    form.elements.endpoint.value=endpoint;
+    $('#model-list').hidden=true;
+    chooseModel('deepseek-v4.1-flash-1214');
+    notify('已填入 1214 分组配置，请测试后保存。');
   };
+  function feedback(message,error=false){
+    const node=$('#ai-result');node.hidden=false;node.className='notice'+(error?' warn':'');node.textContent=message;
+    node.scrollIntoView({block:'nearest'});
+  }
+  actions['load-models']=async()=>{
+    const c=settings();
+    try{
+      const ids=await run('读取当前密钥可用的模型',signal=>AI.models(c,signal));
+      const box=$('#model-list');box.hidden=false;
+      box.innerHTML=select('available','可用模型 · '+ids.length+' 个',option('','请选择模型')+ids.map(id=>option(id,id,c.model)).join(''));
+      $('select',box).onchange=e=>{if(e.target.value)chooseModel(e.target.value);};
+      if(ids.length===1)chooseModel(ids[0]);
+      feedback(ids.length===1?'已选中 '+ids[0]+'，请测试并保存。':'请在上方选择模型，测试成功后保存。');
+    }catch(e){feedback(e instanceof TypeError?'无法读取模型列表，请检查网络和跨域设置，或手动输入模型 ID。':e.message,true);}
+  };
+  async function probe(vision){
+    const c=settings();
+    try{
+      AI.validate(c);
+      await run(vision?'识别随机数字样图':'测试模型连接',signal=>(vision?AI.testVision:AI.test)(c,signal));
+      feedback((vision?'图片识别通过':'文字连接成功')+' · '+c.model+' · '+(c.api==='responses'?'Responses':'Chat Completions')+'。修改后请保存设置。');
+    }catch(e){feedback(e.message,true);}
+  }
+  actions['test-ai']=()=>probe(false);
+  actions['test-vision']=()=>probe(true);
   actions.backup=async()=>download('生命经纬-'+B.day()+'.bioatlas',await run('正在打包原件',()=>Store.backup(ctx.book),false));
   ctx.changes.push(async el=>{
     if(el.id!=='restore'||!el.files.length)return;
@@ -108,7 +149,7 @@ window.BioTools=function(ctx){
       <div class="split">${tag(v.topic||'未标注','green')}<small>${v.kind==='choice'?'单选':'填空 / 解答'} · ${v.max} 分</small></div>
       <h3>${esc(v.prompt)}</h3><p>参考答案　${esc(v.ref||v.criteria)}</p>${button('use-q','用这道题新建作业','plus','text',v.i)}</section>`).join('')}</div>`:empty('search','暂无匹配题目');
   };
-  views.bank=()=>head('题库','从已有作业与示例中选题。新建作业时可一次选多题。',button('sample','载入湖南样卷评分标准','file')+button('new-job','新建作业','plus','primary'))+
+  views.bank=()=>ctx.examNav()+head('题库','从已有作业与示例中选题。新建作业时可一次选多题。',button('sample','载入湖南样卷评分标准','file')+button('new-job','新建作业','plus','primary'))+
     '<div class="toolbar">'+chips([['all','全部'],['choice','单选题'],['text','填空 / 解答']],ctx.filter)+search('搜索题目或知识点')+'</div><div id="filtered">'+ctx.bankList('')+'</div>';
   actions.sample=()=>ctx.start(legacy,'湖南生物样卷');
   actions['use-q']=i=>ctx.start([ctx.bank()[i]],ctx.bank()[i].topic+' · 练习');

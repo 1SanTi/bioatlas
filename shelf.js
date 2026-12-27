@@ -1699,6 +1699,12 @@
     };
     docBody.style.fontSize = '';
     docTitle.textContent = f.name;
+    var pick = document.getElementById('docPick');
+    if (pick) {
+      var available = f.builtin && ['zk','mn','zl','gk'].includes(f.folder) && f.kind === 'pdf';
+      pick.style.display = available ? 'inline-flex' : 'none';
+      if (available) pick.href = 'assessment.html#/papers/' + encodeURIComponent(f.code);
+    }
     docBody.innerHTML = '';
     docBody.scrollTop = 0;
     docBody.className = 'dv-body dv-' + f.kind;

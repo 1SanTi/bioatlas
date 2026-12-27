@@ -200,7 +200,7 @@ window.BioWorkflow = function (ctx) {
     return `<section class="mark" data-mark="${i}">
       <div class="split"><strong>第 ${i+1} 题 · ${esc(q.topic||(choice?'单选题':'填空 / 解答'))}</strong>
       ${tag((m?.source||'待批改')+(m?.confidence!=null?' · 置信度 '+Math.round(m.confidence*100)+'%':''),m?.source==='AI'?'purple':m?.confidence<.7&&m?.confidence!=null?'gold':'gray')}</div>
-      <p class="preserve">${esc(q.prompt)}</p><p class="key">参考答案　${esc(q.ref||q.criteria)}</p>
+      ${q.paper?ctx.sourceLink(q):''}<p class="preserve">${esc(q.prompt)}</p><p class="key">参考答案　${esc(q.ref||q.criteria)}</p>
       <div class="mark-fields">${answer}${field('score','得分 / '+q.max,score,'type="number" step="0.01" min="0" max="'+q.max+'" '+(choice?'readonly':''))}</div>
       ${field('note','逐题评语',m?.note,'placeholder="记录采分点或订正建议"')}</section>`;
   }

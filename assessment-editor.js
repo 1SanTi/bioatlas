@@ -49,7 +49,7 @@ window.BioEditor = function(ctx) {
       <div class="toolbar">${['题目','参考答案'].map((name,i)=>`<label class="btn">＋ 上传${name}<input type="file" hidden multiple accept="${Media.accept}" data-material="${i?'key':'paper'}"></label>`).join('')}
         ${button('extract','AI 提取题目与答案','sparkles','outline')}${link('settings','模型设置','settings','text')}</div>
       <div id="materials">${materials()}</div><div id="questions">${rows()}</div>
-      <div class="actions additions">${additions()}</div>`,button('pick','从题库选择','book')+button('bulk','批量录题','layers'))+
+      <div class="actions additions">${additions()}</div>`,(editing?'':button('go-papers','考试中心选题','file'))+button('pick','从题库选择','book')+button('bulk','批量录题','layers'))+
       `<div class="commit"><div id="summary"></div><div class="actions">${editing?'':button('save-draft','保存草稿')}${button('publish',editing?'保存评分标准':'创建作业','check','primary')}</div></div>`;
   }
   const additions=()=>button('add-q','单选题','plus','','choice')+button('add-q','填空 / 解答题','plus','','text');
@@ -60,6 +60,7 @@ window.BioEditor = function(ctx) {
   function rows(){
     return draft.items.map((q,i)=>`<section class="q-row" data-index="${i}">
       <div class="split"><strong>第 ${i+1} 题${q.guide?' · '+esc(q.guide):''}</strong><div class="actions">${tag(ready(q)?'已填写':'待完善',ready(q)?'green':'gold')}${tool('remove-q','删除本题','trash',i)}</div></div>
+      ${q.paper?ctx.sourceLink(q):''}
       <div class="q-fields">${select('kind','题型',option('choice','单选题',q.kind)+option('text','填空 / 解答',q.kind))}
       ${area('prompt','题目',q.prompt,'rows="2" placeholder="题干、选项或原卷题号说明"')}
       ${q.kind==='choice'?select('ref','参考答案',option('','请选择')+[...'ABCD'].map(v=>option(v,v,q.ref)).join('')):area('ref','参考答案',q.ref,'rows="2" placeholder="参考答案或评分要点"')}
@@ -153,6 +154,7 @@ window.BioEditor = function(ctx) {
     const items=await run('正在提取试题和答案',signal=>AI.extract(cfg,draft.materials,signal));
     append(items);notify('已追加 '+items.length+' 题，请核对题目、分值和答案。');
   };
+  actions['go-papers']=async()=>{await persist();go('papers');};
   actions['save-draft']=async()=>{await persist();go('design',true);notify('已保存，可从「我的作业」继续备题。');};
   actions['discard-draft']=async()=>{
     if(!confirm('确定清空备题草稿及草稿内的原件吗？'))return;
