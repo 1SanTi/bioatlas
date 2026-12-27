@@ -529,6 +529,46 @@
     actions,views,switches,inputs,changes,group,job,student,notify,fail,save,editJob,close,dialog,run,
     setDirty,setModalDirty,go,render,matches,app,modal,refreshGrading
   };
+  function bindFullscreen() {
+    const btn = $('#fsToggle');
+    let fake = false;
+    const on = () => !!document.fullscreenElement || fake;
+    function sync() {
+      const active = on();
+      if (!btn) return;
+      btn.title = active ? '退出全屏' : '全屏';
+      btn.setAttribute('aria-label', active ? '退出全屏' : '全屏');
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('on', active);
+      document.body.classList.toggle('wb-fs', active);
+    }
+    async function toggle() {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (fake) {
+          fake = false;
+        } else if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        } else {
+          fake = true;
+        }
+      } catch (e) {
+        fake = !fake;
+      }
+      sync();
+    }
+    if (btn) btn.addEventListener('click', toggle);
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) fake = false; sync(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'F11' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggle();
+      }
+    });
+    sync();
+  }
+
   function bind() {
     document.addEventListener('click',async e=>{
       const b=e.target.closest('[data-do]');
@@ -589,6 +629,7 @@
     });
   }
   async function init() {
+    bindFullscreen();
     try {
       book=await Store.open();
       BioWorkflow(context);

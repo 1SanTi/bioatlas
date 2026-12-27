@@ -356,3 +356,10 @@ dialog.paper-dialog{width:min(1100px,96vw)}
 .btn.source{white-space:normal;text-align:left}
 #model-list select{width:100%}
 @media(max-width:700px){.paper-grid{grid-template-columns:1fr}.pdf-page{max-height:40vh}.paper-grid .toolbar{gap:5px}}
+
+
+/* 2026-12-28 教师工作台全屏按钮（原位切换，正常/降级全屏均生效） */
+#fsToggle.on{color:#fff;background:var(--accent,#15803d);border-color:var(--accent,#15803d)}
+body.wb-fs #sidebar{display:none}
+body.wb-fs .workspace{margin-left:0}
+body.wb-fs .topbar{position:sticky;top:0;z-index:20}

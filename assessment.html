@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f7f2">
   <meta name="description" content="BIoatlas 教师工作台：管理班级与作业，按学生收取答卷，智能批改与复核，查看作业分析和个人成长报告。">
   <title>教师工作台 — BIoatlas</title>
-  <link rel="stylesheet" href="assessment.css?v=12">
+  <link rel="stylesheet" href="assessment.css?v=13">
   <link rel="icon" href="bud.svg?v=3">
   <link rel="stylesheet" href="assessment-review.css?v=12">
   <link rel="stylesheet" href="motion.css?v=12">
@@ -24,6 +24,7 @@
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
   <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/><path d="M8.5 7.5h7"/><path d="M8.5 11h5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5"/><path d="M15 4h5v5"/><path d="M9 20H4v-5"/><path d="M15 20h5v-5"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><path d="M12 16.8h.01"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
@@ -73,6 +74,7 @@
     <button class="icon-only menu" data-do="menu" aria-controls="sidebar" aria-expanded="false" aria-label="展开导航"><svg class="ic"><use href="#i-menu"/></svg></button>
     <div id="crumb"></div>
     <button class="search-button" data-do="search" aria-label="搜索班级、作业或学生"><svg class="ic"><use href="#i-search"/></svg><span>搜索班级、作业或学生</span><kbd>/</kbd></button>
+    <button class="icon-only" id="fsToggle" type="button" title="全屏" aria-label="全屏" aria-pressed="false"><svg class="ic"><use href="#i-expand"/></svg></button>
     <a class="icon-only" href="#/help" title="使用帮助" aria-label="使用帮助"><svg class="ic"><use href="#i-help"/></svg></a>
     <a href="#/settings" class="user-link" title="打开模型与数据设置"><span class="avatar">师</span><span>教师设置</span></a>
   </header>
@@ -93,8 +95,8 @@
 <script src="assessment-workflow.js?v=12"></script>
 <script src="assessment-editor.js?v=12"></script>
 <script src="assessment-tools.js?v=13"></script>
-<script src="exam-data.js?v=9"></script>
+<script src="exam-data.js?v=10"></script>
 <script src="assessment-exams.js?v=12"></script>
-<script src="assessment.js?v=13"></script>
+<script src="assessment.js?v=14"></script>
 </body>
 </html>

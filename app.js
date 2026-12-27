@@ -1945,10 +1945,8 @@
       if (k !== 0 && !(window.Bio3D && window.Bio3D.ok)) { var gwFallback = $('#glWrap'); if (gwFallback) gwFallback.style.display = 'none'; }
       if (window.BioLab3D) LabCtl.setActive(k === 1);
       if (window.BioModels3D) ModelCtl.setActive(k === 2);
-      /* 3D 书桌面板：隐藏顶部导航，做纯净全屏 3D 场景（导航由 ☰ 浮动按钮唤出） */
-      var glOk = !!(window.Bio3D && window.Bio3D.ok);
-      document.body.classList.toggle('gl-clean', k === 0 && glOk);
-      document.body.classList.remove('nav-open');
+      /* 顶部标签栏保持常驻、顶栏统一白色；只有用户主动点击「全屏」才隐藏无关界面 */
+      document.body.classList.remove('gl-clean', 'nav-open');
       ['lab', 'model'].forEach(function (name, j) {
         if (k === j + 1) return;
         document.body.classList.remove('drawer-' + name);
@@ -1957,7 +1955,13 @@
       });
       /* 3D 书桌面板若把 #glWrap 关掉（panel(true)），阅读器切平面时也要保证 glWrap 的显示由 Bio3D 自己控制 */
       var gm = $('#glMenu'); if (gm) gm.setAttribute('aria-expanded', 'false');
-      panels.forEach(function (panel, j) { panel.inert = j !== k; });
+      panels.forEach(function (panel, j) {
+        panel.inert = j !== k;
+        if (!silent) {
+          panel.classList.remove('panel-in');
+          if (j === k) { void panel.offsetWidth; panel.classList.add('panel-in'); }
+        }
+      });
       if (tabs) $$('.nav-btn[data-panel]', tabs).forEach(function (b) {
         var current = Number(b.dataset.panel) === k;
         b.classList.toggle('on', current);
@@ -1982,6 +1986,13 @@
           location.href = 'assessment.html';
           return;
         }
+        b.classList.remove('nav-pop');
+        void b.offsetWidth;
+        b.classList.add('nav-pop');
+        b.addEventListener('animationend', function clear() {
+          b.classList.remove('nav-pop');
+          b.removeEventListener('animationend', clear);
+        });
         go(+b.getAttribute('data-panel'));
       });
 

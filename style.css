@@ -3333,3 +3333,12 @@ body.fs .exam-head{justify-content:flex-end;padding:0 0 6px}
 .bk-shelf-root .folder-meta small{margin-top:auto;min-height:16px;white-space:nowrap}
 @media(max-width:980px){.bk-shelf-root .folder-card{min-height:132px}}
 @media(max-width:640px){.bk-shelf-root .folder-card{min-height:126px}}
+
+/* 2026-12-28 标签切换动效 + 顶栏统一白色（移除自动隐藏） */
+.top{background:rgba(255,255,255,.96);border-bottom:1px solid #dfeae2;color:#0f1f16}
+.top .nav-btn.on{color:#146c37;font-weight:700}
+@keyframes navPop{0%{transform:scale(.93)}55%{transform:scale(1.07)}100%{transform:scale(1)}}
+.nav-btn.nav-pop{animation:navPop .34s cubic-bezier(.2,.8,.2,1)}
+@keyframes panelIn{from{opacity:.25}to{opacity:1}}
+.panel.panel-in{animation:panelIn .4s ease-out}
+@media (prefers-reduced-motion:reduce){.nav-btn.nav-pop,.panel.panel-in{animation:none}}
