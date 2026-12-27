@@ -437,7 +437,7 @@ window.BioWorkflow = function (ctx) {
     if(ctx.dirty)throw Error('请先暂存已修改的评分。');
     const cfg=AI.config(), [jid,sid]=val.split('/');
     if(ctx.pending(job(jid).subs[sid]))return notify('答卷已在队列中。');
-    if(!cfg.key)return dialog('连接批改模型',hint('请先设置支持图片的模型和本次会话密钥。保存后可从智能批改返回。',link('settings','去设置','settings','primary')));
+    if(!cfg.key)return dialog('连接批改模型',hint('请先设置支持图片的模型和 API Key。保存后可从智能批改返回。',link('settings','去设置','settings','primary')));
     AI.validate(cfg);
     if(!confirm('将此份答卷、题目和评分标准发送给 '+new URL(cfg.endpoint).host+'。请确认已遮挡个人信息。'))return;
     enqueue(jid,[sid],'ai');

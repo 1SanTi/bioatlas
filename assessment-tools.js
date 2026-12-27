@@ -8,14 +8,14 @@ window.BioTools=function(ctx){
   views.settings=()=>{
     const c=AI.config();
     ctx.mounted=()=>{$('#ai [name=key]').value=c.key;};
-    return head('工作台设置','模型连接和自动批改仅对本次浏览器会话生效。')+
+    return head('工作台设置','模型连接保存在当前浏览器，关闭后再次打开仍可继续使用。')+
       `<div class="settings-grid">${panel('AI 批改模型',`<form id="ai" autocomplete="off">
         <div class="actions">${button('zk-preset','中科云星 · DeepSeek 1214','sparkles','outline')}${button('load-models','读取可用模型','layers')}${button('check-setup','一键自检','check','outline')}</div>
         <div id="model-list" hidden></div>
         ${field('endpoint','接口地址',c.endpoint,'type="url" placeholder="https://api.openai.com/v1"')}
         ${select('api','兼容协议',option('chat','Chat Completions',c.api)+option('responses','Responses',c.api))}
         ${field('model','模型 ID（不要填密钥名称）',c.model,'placeholder="填写服务商提供的视觉模型 ID"')}
-        ${field('key','API Key（仅本次会话）','','type="password" autocomplete="off" placeholder="请使用受限密钥或自管网关"')}
+        ${field('key','API Key（保存在本机浏览器）','','type="password" autocomplete="off" placeholder="请使用受限密钥或自管网关"')}
         <strong>批改关注点</strong><div class="actions">${AI.dimensions.map(d=>check('dims',d,c.dims.includes(d),'value="'+d+'"')).join('')}</div>
         ${check('auto','上传后自动发送答卷给模型进行初评',c.auto)}
         ${hint('开启后会发送试题、评分标准、学生作答及原卷影像。请先确认授权并遮挡个人信息，教师复核后才计入报告。','','warn')}
@@ -23,7 +23,7 @@ window.BioTools=function(ctx){
         tag(c.auto?'自动批改已开启':c.key?'手动调用':'仅本机',c.auto?'green':'gray'))}
       <div class="stack">${panel('连接说明',`<p>填写兼容服务的版本地址或完整端点。浏览器直接请求接口，服务需允许跨域访问。仅本机服务可使用 HTTP。</p>
         <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，样题批改只发虚拟题目与作答，图片测试只发随机数字图。手写试卷需要通过图片识别，每次最多 12 页。选择题按参考答案计分，解答题允许部分得分。</p>
-        <p>接口地址、模型名和关注点保存在本机。密钥不随备份导出，请勿在公共设备填写长期密钥。</p>`)}
+        <p>接口地址、模型名、关注点和密钥只保存在当前浏览器本机，不会上传到网站仓库，也不随备份导出。关闭浏览器后无需重新填写；换设备时在该设备重新填写即可。请勿在公共设备填写长期密钥，可随时点击「清除密钥」。</p>`)}
       ${panel('本机数据与备份',`<p>${ctx.book.classes.length} 个班级 · ${ctx.book.jobs.length} 份作业 · ${Store.filesOf(ctx.book).length} 份原件</p>
         <p>数据只保存在当前网站和浏览器，清理网站数据前请备份。备份包含名单、原件和成绩，请妥善保管。</p>
         <div class="actions">${button('backup','下载备份','download','outline')}<label class="btn">恢复备份<input id="restore" type="file" hidden accept=".bioatlas"></label></div>`)}
@@ -52,7 +52,7 @@ window.BioTools=function(ctx){
     AI.save(c);setDirty(false);render();notify('设置已保存。');
   };
   actions.forget=()=>{
-    AI.save({...AI.config(),key:'',auto:false});setDirty(false);render();notify('本次会话密钥已清除。');
+    AI.save({...AI.config(),key:'',auto:false});setDirty(false);render();notify('密钥已清除，当前浏览器不再保存该密钥。');
   };
   function chooseModel(id){
     $('#ai [name=model]').value=id;

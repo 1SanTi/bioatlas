@@ -3,16 +3,25 @@
   'use strict';
   const pref = 'bioatlas.ai.';
   const dimensions = ['生命观念','科学思维','探究实践','规范表达'];
+  /* 配置与密钥只保存在当前浏览器本机；优先 localStorage，隐私模式等不可用时退回 sessionStorage。 */
+  function getItem(k) {
+    try { const v = localStorage.getItem(pref+k); if (v !== null) return v; } catch {}
+    try { return sessionStorage.getItem(pref+k) || ''; } catch { return ''; }
+  }
+  function setItem(k, v) {
+    try { localStorage.setItem(pref+k, v); try { sessionStorage.removeItem(pref+k); } catch {} }
+    catch { try { sessionStorage.setItem(pref+k, v); } catch {} }
+  }
   function config() {
     const endpoint = localStorage.getItem(pref+'endpoint') || '';
     const model = localStorage.getItem(pref+'model') || '';
     const api = localStorage.getItem(pref+'api') === 'responses' ? 'responses' : 'chat';
     const binding = JSON.stringify([endpoint,api,model]);
-    const match = sessionStorage.getItem(pref+'binding') === binding;
+    const match = getItem('binding') === binding;
     let dims;
     try { dims = JSON.parse(localStorage.getItem('bioatlas.assessment.dims')); } catch {}
-    return {endpoint, model, api, key:match ? sessionStorage.getItem(pref+'key') || '' : '',
-      auto:match && sessionStorage.getItem(pref+'auto') === '1',
+    return {endpoint, model, api, key:match ? getItem('key') : '',
+      auto:match && getItem('auto') === '1',
       dims:Array.isArray(dims) && dims.length ? dimensions.filter(d => dims.includes(d)) : dimensions};
   }
   function validateEndpoint(c) {
@@ -26,7 +35,7 @@
     validateEndpoint(c);
     if(isZK(c)&&/^zk-deepseek$/i.test(c.model))throw Error('请使用模型 ID，不能填密钥名称。点击「读取可用模型」或选用中科云星 1214 配置。');
     if(isZK(c)&&/^deepseek/i.test(c.model)&&c.api==='responses')throw Error('中科云星 DeepSeek 使用 Chat Completions，请切换兼容协议。');
-    if (!c.model || !c.key) throw Error('请先在设置中填写模型名称和本次会话的 API Key。');
+    if (!c.model || !c.key) throw Error('请先在设置中填写模型名称和 API Key。');
   }
   function save(c) {
     if (c.auto || c.key) validate(c);
@@ -35,9 +44,9 @@
     localStorage.setItem(pref+'model',c.model);
     localStorage.setItem(pref+'api',c.api);
     localStorage.setItem('bioatlas.assessment.dims',JSON.stringify(c.dims));
-    sessionStorage.setItem(pref+'binding',JSON.stringify([c.endpoint,c.api,c.model]));
-    sessionStorage.setItem(pref+'key',c.key);
-    sessionStorage.setItem(pref+'auto',c.auto ? '1' : '0');
+    setItem('binding',JSON.stringify([c.endpoint,c.api,c.model]));
+    setItem('key',c.key);
+    setItem('auto',c.auto ? '1' : '0');
   }
   function base(c) {
     const addr=c.endpoint.replace(/\/+$/,'').replace(/\/(chat\/completions|responses|models)$/i,'');
@@ -55,7 +64,7 @@
   }
   async function models(c,signal){
     validateEndpoint(c);
-    if(!c.key)throw Error('请先填写本次会话的 API Key。');
+    if(!c.key)throw Error('请先填写 API Key。');
     const res=await fetch(base(c)+'/models',{headers:{Authorization:'Bearer '+c.key},credentials:'omit',
       redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal});
     if(!res.ok)throw diagnose(res.status,await res.text(),c);
