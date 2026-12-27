@@ -1,5 +1,5 @@
 /* ============================================================
-   活页课本 · 生命经纬 — app
+   活页课本 · BIoatlas — app
    ============================================================ */
 (function () {
   'use strict';
@@ -8,6 +8,10 @@
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  function editing(e) {
+    return e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
+      e.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+  }
   var pad3 = function (n) { return ('00' + n).slice(-3); };
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -122,25 +126,66 @@
 
     function spans() { return Math.max(1, Math.ceil(book.pages / 2)); }
 
+    var pageField, pageStatus;
+    function status(message, retry) {
+      pageStatus.hidden = !message;
+      pageStatus.textContent = message || '';
+      pageStatus.disabled = !retry;
+    }
+    function flatStatus() {
+      if (!book || gl() || busy) return;
+      var failed = [imgL,imgR].some(function (img) { return img.dataset.state === 'failed'; });
+      var loading = [imgL,imgR].some(function (img) { return img.dataset.state === 'loading'; });
+      status(failed ? '书页未能载入，点此重试' : loading ? '正在读取书页…' : '', failed);
+    }
     function setImg(img, src) {
-      /* 不在换图时弹「正在加载…」：预取+预解码后翻页，正文区不该闪出文字 */
-      if (src) {
-        img.style.visibility = 'visible';
-        if (img.getAttribute('src') !== src) img.src = src;
-      } else {
-        img.style.visibility = 'hidden';
-        img.src = BLANK;
+      if (img._src === src && img.dataset.state === 'ready') return;
+      var session = readerSession, index = img._index = (img._index || 0) + 1;
+      clearTimeout(img._timeout);
+      img._src = src;
+      img.style.visibility = 'hidden';
+      img.dataset.state = src ? 'loading' : 'ready';
+      img.onload = img.onerror = null;
+      if (!src) { img.src = BLANK; flatStatus(); return; }
+      var urls = [src];
+      if (src.startsWith('assets/')) {
+        if (src.startsWith('assets/pages/')) urls.push(src.replace('assets/pages/', 'assets/pages-low/'));
+        urls.push('https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/' + urls[urls.length - 1]);
       }
+      function stale() { return session !== readerSession || index !== img._index; }
+      function offer() {
+        if (stale()) return;
+        clearTimeout(img._timeout);
+        if (!urls.length) {
+          img.onload = img.onerror = null;
+          img.dataset.state = 'failed';
+          flatStatus();
+          return;
+        }
+        img.onload = function () {
+          if (stale()) return;
+          clearTimeout(img._timeout);
+          img.dataset.state = 'ready';
+          img.style.visibility = 'visible';
+          flatStatus();
+        };
+        img.onerror = offer;
+        img._timeout = setTimeout(offer, 10000);
+        img.src = urls.shift();
+      }
+      offer();
+      flatStatus();
     }
 
     function load(src) {
       return new Promise(function (res) {
-        if (!src) return res();
+        if (!src) return res(true);
         var im = new Image();
         im.onload = function () {
-          if (im.decode) { im.decode().then(res, res); } else res();
+          if (im.decode) im.decode().then(function () { res(true); }, function () { res(false); });
+          else res(true);
         };
-        im.onerror = function () { res(); };
+        im.onerror = function () { res(false); };
         im.src = src;
       });
     }
@@ -182,7 +227,22 @@
         b.style.display = (!ok && b.getAttribute('data-m') !== 'flat') ? 'none' : '';
       });
     }
+    // 关闭、换书或切换显示模式后，旧的图片解码和翻页动画不得再改动当前页。
+    var readerSession = 0;
+    function cancelPageWork() {
+      readerSession++;
+      clearTimeout(imgL._timeout); clearTimeout(imgR._timeout);
+      status('');
+      clearTimeout(pfT);
+      clearTimeout(applyZoom._rz);
+      busy = false;
+      sheet.classList.remove('live');
+      sheet.style.transition = 'none';
+      bookEl.classList.remove('turn-next', 'turn-prev');
+    }
     function setMode(m) {
+      cancelPageWork();
+      var session = readerSession;
       modeName = (m === 'flat') ? 'flat' : 'spread';
       if (window.Bio3D && !window.Bio3D.ok) modeName = 'flat';
       el.classList.toggle('is-gl', modeName !== 'flat');
@@ -191,9 +251,10 @@
       try { localStorage.setItem('bioatlas.mode', modeName); } catch (e) {}
       if (!book) return;
       if (modeName === 'flat') {
-        if (window.Bio3D) window.Bio3D.leave();
+        if (window.Bio3D && window.Bio3D.ok) { window.Bio3D.leave(); window.Bio3D.panel(false); }
         var gw0 = document.getElementById('glWrap'); if (gw0) gw0.style.display = 'none';
         requestAnimationFrame(function () {   /* 书页重新可见后再量基准尺寸 */
+          if (session !== readerSession || !book) return;
           bookEl.setAttribute('data-base', String(bookEl.offsetHeight || 0));
           met.bw = 0; zoom = 1; panx = 0; pany = 0;
           bookEl.classList.remove('zoomed');
@@ -237,33 +298,21 @@
       return Math.min(4096, Math.max(1400, Math.round(w / 200) * 200));
     }
 
+    // 普通书页已有 2173px 宽，只在放大后确实需要更多细节时加载 PDF。
+    function useVectorPage() {
+      return isVec() && zoom > 1 && vecW() > 2173;
+    }
     function vecBoot() {
       if (VEC.boot) return VEC.boot;
-      var base = 'vendor/pdfjs/';
-      var cdn = 'https://cdn.jsdelivr.net/gh/1SanTi/bioatlas@main/';
-      var urls = [cdn + 'assets/books/' + VEC.id + '.pdf', 'assets/books/' + VEC.id + '.pdf'];
-      VEC.boot = import(base + 'pdf.min.mjs').then(function (m) {
-        var chain = Promise.reject(new Error('start'));
-        urls.forEach(function (u, i) {
-          chain = chain.catch(function () {
-            /* CDN 优先（Range 分段，仅取当前页）；worker 也走 CDN 避免本站 1MB 卡 9 秒，失败再切回本站 */
-            m.GlobalWorkerOptions.workerSrc = i === 0 ? (cdn + 'vendor/pdfjs/pdf.worker.min.mjs') : (base + 'pdf.worker.min.mjs');
-            var task = m.getDocument({ url: u, withCredentials: false });
-            return new Promise(function (res, rej) {
-              var t = setTimeout(function () { rej(new Error('vec pdf timeout')); }, 22000);
-              task.promise.then(function (d) { clearTimeout(t); res(d); }, function (e) { clearTimeout(t); rej(e); });
-            });
-          });
-        });
-        return chain;
-      }).then(function (doc) { VEC.pdf = doc; return doc; })
+      VEC.boot = window.BioShelf.openPdfDoc({ builtin: true, url: 'assets/books/' + VEC.id + '.pdf' })
+        .then(function (doc) { VEC.pdf = doc; return doc; })
         .catch(function (e) { console.warn('[vec] boot fail', e); VEC.boot = null; throw e; });
       return VEC.boot;
     }
 
     function vecPage(n) {
       if (!book || n < 1 || n > book.pages) return Promise.resolve('');
-      var W = vecW(), key = n + '@' + W;
+      var source = book, W = vecW(), key = n + '@' + W;
       if (VEC.cache[key]) return Promise.resolve(VEC.cache[key]);
       if (VEC.busy[key]) return VEC.busy[key];
       var p = vecBoot().then(function (doc) { return doc.getPage(n); }).then(function (page) {
@@ -283,7 +332,7 @@
       }).catch(function (e) {
         delete VEC.busy[key];
         console.warn('[vec] page fail', n, e);
-        return pageSrc(book, n);   /* 回退到 300dpi webp */
+        return pageSrc(source, n);   /* 回退到 300dpi webp */
       });
       VEC.busy[key] = p;
       return p;
@@ -291,12 +340,12 @@
 
     /* 统一取图：矢量本返回 Promise<dataURL>，其余直接给 webp 路径 */
     function srcFor(n) {
-      return isVec() ? vecPage(n) : Promise.resolve(pageSrc(book, n));
+      return useVectorPage() ? vecPage(n) : Promise.resolve(pageSrc(book, n));
     }
 
     /* 翻页用：矢量首渲超过 900ms 就先用 300dpi 顶上，不让动画卡住 */
     function srcFast(n) {
-      if (!isVec()) return Promise.resolve(pageSrc(book, n));
+      if (!useVectorPage()) return Promise.resolve(pageSrc(book, n));
       var fallback = pageSrc(book, n);
       return Promise.race([
         vecPage(n),
@@ -329,9 +378,9 @@
       paint();
       if (book) label();
       /* 矢量本：倍率变了就按新分辨率重渲可见页，放大后仍锐 */
-      if (isVec()) {
+      if (isVec() && !gl()) {
         clearTimeout(applyZoom._rz);
-        applyZoom._rz = setTimeout(function () { if (book && isVec()) render(); }, 300);
+        applyZoom._rz = setTimeout(function () { if (book && isVec() && !busy && !gl()) render(); }, 300);
       }
     }
 
@@ -340,7 +389,7 @@
       var tag = '';
       if (zoom > 1) tag = ' · ' + Math.round(zoom * 100) + '%';
       if (!isVec() && zoom >= 4.1) tag += ' · 已达原始清晰度';
-      counter.textContent = l + ' / ' + book.pages + tag;
+      counter.textContent = '/ ' + book.pages + tag;
     }
 
     function zoomBy(d) {
@@ -355,9 +404,9 @@
 
     function render() {
       var l = spread * 2 + 1, r = spread * 2 + 2;
-      if (isVec()) {
+      if (useVectorPage()) {
         /* 缓存里已有该倍率的矢量页就直接上高清图，不再「先 webp 后 dataURL」二次换图闪一下 */
-        var tok = (render._tok = (render._tok || 0) + 1);
+        var session = readerSession, tok = (render._tok = (render._tok || 0) + 1);
         var w = vecW();
         [[imgL, l], [imgR, r]].forEach(function (pair) {
           var img = pair[0], n = pair[1];
@@ -365,7 +414,7 @@
           if (cached) { setImg(img, cached); return; }
           setImg(img, pageSrc(book, n));
           vecPage(n).then(function (u) {
-            if (tok === render._tok && u && book) setImg(img, u);
+            if (session === readerSession && !busy && tok === render._tok && u && useVectorPage() && w === vecW()) setImg(img, u);
           });
         });
       } else {
@@ -373,6 +422,7 @@
         setImg(imgR, pageSrc(book, r));
       }
       paintUI();
+      flatStatus();
       saveLast();
       prefetch();
       inkDraw();
@@ -384,13 +434,14 @@
       var ztag = '';
       if (gl()) ztag = ' · ' + glZoom + '%';
       else if (zoom > 1) ztag = ' · ' + Math.round(zoom * 100) + '%';
-      counter.textContent = l + ' / ' + book.pages + ztag;
+      counter.textContent = '/ ' + book.pages + ztag;
       range.value = l;
+      pageField.value = l;
       var ch = -1;
       for (var i = 0; i < book.chapters.length; i++) {
         if (book.chapters[i].page <= l) ch = i; else break;
       }
-      if (ch >= 0) chapterSel.value = String(ch);
+      chapterSel.value = String(ch);
       $('#rdPrev').disabled = busy || spread <= 0;
       $('#rdNext').disabled = busy || spread >= spans() - 1;
     }
@@ -409,8 +460,7 @@
         var n = [spread * 2 + 3, spread * 2 + 4, spread * 2 - 1, spread * 2 - 2];
         for (var i = 0; i < n.length; i++) {
           if (n[i] < 1 || n[i] > book.pages) continue;
-          if (isVec()) { vecPage(n[i]); }
-          else { var im = new Image(); im.src = pageSrc(book, n[i]); }
+          var im = new Image(); im.src = pageSrc(book, n[i]);
         }
       }, 260);
     }
@@ -422,10 +472,11 @@
 
     function flip(dir) {
       if (busy || !book) return;
+      var session = readerSession;
       var G3 = gl();
       if (G3) {
         busy = true; setNav();
-        if (!G3.flip(dir, function (k) { spread = k; busy = false; paintUI(); saveLast(); })) { busy = false; setNav(); }
+        if (!G3.flip(dir, function (k) { if (session !== readerSession) return; spread = k; busy = false; paintUI(); saveLast(); })) { busy = false; setNav(); }
         return;
       }
       var S = spans();
@@ -447,9 +498,17 @@
 
       Promise.all([srcFast(frontP), srcFast(backP), srcFast(preP)]).then(function (ss) {
       var srcF = ss[0], srcB = ss[1], srcPre = ss[2];
-      return Promise.all([load(srcF), load(srcB), load(srcPre)]).then(function () {
-        // 预置被揭示的那一页（此刻被薄片完全遮住，不会闪）
-        if (preHalf === 'right') setImg(imgR, srcPre); else setImg(imgL, srcPre);
+      return Promise.race([
+        Promise.all([load(srcF), load(srcB), load(srcPre)]),
+        new Promise(function (resolve) { setTimeout(resolve, 650); })
+      ]).then(function (ready) {
+        if (session !== readerSession) return;
+        if (!ready || !ready.every(Boolean)) {
+          spread = k + dir;
+          busy = false;
+          render();
+          return;
+        }
 
         var sfFimg = sfF.querySelector('img'), sfBimg = sfB.querySelector('img');
         sfFimg.src = srcF || BLANK;
@@ -461,24 +520,27 @@
       });
 
       function start() {
-        var dur = reduced ? 1 : 620;
+        if (session !== readerSession) return;
+        var dur = reduced ? 1 : 420;
         bookEl.classList.add(dir > 0 ? 'turn-next' : 'turn-prev');
         sheet.classList.add('live');
+        setImg(preHalf === 'right' ? imgR : imgL, srcPre);
         sheet.style.transition = 'none';
         sheet.style.transform = 'translateZ(2.5px) rotateY(' + (dir > 0 ? 0 : -180) + 'deg)';
         /* 强制回流，保证起始帧生效 */
         void sheet.offsetWidth;
         sheet.style.transition = 'transform ' + dur + 'ms cubic-bezier(.33,.72,.18,1)';
         requestAnimationFrame(function () {
+          if (session !== readerSession) return;
           sheet.style.transform = 'translateZ(2.5px) rotateY(' + (dir > 0 ? -180 : 0) + 'deg)';
         });
 
         var done = false;
         var finish = function () {
-          if (done) return; done = true;
+          if (done || session !== readerSession) return; done = true;
           var endImg = endHalf === 'left' ? imgL : imgR;
           /* 用本轮已解码好的那张图（或矢量缓存），不再现取现解 */
-          var cached = isVec() ? VEC.cache[endP + '@' + vecW()] : null;
+          var cached = useVectorPage() ? VEC.cache[endP + '@' + vecW()] : null;
           var endSrc = cached || (dir > 0 ? srcB : srcF);
 
           /* 反闪关键：此刻薄片仍完整盖着落定页这一半。
@@ -487,6 +549,7 @@
           setImg(endImg, endSrc || pageSrc(book, endP));
           decoded(endImg).then(function () {
             requestAnimationFrame(function () {
+              if (session !== readerSession) return;
               spread = k + dir;
               sheet.classList.remove('live');
               bookEl.classList.remove('turn-next', 'turn-prev');
@@ -508,15 +571,16 @@
       n = Math.max(1, Math.min(book.pages, n | 0));
       var s = Math.floor((n - 1) / 2);
       if (s === spread) return;
-      var G4 = gl();
+      var session = readerSession, G4 = gl();
       if (G4) {
         /* 3D 摊开：等目标跨页两页贴图上屏后再同步计数器，避免「页码跳了、书还是旧页」 */
         busy = true; setNav();
-        G4.show(s, function () {
+        if (!G4.show(s, function () {
+          if (session !== readerSession) return;
           spread = s; busy = false;
           zoom = 1; panx = 0; pany = 0; applyZoom();
           paintUI(); saveLast();
-        });
+        })) { busy = false; paintUI(); }
         return;
       }
       spread = s;
@@ -785,16 +849,21 @@
     function inkEraseEnd() { inkSave(); inkNotify3D(); }
 
 
-    function open(id, viaGl) {
+    function open(id, viaGl, page) {
       var b = (D.books || []).filter(function (x) { return x.id === id; })[0];
       if (!b) return;
       init();
+      cancelPageWork();
       book = b;
       titleEl.textContent = b.title;
       subEl.textContent = b.subtitle || ('人教版 · 共 ' + b.pages + ' 页');
-      spread = 0; zoom = 1; panx = 0; pany = 0; glZoom = 100;
+      // 章节可从任意面板打开，3D 尚未就绪时先显示平面书页。
+      modeName = window.Bio3D && window.Bio3D.ok ? 'spread' : 'flat';
+      spread = Math.floor((Math.max(1, Math.min(b.pages, page || 1)) - 1) / 2);
+      zoom = 1; panx = 0; pany = 0; glZoom = 100;
       range.min = 1; range.max = b.pages;
-      chapterSel.innerHTML = b.chapters.map(function (c, i) {
+      pageField.max = b.pages;
+      chapterSel.innerHTML = '<option value="-1">封面与前言</option>' + b.chapters.map(function (c, i) {
         return '<option value="' + i + '">' + c.title + ' · p' + c.page + '</option>';
       }).join('');
       tocList.innerHTML = b.chapters.map(function (c, i) {
@@ -811,11 +880,18 @@
       document.body.classList.add('reading');
       el.setAttribute('aria-hidden', 'false');
       document.body.style.overflow = 'hidden';
-      if (viaGl) { paintUI(); saveLast(); return; }
+      if (viaGl) {
+        paintUI(); saveLast();
+        // 打开动画早于控件挂载，重用已有缓存并重新同步加载状态。
+        window.Bio3D.show(spread);
+        return;
+      }
       var G5 = gl();
       if (G5) { G5.enter(book, spread, modeName); paintUI(); saveLast(); return; }
       render();
+      var session = readerSession;
       requestAnimationFrame(function () {
+        if (session !== readerSession) return;
         var base = bookEl.offsetHeight || 0;   /* offsetHeight 不受 transform 影响 */
         bookEl.setAttribute('data-base', String(base));
         met.bw = 0;               /* 重新量基准 */
@@ -827,7 +903,7 @@
     function close() {
       if (window.Bio3D && window.Bio3D.ok) window.Bio3D.leave();
       var busyTip = $('#glBusy'); if (busyTip) busyTip.classList.remove('on');
-      busy = false;
+      cancelPageWork();
       inkPending = null;
       inkCancel();
       el.classList.remove('open');
@@ -839,6 +915,7 @@
       document.body.style.overflow = '';
       tocPanel.classList.remove('on');
       book = null;
+      if (window.Bio3D && window.Bio3D.ok) window.Bio3D.panel(document.body.dataset.panel === '0');
     }
 
     function init() {
@@ -848,11 +925,28 @@
       imgL = $('#rdLeft'); imgR = $('#rdRight');
       sheet = $('#rdSheet'); sfF = $('.sf-front', sheet); sfB = $('.sf-back', sheet);
       counter = $('#rdCounter'); range = $('#rdRange'); chapterSel = $('#rdChapter');
+      pageStatus = document.createElement('button');
+      pageStatus.type = 'button'; pageStatus.hidden = true; pageStatus.id = 'rdStatus';
+      pageStatus.setAttribute('aria-live', 'polite');
+      pageStatus.addEventListener('click', function () {
+        if (!book || busy) return;
+        if (gl()) gl().show(spread);
+        else render();
+      });
+      el.appendChild(pageStatus);
+      pageField = document.createElement('input');
+      pageField.id = 'rdPage'; pageField.type = 'number'; pageField.min = 1;
+      pageField.setAttribute('aria-label', '跳到页码');
+      counter.before(pageField);
+      pageField.addEventListener('focus', function () { pageField.select(); });
+      pageField.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pageField.blur(); } });
+      pageField.addEventListener('change', function () {
+        if (pageField.value) jump(+pageField.value);
+        pageField.value = spread * 2 + 1;
+      });
       titleEl = $('#rdTitle'); subEl = $('#rdSub');
       tocList = $('#rdTocList'); tocPanel = $('#rdTocPanel');
-      var savedMode = 'spread';
-      try { savedMode = localStorage.getItem('bioatlas.mode') || 'spread'; } catch (e) {}
-      /* model 一直用 3D 摊开；只有用户主动点「笔记」才临时切平面，避免上次的 flat 残留让 3D 消失 */
+      /* 打开书籍时根据 3D 场景就绪状态选择阅读模式。 */
       setMode('spread');
       var modes = $('#rdModes');
       if (modes) modes.addEventListener('click', function (e) {
@@ -868,7 +962,7 @@
       range.addEventListener('input', function () { jump(parseInt(range.value, 10)); });
       chapterSel.addEventListener('change', function () {
         var c = book.chapters[parseInt(chapterSel.value, 10)];
-        if (c) jump(c.page);
+        jump(c ? c.page : 1);
       });
       $('#rdToc').addEventListener('click', function () { tocPanel.classList.toggle('on'); });
       $('#rdTocClose').addEventListener('click', function () { tocPanel.classList.remove('on'); });
@@ -1018,7 +1112,8 @@
 
       // 窗口尺寸变化后重新量基准
       window.addEventListener('resize', function () {
-        if (!book) return;
+        if (!book || gl()) return;
+        bookEl.setAttribute('data-base', String(bookEl.offsetHeight));
         measure();
         clampPan();
         paint();
@@ -1028,6 +1123,7 @@
       document.addEventListener('keydown', function (e) {
         if (!el.classList.contains('open')) return;
         if (e.key === 'Escape') { close(); return; }
+        if (editing(e)) return;
         if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); flip(1); }
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); flip(-1); }
       });
@@ -1054,13 +1150,12 @@
       if (!G || !G.ok) return;
       G.onOpened = function (id) { open(id, true); };
       G.onFlip = function (k) { spread = k; busy = false; paintUI(); saveLast(); };
-      G.onWait = function (on) {
-        var w = $('#glBusy');
-        if (w) w.classList.toggle('on', !!on);
+      G.onWait = function (on, failed) {
+        status(failed ? '书页未能载入，点此重试' : on ? '正在读取书页…' : '', failed);
       };
       G.onZoom = function (p) {
         glZoom = p;
-        if (book && gl()) counter.textContent = (spread * 2 + 1) + ' / ' + book.pages + ' · ' + p + '%';
+        if (book && gl()) counter.textContent = '/ ' + book.pages + ' · ' + p + '%';
       };
       if (book && modeName !== 'flat') setMode(modeName);
     }
@@ -1090,9 +1185,9 @@
   /* ---------------- 3D 模块按需加载与就绪等待 ---------------- */
   /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
   var MOD3D = {
-    0: { file: 'scene3d.js?v=34', name: '3D 书桌' },
-    1: { file: 'lab3d.js?v=12', name: '3D 实验室' },
-    2: { file: 'models3d.js?v=12', name: '3D 模型库' }
+    0: { file: 'scene3d.js?v=40', name: '3D 书桌' },
+    1: { file: 'lab3d.js?v=13', name: '3D 实验室' },
+    2: { file: 'models3d.js?v=22', name: '3D 模型库' }
   };
   var load3dState = {};
   function load3dEl(k) {
@@ -1104,6 +1199,7 @@
     var el = load3dEl(k); if (!el) return;
     if (k === 0) {
       var sp = el.querySelector('span'); if (sp) sp.textContent = text;
+      el.classList.remove('retry');
       el.classList.add('on');
     } else { el.classList.remove('off'); el.textContent = text; }
   }
@@ -1115,7 +1211,7 @@
       el.style.pointerEvents = 'auto';
       el.addEventListener('click', function (e) {
         e.stopPropagation();
-        if (load3dState[k] === 'error') { el.__retry = false; load3dTry[k] = 0; load3D(k, true); }
+        if (load3dState[k] === 'error') { load3dTry[k] = 0; load3D(k, true); }
       });
     }
   }
@@ -1153,19 +1249,29 @@
         return;
       }
       load3dMsg(k, '加载失败，点此重试');
+      load3dEl(k)?.classList.add('retry');
       bindLoadRetry(k);
     }
-    load3dTimer[k] = setTimeout(function () { fail('timeout'); }, 20000);
+    // 超时后保持同一轮 import 可用，避免重复初始化两个场景和渲染循环。
+    load3dTimer[k] = setTimeout(function () {
+      if (seq !== load3dSeq[k] || settled) return;
+      load3dMsg(k, '加载较慢，点此重新载入');
+      var el = load3dEl(k);
+      if (el) {
+        el.classList.add('retry');
+        el.onclick = function () { if (seq === load3dSeq[k] && !settled) location.reload(); };
+      }
+    }, 20000);
     import(url).then(function () {
       if (settled || seq !== load3dSeq[k]) return;
       settled = true;
       clearTimeout(load3dTimer[k]);
       dbg('load3D ok ' + MOD3D[k].file + ' ' + (Date.now() - _t0) + 'ms');
       load3dState[k] = 'ok';
+      var stageTip = load3dEl(k); if (stageTip) { stageTip.onclick = null; stageTip.classList.remove('retry'); }
       if (k === 0) { var el0 = load3dEl(0); if (el0) el0.classList.remove('on'); }
       try { document.dispatchEvent(new CustomEvent('bio3d-ready', { detail: { panel: k } })); } catch (e) {}
       if (k === 0) {
-        if (window.BioApp && window.BioApp.reader && window.BioApp.reader.glReady) window.BioApp.reader.glReady();
         setTimeout(prefetch3D, 1800);
       }
     }).catch(function (err) {
@@ -1173,17 +1279,15 @@
     });
   }
   function whenReady(prop, cb) {
-    var tries = 0, done = false;
-    function finish(m) { if (done) return; done = true; cb(m); }
-    function tick() {
-      if (window[prop] && window[prop].ok) { finish(window[prop]); return; }
-      if (++tries > 1500) { finish(null); return; }
-      setTimeout(tick, 100);
+    // 只在相应模块完成初始化后接入，无需持续轮询未访问的面板。
+    function attach() {
+      var mod = window[prop];
+      if (!mod) return;
+      document.removeEventListener('bio3d-ready', attach);
+      cb(mod.ok ? mod : null);
     }
-    document.addEventListener('bio3d-ready', function () {
-      if (window[prop] && window[prop].ok) finish(window[prop]);
-    });
-    tick();
+    document.addEventListener('bio3d-ready', attach);
+    attach();
   }
 
   /* ---------------- 3D 虚拟实验室 ---------------- */
@@ -1371,7 +1475,7 @@
         nowEl = $('#modelNow'), subEl = $('#modelNowSub'), pick = $('#modelPick'),
         prevBtn = $('#modelPrev'), nextBtn = $('#modelNext');
     var infoBox = null, cur = 0, mod = null, active = false, defs = [];
-    var view = { tab: 'book', vol: '', chapter: '', cat: '' };
+    var view = { tab: 'cat', vol: '', cat: '', query: '' };
 
     function buildDefs() {
       if (mod && mod.models) defs = mod.models;
@@ -1393,114 +1497,62 @@
     function sortVols(a, b) {
       return (VOL_ORDER[a] || 99) - (VOL_ORDER[b] || 99) || a.localeCompare(b, 'zh');
     }
-    function groups() {
-      var books = {}, cats = {};
-      defs.forEach(function (m, i) {
-        var b = parseBook(m.book);
-        if (!books[b.vol]) books[b.vol] = {};
-        if (!books[b.vol][b.chapter]) books[b.vol][b.chapter] = [];
-        books[b.vol][b.chapter].push(i);
-        var c = m.cat || '其他';
-        (cats[c] = cats[c] || []).push(i);
-      });
-      return { books: books, cats: cats };
-    }
+
     function closeList() {
       view.open = false;
-      if (list) { list.classList.remove('open'); list.innerHTML = ''; }
-      if (pick) pick.setAttribute('aria-expanded', 'false');
+      list.classList.remove('open'); list.innerHTML = '';
+      pick.setAttribute('aria-expanded', 'false'); pick.focus({preventScroll:true});
     }
     function openList() {
-      if (!list) return;
       view.open = true;
       list.classList.add('open');
-      if (pick) pick.setAttribute('aria-expanded', 'true');
+      pick.setAttribute('aria-expanded', 'true');
       renderPicker();
       var on = $('.mp-row.on', list);
-      if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+      if (on) on.scrollIntoView({block:'nearest'});
+      if (!matchMedia('(pointer: coarse)').matches) $('input',list).focus({preventScroll:true});
     }
-    function countBadge(n) { return '<span class="mp-count">' + n + '</span>'; }
-    function row(attrs, ico, title, sub, on, right) {
-      return '<button type="button" class="mp-row' + (on ? ' on' : '') + '" ' + attrs + '>' +
-        (ico ? '<span class="mp-row-ico">' + ico + '</span>' : '') +
-        '<span class="mp-row-main"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
-        right + '</button>';
-    }
-    function crumb(tabLabel, depth) {
-      if (depth === 0) return '';
-      var path = view.tab === 'book'
-        ? [view.vol, view.chapter].filter(Boolean).join(' / ')
-        : (view.cat === '__all' ? '全部类别' : (view.cat ? '全部类别 / ' + view.cat : ''));
-      return '<div class="mp-crumb"><button type="button" class="mp-back" data-mp-act="back">‹ 返回</button><span class="mp-path">' + esc(tabLabel + (path ? ' / ' + path : '')) + '</span></div>';
-    }
-    function modelsFrom(ids, showBook) {
-      if (!ids.length) return '<div class="mp-empty">这个分类下还没有模型。</div>';
-      return ids.map(function (i) {
-        var m = defs[i];
-        var sub = showBook ? (m.book || '') : (m.book || '');
-        return row('data-mp-act="pick" data-i="' + i + '"', m.icon || '🧬', m.name, sub, i === cur,
-          '<span class="mp-check">' + (i === cur ? '✓' : '') + '</span>');
-      }).join('');
+    function renderResults() {
+      var query = view.query.toLowerCase().trim(), n = 0;
+      $('.mp-body',list).innerHTML = defs.map(function (m,i) {
+        var book = parseBook(m.book);
+        if (query) {
+          if (![m.name, m.book, m.cat, m.id].join(' ').toLowerCase().includes(query)) return '';
+        } else if (view.tab === 'book' ? view.vol && book.vol !== view.vol :
+                   view.cat && view.cat !== '__all' && m.cat !== view.cat) return '';
+        n++;
+        return '<button type="button" class="mp-row'+(cur===i?' on':'')+'" data-mp-act="pick" data-i="'+i+'" aria-pressed="'+(cur===i)+'">' +
+          '<span class="mp-row-ico" aria-hidden="true"><img src="assets/model-previews/'+encodeURIComponent(m.id)+'.webp" loading="lazy" alt=""></span>' +
+          '<span class="mp-row-main"><b>'+esc(m.name)+'</b><small title="'+esc(m.book)+'">'+esc(m.book)+'</small></span>' +
+          '<span class="mp-check">'+(cur===i?'✓':'')+'</span></button>';
+      }).join('') || '<div class="mp-empty">没有找到模型，请换个关键词。</div>';
+      $('.mp-foot span',list).textContent = '显示 '+n+' / '+defs.length+' 个模型';
     }
     function renderPicker() {
       if (!list || !view.open) return;
-      var g = groups(), body = '', depth = 0, foot = '共 ' + defs.length + ' 个模型';
-      if (view.tab === 'book') {
-        var vols = Object.keys(g.books).sort(sortVols);
-        if (!view.vol) {
-          body = vols.map(function (v) {
-            var chs = g.books[v], total = 0;
-            Object.keys(chs).forEach(function (c) { total += chs[c].length; });
-            var sub = (v === '七上' ? '七年级上册' : v === '七下' ? '七年级下册' : v === '八上' ? '八年级上册' : v === '八下' ? '八年级下册' : ' ') +
-              ' · ' + Object.keys(chs).length + ' 个章节';
-            return row('data-mp-act="vol" data-v="' + esc(v) + '"', '📘', v + ' 生物学', sub, false, countBadge(total) + '<span class="mp-arrow">›</span>');
-          }).join('');
-        } else if (!view.chapter) {
-          depth = 1;
-          var chs2 = g.books[view.vol] || {};
-          var chNames = Object.keys(chs2);
-          body = chNames.map(function (c) {
-            var ids = chs2[c];
-            return row('data-mp-act="chapter" data-c="' + esc(c) + '"', '📑', c, ids.length + ' 个模型', false, countBadge(ids.length) + '<span class="mp-arrow">›</span>');
-          }).join('');
-          foot = view.vol + ' · ' + chNames.length + ' 个章节 · 共 ' + Object.keys(chs2).reduce(function (s, c) { return s + chs2[c].length; }, 0) + ' 个模型';
-        } else {
-          depth = 2;
-          body = modelsFrom((g.books[view.vol] || {})[view.chapter] || [], true);
-          foot = '按教材目录定位 · 点击模型即可切换';
-        }
-      } else {
-        var catNames = Object.keys(g.cats);
-        if (!view.cat) {
-          body = '<button type="button" class="mp-row on" data-mp-act="cat-all"><span class="mp-row-ico">▦</span><span class="mp-row-main"><b>全部类别</b><small>按知识板块浏览全部模型</small></span>' + countBadge(defs.length) + '<span class="mp-arrow">›</span></button>';
-          body += catNames.map(function (c) {
-            var ids = g.cats[c];
-            return row('data-mp-act="cat" data-c="' + esc(c) + '"', c === '细胞' ? '🧫' : c === '植物' ? '🌿' : c === '人体' ? '🫀' : c === '微生物' ? '🦠' : '🧬', c, ids.length + ' 个模型', false, countBadge(ids.length) + '<span class="mp-arrow">›</span>');
-          }).join('');
-        } else {
-          depth = 1;
-          body = modelsFrom(view.cat === '__all' ? defs.map(function (_, i) { return i; }) : (g.cats[view.cat] || []), true);
-          foot = '按类别导航 · 点击模型即可切换';
-        }
-      }
-      list.innerHTML =
-        '<div class="mp-card" role="dialog" aria-modal="true" aria-label="选择生物模型">' +
-          '<div class="mp-head">' +
-            '<div class="mp-tabs" role="tablist" aria-label="模型查找方式">' +
-              '<button type="button" role="tab" class="mp-tab' + (view.tab === 'book' ? ' on' : '') + '" aria-selected="' + (view.tab === 'book') + '" data-mp-act="tab" data-tab="book">教材目录</button>' +
-              '<button type="button" role="tab" class="mp-tab' + (view.tab === 'cat' ? ' on' : '') + '" aria-selected="' + (view.tab === 'cat') + '" data-mp-act="tab" data-tab="cat">类别导航</button>' +
-            '</div>' +
-            '<button type="button" class="mp-close" data-mp-act="close" aria-label="关闭选择面板">✕</button>' +
-          '</div>' +
-          '<div class="mp-body">' + crumb(view.tab === 'book' ? '教材目录' : '类别导航', depth) + body + '</div>' +
-          '<div class="mp-foot"><span>' + esc(foot) + '</span><span>当前：' + esc((defs[cur] && defs[cur].name) || '') + '</span></div>' +
-        '</div>';
-      list.setAttribute('aria-label', '选择模型：当前 ' + ((defs[cur] && defs[cur].name) || ''));
+      var byBook = view.tab === 'book';
+      var filters = Array.from(new Set(defs.map(function (m) {return byBook ? parseBook(m.book).vol : m.cat;}))).filter(Boolean);
+      if (byBook) filters.sort(sortVols);
+      var selected = byBook ? view.vol : view.cat === '__all' ? '' : view.cat;
+      list.innerHTML = '<div class="mp-card">' +
+        '<div class="mp-head"><div class="mp-tabs">' +
+          '<button type="button" class="mp-tab'+(!byBook?' on':'')+'" aria-pressed="'+!byBook+'" data-mp-act="tab" data-tab="cat">按类别</button>' +
+          '<button type="button" class="mp-tab'+(byBook?' on':'')+'" aria-pressed="'+byBook+'" data-mp-act="tab" data-tab="book">按教材</button>' +
+          '</div><button type="button" class="mp-close" data-mp-act="close" aria-label="关闭选择面板">✕</button></div>' +
+        '<div class="mp-search"><input type="search" aria-label="搜索全部模型" value="'+esc(view.query)+'" placeholder="搜索全部模型、章节或教材"></div>' +
+        '<div class="mp-filters">'+[''].concat(filters).map(function (f) {
+          return '<button type="button" data-mp-act="filter" data-filter="'+esc(f)+'" aria-pressed="'+(f===selected&&!view.query)+'">'+esc(f||'全部')+'</button>';
+        }).join('')+'</div><div class="mp-body"></div>' +
+        '<div class="mp-foot"><span aria-live="polite"></span><span>当前 · '+esc(defs[cur]?.name)+'</span></div></div>';
+      renderResults();
     }
     function paintNow() {
       var m = defs[cur]; if (!m) return;
       if (nowEl) nowEl.textContent = m.name;
-      if (subEl) subEl.textContent = (cur + 1) + ' / ' + defs.length;
+      if (subEl) {
+        const asset = $('#modelCanvas').dataset.asset;
+        subEl.textContent = (cur + 1) + ' / ' + defs.length + (asset === 'glb' ? ' · 精细版' : ' · 简版');
+      }
     }
     function paintInfo(meta, parts, index) {
       if (!infoBox) return;
@@ -1542,11 +1594,11 @@
         cur = i; paintNow();
         paintInfo(meta, parts, -1);
         if (partBox) partBox.innerHTML = '';
-        if (view.open) renderPicker();
+        if (view.open && !list.querySelector("input:focus")) renderPicker();
       };
       mod.select(cur);
       active = document.body.dataset.panel === '2'; mod.setActive(active); if (active) mod.resize();
-      var ab = $('#modelAuto'); if (ab) ab.classList.add('on');
+      var ab = $('#modelAuto'); if (ab) ab.classList.toggle('on', mod.autoRotate());
     }
     function init() {
       if (!list) return;
@@ -1555,25 +1607,55 @@
       buildDefs(); paintNow();
       paintInfo(defs[0], defs[0].parts || [], -1);
       if (partBox) partBox.innerHTML = '';
+      var standards = document.createElement('details');
+      standards.className = 'model-standards';
+      standards.innerHTML = '<summary class="st-btn">课程标准</summary><div>' +
+        '<button type="button" data-standard="std-yiwu-2022">义务教育 · 2022</button>' +
+        '<button type="button" data-standard="std-gz-2025">普通高中 · 2025 修订</button></div>';
+      $('#modelStage .stage-tools').prepend(standards);
+      standards.addEventListener('click',function(e){
+        var b=e.target.closest('[data-standard]');
+        if (!b) return;
+        standards.open=false;
+        if (window.BioShelf?.openFileId) window.BioShelf.openFileId(b.dataset.standard);
+        else window.BioApp?.openStandard(b.dataset.standard);
+      });
+      document.addEventListener('pointerdown', function(e){
+        if (!standards.contains(e.target)) standards.open=false;
+      });
+      list.addEventListener('input', function(e) {
+        if (e.target.type !== 'search') return;
+        view.query=e.target.value;
+        var selected=view.tab==='book' ? view.vol : view.cat==='__all' ? '' : view.cat;
+        list.querySelectorAll('[data-filter]').forEach(function(b){
+          b.setAttribute('aria-pressed', !view.query && b.dataset.filter === selected);
+        });
+        renderResults();
+      });
+      list.addEventListener('keydown', function(e) {
+        if(e.target.type==='search' && e.key==='Enter' && !e.isComposing) {
+          e.preventDefault(); list.querySelector('[data-mp-act=pick]')?.click();
+        }
+        if (e.key==='Tab') {
+          var controls=list.querySelectorAll('input,button');
+          if (e.shiftKey && e.target===controls[0]) {e.preventDefault();controls[controls.length-1].focus();}
+          if (!e.shiftKey && e.target===controls[controls.length-1]) {e.preventDefault();controls[0].focus();}
+        }
+      });
       list.addEventListener('click', function (e) {
         var t = e.target.closest ? e.target.closest('[data-mp-act]') : null;
         if (e.target === list) { closeList(); return; }   // 点遮罩空白关闭
         if (!t) return;
         var act = t.getAttribute('data-mp-act');
         if (act === 'close') { closeList(); return; }
-        if (act === 'tab') {
-          view.tab = t.getAttribute('data-tab');
-          view.vol = ''; view.chapter = ''; view.cat = '';
-          renderPicker(); return;
-        }
-        if (act === 'vol') { view.vol = t.getAttribute('data-v'); view.chapter = ''; renderPicker(); return; }
-        if (act === 'chapter') { view.chapter = t.getAttribute('data-c'); renderPicker(); return; }
-        if (act === 'cat') { view.cat = t.getAttribute('data-c'); renderPicker(); return; }
-        if (act === 'cat-all') { view.cat = '__all'; renderPicker(); return; }
-        if (act === 'back') {
-          if (view.tab === 'book') { if (view.chapter) view.chapter = ''; else view.vol = ''; }
-          else { view.cat = ''; }
-          renderPicker(); return;
+        if (act === 'tab' || act === 'filter') {
+          view.query = '';
+          if (act === 'tab') view.tab = t.dataset.tab;
+          else if (view.tab === 'book') view.vol = t.dataset.filter;
+          else view.cat = t.dataset.filter;
+          renderPicker();
+          list.querySelector('[data-mp-act="'+act+'"][aria-pressed=true]')?.focus({preventScroll:true});
+          return;
         }
         if (act === 'pick') {
           var i = parseInt(t.getAttribute('data-i'), 10);
@@ -1590,7 +1672,7 @@
         closeList();
       });
       document.addEventListener('keydown', function (e) {
-        if (view.open && (e.key === 'Escape' || e.key === 'Esc')) closeList();
+        if (e.key === 'Escape') {standards.open=false; if(view.open) closeList();}
       });
       if (prevBtn) prevBtn.addEventListener('click', function () { show(cur - 1); });
       if (nextBtn) nextBtn.addEventListener('click', function () { show(cur + 1); });
@@ -1620,7 +1702,7 @@
       init: init,
       show: function (i) { show(i); },
       filterCat: function (c) {
-        buildDefs(); view.tab = 'cat'; view.cat = c && c !== '全部' ? c : '__all'; view.vol = ''; view.chapter = '';
+        buildDefs(); view.tab = 'cat'; view.cat = c && c !== '全部' ? c : '__all'; view.vol = ''; view.query = '';
         show(0);
       },
       setActive: function (on) {
@@ -1761,33 +1843,73 @@
       index.push({ t: m.name, meta: '模型 · ' + (m.cat || ''), ic: m.icon || m.emoji || '🧬', model: i });
     });
 
-    function hide() { pop.classList.remove('on'); }
-
-    input.addEventListener('input', function () {
+    var hits = [], selected = -1;
+    function hide() {
+      pop.classList.remove('on');
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      selected = -1;
+    }
+    function choose(h) {
+      if (!h) return;
+      hide(); input.value = ''; input.blur();
+      if (h.book) {
+        Panel.go(0);
+        Reader.open(h.book, false, h.page);
+      } else if (h.exp != null) { Panel.go(1); LabCtl.show(h.exp); }
+      else if (h.model != null) { Panel.go(2); ModelCtl.show(h.model); }
+    }
+    function renderResults() {
       var q = input.value.trim();
-      if (!q) { hide(); return; }
-      var hits = index.filter(function (x) { return x.t.indexOf(q) >= 0 || (x.meta || '').indexOf(q) >= 0; }).slice(0, 20);
-      pop.innerHTML = hits.length
-        ? hits.map(function (x, i) {
-            return '<div class="sp-item" data-i="' + i + '"><i>' + x.ic + '</i><span>' + x.t + '</span><small>' + x.meta + '</small></div>';
-          }).join('')
-        : '<div class="sp-empty">没有找到「' + q + '」</div>';
+      hide();
+      if (!q) return;
+      var key = q.toLowerCase();
+      hits = index.filter(function (x) {
+        return x.t.toLowerCase().includes(key) || x.meta.toLowerCase().includes(key);
+      }).slice(0, 20);
+      pop.replaceChildren();
+      hits.forEach(function (x, i) {
+        var row = document.createElement('div');
+        row.className = 'sp-item'; row.dataset.i = i; row.id = 'search-hit-' + i;
+        row.setAttribute('role', 'option');
+        ['i', 'span', 'small'].forEach(function (tag, j) {
+          var field = document.createElement(tag);
+          field.textContent = [x.ic, x.t, x.meta][j];
+          row.appendChild(field);
+        });
+        pop.appendChild(row);
+      });
+      if (!hits.length) {
+        var empty = document.createElement('div');
+        empty.className = 'sp-empty';
+        empty.textContent = '没有找到「' + q + '」';
+        pop.appendChild(empty);
+      }
+      pop.scrollTop = 0;
       pop.classList.add('on');
-      pop.__hits = hits;
+      input.setAttribute('aria-expanded', 'true');
+    }
+    input.addEventListener('input', renderResults);
+    input.addEventListener('focus', renderResults);
+    input.addEventListener('keydown', function (e) {
+      if (e.isComposing || !pop.classList.contains('on')) return;
+      if (e.key === 'Escape' || e.key === 'Tab') { hide(); return; }
+      if (!hits.length) return;
+      if (e.key === 'Enter') { e.preventDefault(); choose(hits[Math.max(0, selected)]); return; }
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      var delta = e.key === 'ArrowDown' ? 1 : -1;
+      selected = selected < 0 ? (delta > 0 ? 0 : hits.length - 1) : (selected + delta + hits.length) % hits.length;
+      Array.from(pop.children).forEach(function (row, i) {
+        row.setAttribute('aria-selected', String(i === selected));
+      });
+      var item = pop.children[selected];
+      input.setAttribute('aria-activedescendant', item.id);
+      item.scrollIntoView({ block: 'nearest' });
     });
-
     pop.addEventListener('click', function (e) {
       var it = e.target.closest('.sp-item');
-      if (!it) return;
-      var h = (pop.__hits || [])[parseInt(it.getAttribute('data-i'), 10)];
-      if (!h) return;
-      hide(); input.value = '';
-      if (h.book) Reader.open(h.book), setTimeout(function () {
-        var b = (D.books || []).filter(function (x) { return x.id === h.book; })[0];
-        if (b) Reader.jump && Reader.jump(h.page);
-      }, 60);
-      else if (h.exp != null) { Panel.go(1); LabCtl.show(h.exp); }
-      else if (h.model != null) { Panel.go(2); ModelCtl.show(h.model); }
+      if (it) choose(hits[Number(it.dataset.i)]);
     });
 
     document.addEventListener('click', function (e) {
@@ -1797,51 +1919,62 @@
 
   /* ---------------- 横向分屏 ---------------- */
   var Panel = (function () {
-    var i = 0, n = 0, track, tabs, busy = false;
+    var i = 0, n = 0, track, tabs, panels;
+    var hashes = ['#desk', '#lab', '#models', '#exam', '#paper'];
+
+    function revealTab() {
+      var tab = tabs && $('.nav-btn.on', tabs);
+      if (!tab || tabs.scrollWidth <= tabs.clientWidth) return;
+      var offset = tab.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+      tabs.scrollLeft += offset + (tab.offsetWidth - tabs.clientWidth) / 2;
+    }
 
     function go(k, silent) {
       if (!track) return;
       k = Math.max(0, Math.min(n - 1, k));
+      if (!silent && i !== k && hashes[k] !== location.hash) {
+        history.pushState(null, '', hashes[k]);
+      }
       i = k;
       load3D(k);
-      if (k === 3 && window.BioShelf && window.BioShelf.warmPdf) window.BioShelf.warmPdf();
       document.body.dataset.panel = String(k);
+      if (k === 3 && window.BioShelf && window.BioShelf.warmPdf) window.BioShelf.warmPdf();
       track.style.transform = 'translate3d(' + (-k * 100) + 'vw,0,0)';
       if (window.Bio3D && window.Bio3D.panel) window.Bio3D.panel(k === 0);
       /* 3D 模块尚未加载时，避免 #glWrap 黑色画布盖住非书桌面板（如直连 #exam/#models） */
       if (k !== 0 && !(window.Bio3D && window.Bio3D.ok)) { var gwFallback = $('#glWrap'); if (gwFallback) gwFallback.style.display = 'none'; }
       if (window.BioLab3D) LabCtl.setActive(k === 1);
       if (window.BioModels3D) ModelCtl.setActive(k === 2);
-      /* 顶部导航常驻：进入 3D 书桌不再自动隐藏标签栏，只有用户主动点击「全屏」才隐藏 */
-      document.body.classList.remove('gl-clean', 'nav-open');
-      if (k !== 1) { document.body.classList.remove('drawer-lab'); var ld = $('#labDrawer'); if (ld) ld.classList.remove('open'); }
-      if (k !== 2) { document.body.classList.remove('drawer-model'); var md = $('#modelDrawer'); if (md) md.classList.remove('open'); }
+      /* 3D 书桌面板：隐藏顶部导航，做纯净全屏 3D 场景（导航由 ☰ 浮动按钮唤出） */
+      var glOk = !!(window.Bio3D && window.Bio3D.ok);
+      document.body.classList.toggle('gl-clean', k === 0 && glOk);
+      document.body.classList.remove('nav-open');
+      ['lab', 'model'].forEach(function (name, j) {
+        if (k === j + 1) return;
+        document.body.classList.remove('drawer-' + name);
+        $('#' + name + 'Drawer').classList.remove('open');
+        $('#' + name + 'InfoBtn').setAttribute('aria-expanded', 'false');
+      });
       /* 3D 书桌面板若把 #glWrap 关掉（panel(true)），阅读器切平面时也要保证 glWrap 的显示由 Bio3D 自己控制 */
       var gm = $('#glMenu'); if (gm) gm.setAttribute('aria-expanded', 'false');
-      if (tabs) $$('.nav-btn', tabs).forEach(function (b, j) {
-        var on = j === k;
-        if (on && !b.classList.contains('on')) {
-          b.classList.remove('nav-pop');
-          void b.offsetWidth;
-          b.classList.add('nav-pop');
-        }
-        b.classList.toggle('on', on);
+      panels.forEach(function (panel, j) { panel.inert = j !== k; });
+      if (tabs) $$('.nav-btn[data-panel]', tabs).forEach(function (b) {
+        var current = Number(b.dataset.panel) === k;
+        b.classList.toggle('on', current);
+        if (current) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
       });
-      var actPanel = track.children && track.children[k];
-      if (actPanel) {
-        actPanel.classList.remove('panel-enter');
-        void actPanel.offsetWidth;
-        actPanel.classList.add('panel-enter');
-      }
+      revealTab();
       if (!silent) { try { localStorage.setItem('bioatlas.panel', String(k)); } catch (e) {} }
     }
 
     function init() {
       track = $('#track');
       if (!track) return;
-      var panels = $$('.panel', track);
+      panels = $$('.panel', track);
       n = panels.length;
       tabs = $('#navTabs');
+      window.addEventListener('resize', revealTab);
       if (tabs) tabs.addEventListener('click', function (e) {
         var b = e.target.closest('.nav-btn');
         if (!b) return;
@@ -1890,18 +2023,19 @@
       window.addEventListener('mouseup', up);
 
       document.addEventListener('keydown', function (e) {
-        if ($('#reader') && $('#reader').classList.contains('open')) return;
-        if (e.key === 'ArrowRight' || e.key === 'PageDown') go(i + 1);
-        if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(i - 1);
+        if (editing(e) || $('#reader.open,#docViewer.on,#modelList.open,#labList.open,#smMask:not([hidden])')) return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(i + 1); }
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(i - 1); }
       });
 
-      var hashMap = { '#desk': 0, '#lab': 1, '#models': 2, '#exam': 3, '#paper': 4 };
-      var hk = hashMap[(location.hash || '').toLowerCase()];
-      go(hk == null ? 0 : hk, true);
-      window.addEventListener('hashchange', function () {
-        var k = hashMap[(location.hash || '').toLowerCase()];
-        if (k != null) go(k);
-      });
+      function followHash() {
+        var k = hashes.indexOf(location.hash.toLowerCase() || '#desk');
+        if (k < 0 && document.body.dataset.panel != null) return;
+        if ($('#reader.open')) Reader.close();
+        go(Math.max(0, k), true);
+      }
+      followHash();
+      window.addEventListener('hashchange', followHash);
     }
 
     return { init: init, go: go };
