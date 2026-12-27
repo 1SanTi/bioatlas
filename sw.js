@@ -4,12 +4,12 @@
    - 页面导航：网络优先（3.5s 超时回退缓存），保证更新能拿到
    - 书页/封面/vendor：缓存优先（同源 + jsDelivr 镜像同路径共用缓存）
    - 试卷 PDF：缓存优先（独立 DOC 缓存，最多保留 8 份），Range 分段请求直接放行
-   - JS/CSS：先用缓存、后台更新（stale-while-revalidate）
+   - JS/CSS：网络优先（4s 超时回退缓存），保证修复能尽快生效
    ============================================================ */
-const VER = 'v5';
+const VER = 'v4';
 const CORE = 'bioatlas-core-' + VER;
-const IMG = 'bioatlas-img-v4';
-const DOC = 'bioatlas-doc-v4';
+const IMG = 'bioatlas-img-' + VER;
+const DOC = 'bioatlas-doc-' + VER;
 const JSD_RE = /^\/gh\/1SanTi\/bioatlas@[^/]+\//i;
 
 self.addEventListener('install', function () { self.skipWaiting(); });
@@ -52,9 +52,9 @@ function navFetch(req, timeoutMs) {
   return new Promise(function (resolve) {
     var settled = false;
     var timer = setTimeout(function () {
-      if (settled) return;
+      if (settled) return; settled = true;
       caches.match(req, { ignoreSearch: true }).then(function (hit) {
-        if (hit && !settled) { settled = true; resolve(hit); }
+        resolve(hit || Response.error());
       });
     }, timeoutMs);
     fetch(new Request(req.url, { cache: 'no-store' })).then(function (res) {
@@ -69,11 +69,20 @@ function navFetch(req, timeoutMs) {
   });
 }
 
-function swr(req) {
-  return caches.match(req).then(function (hit) {
-    var net = fetch(req).then(function (res) { put(CORE, req, res); return res; }).catch(function () { return hit; });
-    if (hit) { net.catch(function () {}); return hit; }
-    return net;
+function netFirst(req) {
+  return new Promise(function (resolve) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return; settled = true;
+      caches.match(req).then(function (hit) { resolve(hit || Response.error()); });
+    }, 4000);
+    fetch(new Request(req.url, { cache: 'no-store' })).then(function (res) {
+      if (res && res.ok) put(CORE, req, res);
+      if (settled) return; settled = true; clearTimeout(timer); resolve(res);
+    }).catch(function () {
+      if (settled) return; settled = true; clearTimeout(timer);
+      caches.match(req).then(function (hit) { resolve(hit || Response.error()); });
+    });
   });
 }
 
@@ -91,5 +100,5 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(cacheFirst(req, IMG)); return;
   }
   if (same && /\/assets\/papers\//.test(path)) { e.respondWith(cacheFirst(req, DOC)); return; }
-  if (same && /\.(js|css)$/.test(path)) { e.respondWith(swr(req)); return; }
+  if (same && /\.(js|css)$/.test(path)) { e.respondWith(netFirst(req)); return; }
 });
