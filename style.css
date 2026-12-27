@@ -3342,3 +3342,11 @@ body.fs .exam-head{justify-content:flex-end;padding:0 0 6px}
 @keyframes panelIn{from{opacity:.25}to{opacity:1}}
 .panel.panel-in{animation:panelIn .4s ease-out}
 @media (prefers-reduced-motion:reduce){.nav-btn.nav-pop,.panel.panel-in{animation:none}}
+
+/* 顶栏常驻后，3D 书桌的分区切换/课标条/提示仍可用（不再依赖 gl-clean 隐藏顶栏） */
+body:not(.gl-clean):not(.reading) .gl-zones,
+body:not(.gl-clean):not(.reading) .gl-zonebar,
+body:not(.gl-clean):not(.reading) .gl-zoneempty{opacity:1;pointer-events:auto}
+body:not(.gl-clean):not(.reading) .gl-stdbar.on{display:flex}
+body:not(.gl-clean):not(.reading):not(.hint-fade) .gl-hintbar{opacity:1}
+body:not(.gl-clean) .gl-home,body:not(.gl-clean) .gl-menu,body:not(.gl-clean) .gl-fs{opacity:0;pointer-events:none}
