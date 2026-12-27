@@ -12,6 +12,27 @@
   const group = id => B.findClass(book,id);
   const job = (id=route[1]) => B.findJob(book,id);
   const student = (j,sid) => group(j.cid)?.students.find(s=>s.id===sid);
+  /* 学号自动顺延：在班学生按顺序编为 001、002…，已移出学生排在后面，避免移出后出现空号。 */
+  function compactNumbers(g) {
+    const all = g.students;
+    if (!all.length || all.some(s=>!/^\d+$/.test(String(s.number ?? '')))) return false;
+    const active = all.filter(s=>!s.inactive), inactive = all.filter(s=>s.inactive);
+    const ordered = [...active, ...inactive];
+    let changed = false;
+    ordered.forEach((s,i)=>{
+      const no = String(i+1).padStart(3,'0');
+      if (s.number !== no) { s.number = no; changed = true; }
+    });
+    return changed;
+  }
+  function needsNumberCompact(g) {
+    const all = g.students;
+    if (!all.length || all.some(s=>!/^\d+$/.test(String(s.number ?? '')))) return false;
+    const active = all.filter(s=>!s.inactive), inactive = all.filter(s=>s.inactive);
+    if (!inactive.length || !active.length) return false;
+    const nums = active.map(s=>Number(s.number)).sort((a,b)=>a-b);
+    return nums[0] !== 1 || nums.some((n,i)=>n !== i+1);
+  }
   const names = {home:'首页',classes:'班级管理',class:'学生名单',jobs:'我的作业',job:'作业详情',review:'批改答卷',
     grading:'智能批改',analysis:'学情分析',growth:'成长报告',bank:'题库',papers:'考试中心选题',blueprint:'命题设计',design:'新建作业',settings:'工作台设置',help:'使用帮助'};
   function notify(message, error=false) {
@@ -295,12 +316,14 @@
     const g = group(route[1]), s = g.students.find(s=>s.id===sid);
     if (!s.inactive && !confirm('移出 '+s.name+'？已有答卷和成长记录都会保留，未归档作业中未提交的名单将同步移除。')) return;
     await save(b=>{
-      const p = B.findClass(b,g.id).students.find(x=>x.id===sid);
+      const c = B.findClass(b,g.id);
+      const p = c.students.find(x=>x.id===sid);
       p.inactive = !p.inactive;
       for (const j of b.jobs.filter(j=>j.cid===g.id&&!j.archived)) {
         if (p.inactive && !j.subs[sid]) j.roster = j.roster.filter(x=>x!==sid);
         if (!p.inactive && !j.roster.includes(sid)) j.roster.push(sid);
       }
+      compactNumbers(c);
     });
     render(); notify(s.inactive?'已恢复在班状态':'已移出，历史成绩保留');
   };
@@ -632,6 +655,9 @@
     bindFullscreen();
     try {
       book=await Store.open();
+      if (book.classes.some(needsNumberCompact)) {
+        await save(b=>{ for (const c of b.classes) compactNumbers(c); });
+      }
       BioWorkflow(context);
       BioEditor(context);
       BioTools(context);
