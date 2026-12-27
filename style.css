@@ -3383,3 +3383,27 @@ body:not(.gl-clean):not(.reading) .gl-stdbar{top:174px}
   body:not(.gl-clean):not(.reading) .gl-zonebar{top:116px}
   body:not(.gl-clean):not(.reading) .gl-stdbar{top:160px}
 }
+
+/* 2026-12-28 修复：reader-polish.css 的 #reader 选择器优先级更高，白色顶栏需用 #reader.is-gl 覆盖；左侧翻页按钮去掉底框 */
+#reader.is-gl .rd-top{
+  background:rgba(255,255,255,.97)!important;
+  border-bottom:1px solid #dfeae2!important;
+  color:#0f1f16!important;
+  box-shadow:0 2px 10px rgba(15,31,22,.06)!important;
+}
+#reader.is-gl .rd-title b{color:#0f1f16!important}
+#reader.is-gl .rd-title small{color:#5c7667!important}
+#reader.is-gl .rd-actions button{background:#fff!important;border-color:#d5e4d8!important;color:#0f1f16!important}
+#reader.is-gl .rd-actions button:hover{background:#f3f8f3!important;border-color:#15803d!important;color:#146c37!important}
+#reader.is-gl .rd-actions button.on{background:#e7f6ec!important;border-color:#15803d!important;color:#146c37!important}
+#reader.is-gl .rd-modes{background:#f3f8f3!important;border-color:#d5e4d8!important}
+#reader.is-gl .rd-modes button{background:transparent!important;color:#2b4234!important}
+#reader.is-gl .rd-modes button+button{border-left-color:#d5e4d8!important}
+#reader.is-gl .rd-modes button.on{background:#e7f6ec!important;color:#146c37!important}
+#reader.is-gl .rd-nav{
+  background:transparent!important;border-color:transparent!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  color:#fff!important;text-shadow:0 1px 5px rgba(0,0,0,.7);
+  opacity:.92;
+}
+#reader.is-gl .rd-nav:hover:not(:disabled){background:transparent!important;opacity:1}
