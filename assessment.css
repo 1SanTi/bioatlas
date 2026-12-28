@@ -808,3 +808,108 @@ dialog.entry-preview-dialog{width:min(1100px,96vw);max-width:96vw;max-height:94d
 .grade-pin small{font-size:11px;font-weight:700;vertical-align:super;margin-right:1px;opacity:.8;letter-spacing:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .grade-pin.fallback{font-size:24px!important}
 .grade-pin.dragging{transform:translate(-50%,-50%) scale(1.12) rotate(-7deg)}
+
+/* 2026-12-28 · 极简复核页：结果章可拖动、顶部评价紧凑、旧横条样式停用 */
+.title-eval.compact{padding:2px 0;background:none;border:0;border-radius:0;gap:4px;color:#5c756b}
+.title-eval.compact b{font-size:17px;font-weight:800}
+.title-eval.compact b.tone-green{color:#067851}
+.title-eval.compact b.tone-blue{color:#2b66b8}
+.title-eval.compact b.tone-gold{color:#9a5c05}
+.title-eval.compact b.tone-red{color:#b03a2e}
+.title-eval.compact small{font-size:11.5px;color:#7a8f86;font-weight:500}
+.paper-stamp{pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:box-shadow .16s ease,opacity .16s ease}
+.paper-stamp:hover{box-shadow:0 8px 22px rgba(12,55,38,.24)}
+.paper-stamp:active,.paper-stamp.dragging{cursor:grabbing}
+.paper-stamp.dragging{z-index:12;opacity:.96;box-shadow:0 14px 30px rgba(12,55,38,.28);transform:rotate(-5deg) scale(1.04)}
+.paper-stamp:focus-visible{outline:3px solid rgba(6,120,81,.35);outline-offset:3px}
+.paper-stamp .ps-status,.paper-stamp .ps-rate{display:none!important}
+.paper-result{display:none!important}
+@media(max-width:600px){
+  .title-eval.compact b{font-size:15px}
+  .title-eval.compact small{font-size:10.5px}
+  .paper-stamp{padding:6px 10px 7px;min-width:86px}
+  .paper-stamp .ps-score{font-size:23px}
+  .paper-stamp .ps-level{font-size:15px;margin:0}
+}
+@media print{.paper-stamp{display:none!important}}
+
+/* 2026-12-28 · 作业卡片式智能批改 + 学情报告导出弹窗 */
+.grade-job-list{display:grid;gap:12px}
+.grade-job-card{padding:0;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden;transition:border-color .18s ease,box-shadow .18s ease}
+.grade-job-card:hover{border-color:#bcdfcf}
+.grade-job-card.open{border-color:#aed8c6;box-shadow:0 10px 28px rgba(20,92,67,.09)}
+.grade-job-card.archived{background:#fbfdfc}
+.grade-job-head{display:flex;align-items:center;gap:8px;padding-right:12px}
+.grade-job-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:14px 10px 14px 15px;border-radius:14px;text-align:left}
+.grade-job-toggle:hover{background:#f5faf8}
+.grade-job-caret{width:24px;height:24px;display:grid;place-items:center;border-radius:8px;color:var(--green);background:#eef8f3;flex:none;transition:transform .2s ease}
+.grade-job-caret .ic{width:14px;height:14px;stroke-width:2.2}
+.grade-job-card.open .grade-job-caret{transform:rotate(90deg);background:#dff3e9}
+.grade-job-title{min-width:0;flex:1 1 220px;display:flex;flex-direction:column;gap:2px}
+.grade-job-title b{font-size:15.5px;font-weight:700;line-height:1.4;color:var(--ink)}
+.grade-job-title small{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grade-job-meta{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:5px 11px;flex:none;max-width:56%}
+.grade-job-meta>span:not(.title-eval){font-size:12px;color:var(--muted);white-space:nowrap}
+.grade-job-meta>span>br{display:none}
+.grade-job-meta b{color:var(--ink);font-weight:700;font-size:12.5px}
+.grade-job-meta .title-eval.mini{margin:0;background:#f0f8f4;border:1px solid #d9ebe2}
+.grade-job-tags{flex:none}
+.grade-job-link{flex:none;white-space:nowrap;font-size:12px;padding:6px 8px}
+.grade-job-body{border-top:1px solid #e8f0ec;padding:13px 14px 15px;background:#fbfdfc}
+.grade-student-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.grade-student{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:9px;min-width:0;padding:8px 11px;border:1px solid #e4eee9;border-radius:12px;background:#fff;transition:border-color .16s,background-color .16s}
+.grade-student:hover{border-color:#b9dccb;background:#f6fbf8}
+.grade-student .person{min-width:0;gap:8px}
+.grade-student .avatar{width:30px;height:30px;font-size:13px}
+.grade-student .person b{font-size:13px;font-weight:650;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grade-student .person small{font-size:11px;margin-top:-1px}
+.grade-student .tag{font-size:11px;padding:3px 7px;white-space:nowrap}
+.grade-result{min-width:52px;text-align:right;font-size:13.5px;font-weight:650;white-space:nowrap;color:var(--ink)}
+.grade-result b{font-size:15px;font-weight:800}
+.grade-result small{display:inline;font-size:11px;color:var(--muted);font-weight:500}
+.grade-result .tone-green{color:#067851}.grade-result .tone-blue{color:#2b66b8}.grade-result .tone-gold{color:#9a5c05}.grade-result .tone-red{color:#b03a2e}
+.grade-act .btn{padding:4px 7px;font-size:12px;min-height:30px;white-space:nowrap;color:var(--green);font-weight:600}
+.grade-act .btn:hover{background:#eaf7f1}
+.grade-job-body .empty{padding:16px 8px}
+.report-export-form{display:flex;flex-direction:column;gap:15px}
+.report-export-form>.sub{margin:0;color:var(--muted);font-size:12.5px}
+.report-export-form .field-title{display:block;font-size:12.5px;font-weight:650;color:var(--text);margin-bottom:7px}
+.report-mode-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.report-mode-card{position:relative;display:flex;align-items:flex-start;gap:9px;padding:12px 13px;border:1.5px solid var(--line);border-radius:13px;background:#fff;cursor:pointer;transition:border-color .16s,background-color .16s,box-shadow .16s}
+.report-mode-card:hover{border-color:#a9d7c3;background:#f8fcfa}
+.report-mode-card input[type=radio]{accent-color:var(--green);width:16px;height:16px;margin:3px 0 0;flex:none}
+.report-mode-card:has(input:checked){border-color:#41a681;background:#f0faf5;box-shadow:0 0 0 3px #dff3e9}
+.report-mode-card b{display:block;font-size:13.5px;font-weight:700;color:var(--ink)}
+.report-mode-card small{display:block;margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--muted)}
+.report-export-checks{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;padding:1px 0}
+.report-export-checks .check{gap:7px;font-size:12.5px;color:var(--text)}
+.report-export-checks .check input{accent-color:var(--green);width:16px;height:16px}
+.report-export-form>.fine{font-size:12px;line-height:1.65;margin:0;color:var(--muted);padding-top:10px;border-top:1px dashed var(--line)}
+@media(max-width:1180px){
+  .grade-job-meta{max-width:50%}
+  .grade-student-list{grid-template-columns:1fr}
+}
+@media(max-width:800px){
+  .grade-job-head{padding-right:9px}
+  .grade-job-toggle{flex-wrap:wrap;gap:8px 10px;padding:12px 8px 12px 11px}
+  .grade-job-title{flex:1 1 calc(100% - 38px)}
+  .grade-job-meta{width:100%;max-width:none;margin-left:34px;justify-content:flex-start}
+  .grade-job-tags{margin-left:34px}
+  .grade-job-link{font-size:11.5px;padding:5px 7px}
+}
+@media(max-width:600px){
+  .grade-job-title b{font-size:14px}
+  .grade-job-title small{font-size:11.5px}
+  .grade-job-meta{margin-left:0;padding-left:34px;gap:4px 9px}
+  .grade-job-tags{margin-left:0;padding-left:34px}
+  .grade-job-head{flex-wrap:wrap;padding:0 10px 10px 0}
+  .grade-job-toggle{flex-basis:100%;padding-bottom:8px}
+  .grade-job-link{margin-left:auto}
+  .grade-job-body{padding:10px 10px 12px}
+  .grade-student{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"person badge" "result action";gap:7px 10px;padding:9px 10px}
+  .grade-student .person{grid-area:person}
+  .grade-student>.tag{grid-area:badge}
+  .grade-result{grid-area:result;text-align:left;min-width:0}
+  .grade-act{grid-area:action;justify-self:end;align-self:center}
+  .report-mode-pick{grid-template-columns:1fr}
+}

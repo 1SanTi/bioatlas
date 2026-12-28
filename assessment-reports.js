@@ -56,7 +56,7 @@
     const levels = students.map(p=>B.level(B.total(j,j.subs[p.id]),s.max));
     const good = levels.filter(l=>l.label==='优'||l.label==='良').length, pass = levels.filter(l=>l.label!=='不合格').length;
     return `<div class="report">
-      ${caption('本次作业报告',button('csv','成绩表','download','',j.id)+button('json','导出 JSON','','',j.id)+button('print','打印报告','printer','',j.id)+button('lesson','课堂讲评','play','primary',j.id))}
+      ${caption('本次作业报告')}
       <p class="sub">${esc(B.findClass(book,j.cid)?.name)} · ${esc(j.title)} · ${esc(j.date)} · ${practice?'练习模式（按等级评价）':'满分 '+s.max+' 分'} · 已复核 ${s.ids.length}/${c.all} 人</p>
       ${practice?metrics([['平均正确率',pct(B.mean(s.scores.map(x=>B.rate(x,s.max))))],['优',levels.filter(l=>l.label==='优').length+' 人'],['良及以上',pct(B.rate(good,s.ids.length))],['合格及以上',pct(B.rate(pass,s.ids.length))]])
         :metrics([['平均分',number(s.avg)],['最高分',s.high],['及格率',pct(s.pass)],['标准差',number(s.std)]])}
@@ -75,10 +75,10 @@
   const classPicker = (book,g,action) => `<select aria-label="选择班级" data-switch="${action}">${classOptions(book,g.id)}</select>`;
   function analysis(book,cid,jid) {
     const g = B.findClass(book,cid) || B.findClass(book,updated(book.jobs).find(j=>B.results(j).length)?.cid) || book.classes[0];
-    const top = head('学情分析','按班级查看每次作业的成绩和薄弱知识点。');
-    if (!g) return top + empty('users','请先建立班级','添加学生后，就能按班级汇总成绩。',button('new-class','新建班级','plus','primary'));
+    if (!g) return head('学情分析','按班级查看每次作业的成绩和薄弱知识点。') + empty('users','请先建立班级','添加学生后，就能按班级汇总成绩。',button('new-class','新建班级','plus','primary'));
     const jobs = updated(book.jobs.filter(j=>j.cid === g.id));
     const j = jobs.find(j=>j.id === jid) || jobs.find(j=>B.results(j).length) || jobs[0];
+    const top = head('学情分析','按班级查看每次作业的成绩和薄弱知识点。', j?button('export-report','导出学情报告','download','primary',j.id):'');
     const trendData = [...jobs].sort((a,b)=>a.date.localeCompare(b.date) || a.created.localeCompare(b.created)).map(j=>{
       const stats = B.stats(j);
       return {j, rate:stats.ids.length ? B.rate(stats.avg,stats.max) : null};

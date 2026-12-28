@@ -57,10 +57,11 @@
   }
   function subEvalTag(j, sub, id='title-eval') {
     const ev = B.evaluation(j, sub), attr = id ? ` id="${esc(id)}"` : '';
-    const judgedAll = j.items.length && j.items.every(q => B.hasScore(q, sub?.marks?.[q.id]));
-    if (judgedAll) return `<span class="title-eval"${attr}>${ev.practice ? `练习评价 <b class="tone-${ev.tone}">${esc(ev.level)}</b><small>正确率 ${Math.round(ev.rate)}%</small>` : `得分 <b>${esc(ev.total)}</b> / ${esc(ev.max)} 分`}</span>`;
-    if (ev.judged) return `<span class="title-eval"${attr}>已评 <b>${ev.judged}</b> / ${j.items.length} 题</span>`;
-    return `<span class="title-eval muted"${attr}>${ev.practice ? '待评等级' : '待评分'}</span>`;
+    const tip = ev.practice
+      ? `正确率 ${Math.round(ev.rate)}%，已评 ${ev.judged}/${j.items.length} 题`
+      : `得分率 ${Math.round(ev.rate)}%，已评 ${ev.judged}/${j.items.length} 题`;
+    if (ev.judged) return `<span class="title-eval compact tone-${ev.tone}"${attr} title="${esc(tip)}">${ev.practice ? `<b class="tone-${ev.tone}">${esc(ev.level)}</b>` : `<b>${esc(ev.total)}</b><small> 分</small>`}</span>`;
+    return `<span class="title-eval muted"${attr}>待评</span>`;
   }
   function jobRow(book,j) {
     const c = B.counts(j), group = B.findClass(book,j.cid);

@@ -7,7 +7,7 @@
   const actions = Object.create(null), views = Object.create(null), switches = Object.create(null);
   const inputs = [], changes = [];
   let book, route = [], path = '', dirty = false, modalDirty = false, modalSubmit, modalCleanup;
-  let toastTimer, filter = 'all', saving = 0, working = false, controller;
+  let toastTimer, filter = 'all', saving = 0, working = false, controller, openGrading = '';
   let writes=Promise.resolve();
   const group = id => B.findClass(book,id);
   const job = (id=route[1]) => B.findJob(book,id);
@@ -510,23 +510,56 @@
       <nav class="tabs" aria-label="作业详情">${tabs.map(([key,name,ic])=>`<a href="#/job/${j.id}/${key}" ${key===tab?'aria-current="page"':''}>${icon(ic)}${name}</a>`).join('')}</nav>`+
       (tab==='questions'?context.questions(j):tab==='analysis'?Reports.report(book,j):assignment(j,query));
   };
-  function gradeList(q='') {
-    const rows=[];
+  function gradingJobs(q='') {
+    const list=[];
     for (const j of updated(book.jobs)) {
       if (filter==='archived' && !j.archived) continue;
-      for (const s of B.roster(book,j)) {
-        const sub=j.subs[s.id], state=B.status(j,sub);
-        if (!sub || (filter!=='all'&&filter!=='archived'&&state!==filter) || !matches([s.name,s.number,group(j.cid).name,j.title].join(' '),q)) continue;
-        const ev=sub?B.evaluation(j,sub):null;
-        const grade=B.complete(j,sub)?(ev.practice?ev.level+' · '+pct(ev.rate):B.total(j,sub)+' / '+B.full(j)):'—';
-        rows.push(td([person(s),esc(group(j.cid).name),link('job/'+j.id,j.title,'','text')+(j.archived?' '+tag('已归档'):''),context.gradeBadge(sub,state),
-          grade,state==='waiting'?link('job/'+j.id+'/questions','补充答案','','text'):link('review/'+j.id+'/'+s.id,state==='done'?'查看批改':state==='review'?'去复核':'去批改','','text')]));
+      const g=group(j.cid);
+      const subs=B.roster(book,j).map(s=>({s,sub:j.subs[s.id],state:B.status(j,j.subs[s.id])})).filter(x=>x.sub);
+      if (!subs.length) continue;
+      let shown=filter==='all'||filter==='archived'?subs:subs.filter(x=>x.state===filter);
+      if (q) {
+        const jobHit=matches([j.title,g?.name||''].join(' '),q);
+        if (!jobHit) shown=shown.filter(x=>matches([x.s.name,x.s.number,x.sub?.answer||''].join(' '),q));
+        else shown=shown.slice();
+        if (!jobHit && !shown.length) continue;
       }
+      if (!shown.length) continue;
+      list.push({j,g,subs,shown,q});
     }
-    return rows.length?table(['学生','班级','作业','状态','得分','操作'],rows.join('')):
-      empty('check','没有符合条件的答卷','上传学生答卷后，可以在这里跨作业查看批改进度。',link('jobs','进入我的作业','file','outline'));
+    return list.sort((a,b)=>Number(a.j.archived)-Number(b.j.archived));
   }
-  views.grading=()=>head('智能批改','汇总全部作业（含已归档），可继续批改或复核归档作业。所有自动评分都需要教师复核。',button('choose-upload','上传答卷','upload','primary'))+
+  function gradingCard({j,g,subs,shown,q}) {
+    const c=B.counts(j), open=!!q||openGrading===j.id;
+    const status=jobStatus(j,c);
+    const rows=shown.map(({s,sub,state})=>{
+      const ev=B.evaluation(j,sub), complete=B.complete(j,sub);
+      const grade=complete?(ev.practice?`<b class="tone-${ev.tone}">${esc(ev.level)}</b>`:`<b>${esc(ev.total)}</b> <small>/ ${esc(ev.max)}</small>`):'<span class="fine">—</span>';
+      const act=state==='waiting'?link('job/'+j.id+'/questions','补充答案','','text'):link('review/'+j.id+'/'+s.id,state==='done'?'查看批改':state==='review'?'去复核':'去批改','','text');
+      return `<div class="grade-student" data-student="${esc(s.id)}">${person(s)}${context.gradeBadge(sub,state)}
+        <div class="grade-result">${grade}</div><div class="grade-act">${act}</div></div>`;
+    }).join('');
+    const counts=[['已交',subs.length+(c.all>subs.length?'/'+c.all:'')],['待批改',c.grade],['待复核',c.review],['已复核',c.done]].filter(([,n])=>n).map(([label,n])=>`<span>${label} <b>${n}</b></span>`).join('');
+    return `<section class="panel grade-job-card${open?' open':''}${j.archived?' archived':''}" data-grading-job="${esc(j.id)}">
+      <div class="grade-job-head">
+        <button type="button" class="grade-job-toggle" data-do="toggle-grading-job" data-val="${esc(j.id)}" aria-expanded="${open}" aria-controls="grade-job-${esc(j.id)}">
+          <span class="grade-job-caret" aria-hidden="true">${icon('next')}</span>
+          <span class="grade-job-title"><b>${esc(j.title)}</b><small>${esc(g?.name||'未关联班级')} · ${esc(j.date)}</small></span>
+          <span class="grade-job-meta">${counts}<span class="grade-job-eval">${jobEvalShort(j)}</span></span>
+          <span class="grade-job-tags">${status}</span>
+        </button>
+        <a class="btn text grade-job-link" href="#/job/${esc(j.id)}">进入作业</a>
+      </div>
+      ${open?`<div class="grade-job-body" id="grade-job-${esc(j.id)}">${rows?
+        `<div class="grade-student-list">${rows}</div>`:empty('search','没有符合条件的答卷','换一个关键词或筛选条件试试。')}</div>`:''}
+    </section>`;
+  }
+  function gradeList(q='') {
+    const jobs=gradingJobs(q);
+    if (!jobs.length) return empty('check','没有符合条件的答卷','上传学生答卷后，可以在这里按作业查看批改进度。',link('jobs','进入我的作业','file','outline'));
+    return `<div class="grade-job-list">${jobs.map(gradingCard).join('')}</div>`;
+  }
+  views.grading=()=>head('智能批改','汇总全部作业（含已归档），按作业查看和继续批改。',button('choose-upload','上传答卷','upload','primary'))+
     panel('批改记录',`<div class="toolbar">${chips([['all','全部'],['waiting','待补答案'],['grade','待批改'],['review','待复核'],['done','已复核'],['archived','已归档']],filter)}${search('搜索学生、班级或作业')}</div><div id="filtered">${gradeList()}</div>`);
   views.analysis=()=>Reports.analysis(book,route[1],route[2]);
   views.growth=()=>Reports.growth(book,route[1],route[2],route[3]);
@@ -534,6 +567,66 @@
   actions.json=id=>Reports.exportJob(book,job(id),true);
   actions['growth-csv']=sid=>Reports.exportGrowth(book,$('[data-switch="growth"]').value,sid,$('[data-switch="term"]').value? $('select[data-switch="term"]').selectedOptions[0].textContent : '');
   actions.lesson=id=>dialog('课堂讲评',Reports.lesson(job(id)),'',null,{wide:'wide'});
+  actions['export-report']=jid=>{
+    const j=job(jid)||book.jobs.find(x=>x.id===jid);
+    if(!j)return fail('找不到该作业。');
+    const list=B.roster(book,j).filter(s=>j.subs[s.id]);
+    if(!list.length)return fail('这个作业还没有学生答卷，暂不能导出学情报告。');
+    const preferred=list.find(s=>B.reviewed(j,j.subs[s.id]))?.id||list[0].id;
+    const opts=list.map(s=>{
+      const state=B.status(j,j.subs[s.id]);
+      return option(s.id,s.number+'　'+s.name+' · '+statusMap[state][0],preferred);
+    }).join('');
+    const body=`<div class="report-export-form">
+      <p class="sub">${esc(group(j.cid)?.name||'')} · ${esc(j.title)} · ${esc(j.date)}</p>
+      ${select('student','选择学生',opts,'required')}
+      <div class="field"><span class="field-title">报告模式</span>
+        <div class="report-mode-pick" role="radiogroup" aria-label="报告模式">
+          <label class="report-mode-card"><input type="radio" name="mode" value="simple" checked><span><b>简洁报告</b><small>分数或等级 · 总评评价 · 学生原卷</small></span></label>
+          <label class="report-mode-card"><input type="radio" name="mode" value="detail"><span><b>详细报告</b><small>逐题批注评语 · 学生作答 · 参考答案 · 学生原卷</small></span></label>
+        </div>
+      </div>
+      <div class="report-export-checks">${check('showScore','显示分数与等级',true)}${check('showComment','显示总评评价',true)}</div>
+      <p class="fine">两种报告都会附上学生原卷影像；A4 排版，下载后可直接打印或发送给家长。</p>
+    </div>`;
+    dialog('导出学情报告',body,'导出 PDF',async(form,formEl)=>{
+      const sid=String(form.get('student')||'');
+      const s=student(j,sid);
+      if(!s)throw Error('请选择学生。');
+      const sub=j.subs?.[sid];
+      if(!sub)throw Error('该学生没有答卷，无法导出学情报告。');
+      const engine=window.BioReportPDF||window.BioReportPdf;
+      if(!engine?.exportReport)throw Error('报告生成模块未加载，请刷新页面后重试。');
+      const btn=formEl.querySelector('[type="submit"]');
+      const label=btn?btn.textContent:'';
+      const setBusy=percent=>{if(btn)btn.textContent='正在生成 '+(Number.isFinite(percent)?percent:0)+'%';};
+      try{
+        if(btn){btn.disabled=true;setBusy(0);}
+        const paper=[];
+        const media=window.BioMedia;
+        if(!media)throw Error('原卷预览模块未加载，请刷新页面后重试。');
+        let n=0;
+        const visual=meta=>media.isImage(meta)||/^application\/pdf$/.test(meta.type||'');
+        for(const meta of (sub.files||[]).filter(visual)){
+          const blob=await Store.blob(meta);
+          for await(const page of media.pages(blob,meta.type,Infinity,1,meta.rotation||0)){
+            paper.push(page.canvas||page);
+            n++;setBusy(Math.min(20,Math.round(n*2)));
+          }
+        }
+        const res=await engine.exportReport({
+          book,job:j,student:s,mode:String(form.get('mode')||'simple'),
+          showScore:form.get('showScore')!==null,showComment:form.get('showComment')!==null,
+          paper,onProgress:p=>{if(p&&p.percent!=null)setBusy(20+Math.round(Number(p.percent)*0.8));}
+        });
+        close();
+        notify('已导出学情报告：'+(res?.filename||'PDF'));
+      }catch(error){
+        if(btn){btn.textContent=label;btn.disabled=false;}
+        throw error;
+      }
+    },{wide:'wide'});
+  };
   actions.print=()=>window.print();
   function updateFilter() {
     const value=$('#filter')?.value||'';
@@ -545,7 +638,8 @@
       el.setAttribute('aria-pressed',String(el.dataset.val===filter));
     });
   }
-  actions.filter=val=>{filter=val;updateFilter();};
+  actions.filter=val=>{filter=val;openGrading='';updateFilter();};
+  actions['toggle-grading-job']=id=>{openGrading=openGrading===id?'':id;updateFilter();};
   for (const key of ['jobs','analysis','growth']) switches[key]=el=>go(key+(el.value?'/'+el.value:''));
   switches['analysis-job']=el=>go('analysis/'+el.dataset.cid+'/'+el.value);
   switches['growth-student']=el=>go('growth/'+el.dataset.cid+'/'+el.value);
