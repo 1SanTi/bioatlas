@@ -13,6 +13,8 @@ window.BioEditor = function(ctx) {
   xbar.id='extract-progress';xbar.hidden=true;
   ctx.app.before(xbar);
   function showExtract(text,busy=true){
+    const btn=$('[data-do=extract]');
+    if(btn){btn.classList.toggle('loading',busy);btn.setAttribute('aria-busy',String(busy));}
     if(!busy){xbar.hidden=true;xbar.replaceChildren();return;}
     xbar.hidden=false;
     xbar.innerHTML='<strong role="status">后台提取</strong><progress aria-label="提取进度"></progress><span>'+esc(text)+'</span>'+button('stop-extract','停止','','text');
@@ -59,7 +61,7 @@ window.BioEditor = function(ctx) {
     return editor();
   };
   function editor(){
-    ctx.mounted=summary;
+    ctx.mounted=()=>{summary();if(extracting)$('[data-do=extract]')?.classList.add('loading');};
     return panel('试题与参考答案',`<p class="sub">支持 Word（DOCX）、Excel（XLSX）、TXT、CSV、PDF 和图片。Office 文档提取正文或首张表，含插图请转成 PDF。点击「AI 提取」会在后台自动提取题目、生成参考答案和知识点，有答案资料时以资料为准；结果可直接修改。</p>
       <div class="toolbar">${['题目','参考答案'].map((name,i)=>`<label class="btn">＋ 上传${name}<input type="file" hidden multiple accept="${Media.accept}" data-material="${i?'key':'paper'}"></label>`).join('')}
         ${button('extract','AI 提取题目与答案','sparkles','outline')}${link('settings','模型设置','settings','text')}</div>
@@ -67,7 +69,32 @@ window.BioEditor = function(ctx) {
       <div class="actions additions">${additions()}</div>`,(editing?'':button('go-papers','考试中心选题','file'))+button('pick','从题库选择','book')+button('bulk','批量录题','layers'))+
       `<div class="commit"><div id="summary"></div><div class="actions">${editing?'':button('save-draft','保存草稿')}${button('publish',editing?'保存评分标准':'创建作业','check','primary')}</div></div>`;
   }
-  const additions=()=>button('add-q','单选题','plus','','choice')+button('add-q','填空 / 解答题','plus','','text');
+  const additions=()=>[['choice','单选题'],['multi','多选题'],['judge','判断题'],['fill','填空题'],['short','简答题'],['material','材料分析'],['experiment','实验探究']]
+    .map(([kind,label])=>button('add-q',label,'plus','',kind)).join('');
+  const multiRefs=()=>{
+    const out=[];
+    for(let mask=1;mask<16;mask++){
+      const value=[...'ABCD'].filter((_,i)=>mask&(1<<i)).join('');
+      if(value.length>=2)out.push(value);
+    }
+    return out;
+  };
+  function kindFromRef(ref){
+    const v=B.trim(ref);
+    if(/^[A-D]$/i.test(v))return 'choice';
+    if(/^[A-D](?:[\s、,，]*[A-D]){1,3}$/i.test(v))return 'multi';
+    if(B.normJudge(v))return 'judge';
+    return 'text';
+  }
+  function refControl(q){
+    const ref=q.ref||'';
+    if(q.kind==='choice')return select('ref','参考答案',option('','请选择')+[...'ABCD'].map(v=>option(v,v,ref)).join(''));
+    if(q.kind==='multi')return select('ref','参考答案',option('','请选择')+multiRefs().map(v=>option(v,v.split('').join('、'),ref)).join(''));
+    if(q.kind==='judge')return select('ref','参考答案',option('','请选择')+option('对','对（√）',ref)+option('错','错（×）',ref));
+    if(q.kind==='fill')return field('ref','参考答案',ref,'placeholder="多个空用分号分隔，如 叶绿体；线粒体"');
+    const label={'short':'参考答案或评分要点','material':'参考答案或评分要点','experiment':'参考答案或评分要点','text':'参考答案'}[q.kind]||'参考答案';
+    return area('ref',label,ref,'rows="2" placeholder="参考答案或评分要点"');
+  }
   function materials(){
     return draft.materials.map(m=>`<div class="file-line">${tag(m.role==='key'?'参考答案':'题目','green')}<div>${esc(m.name)} · ${size(m.size)}</div>
       ${Media.isText(m)?button('read-doc',m.role==='key'?'预览并填入答案':'查看文字','book','text',m.id):''}
@@ -77,12 +104,13 @@ window.BioEditor = function(ctx) {
     return draft.items.map((q,i)=>`<section class="q-row" data-index="${i}">
       <div class="split"><strong>第 ${i+1} 题${q.guide?' · '+esc(q.guide):''}</strong><div class="actions">${tag(ready(q)?'已填写':'待完善',ready(q)?'green':'gold')}${tool('remove-q','删除本题','trash',i)}</div></div>
       ${q.paper?ctx.sourceLink(q):''}
-      <div class="q-fields">${select('kind','题型',option('choice','单选题',q.kind)+option('text','填空 / 解答',q.kind))}
+      <div class="q-fields">${select('kind','题型',['choice','multi','judge','fill','short','material','experiment','text'].map(k=>option(k,B.KINDS[k],q.kind)).join(''))}
       ${area('prompt','题目',q.prompt,'rows="2" placeholder="题干、选项或原卷题号说明"')}
-      ${q.kind==='choice'?select('ref','参考答案',option('','请选择')+[...'ABCD'].map(v=>option(v,v,q.ref)).join('')):area('ref','参考答案',q.ref,'rows="2" placeholder="参考答案或评分要点"')}
+      ${refControl(q)}
       ${draft.mode==='exam'?field('max','分值',q.max||'','type="number" min="0.01" step="0.01" required'):''}
-      ${field('topic','知识点（选填）',q.topic,'placeholder="AI 自动填写，可修改"')}</div>
-      ${q.kind==='text'?field('criteria','本机评分关键词（选填，按命中比例初评）',q.criteria,'placeholder="多个关键词用顿号分隔"'):''}</section>`).join('');
+      ${field('topic','知识点（选填）',q.topic,'placeholder="AI 自动填写，可修改"')}
+      ${!B.isObjective(q)?field('criteria','评分关键词（选填）',q.criteria,'placeholder="多个关键词用顿号分隔，按命中比例初评"'):''}</div>
+      </section>`).join('');
   }
   function summary(){
     const n=draft.items.filter(ready).length;
@@ -134,7 +162,7 @@ window.BioEditor = function(ctx) {
         append(d.getAll('q').map(i=>items[i])); close();
       });
   };
-  actions.bulk=()=>dialog('批量录题',hint('每行一题。依次填写题目、答案、分值（选填）、知识点（选填），用 | 或表格制表符分隔；练习模式可省略分值。单字母 A–D 自动识别为单选。')+
+  actions.bulk=()=>dialog('批量录题',hint('每行一题：题目 | 答案 | 分值（选填）| 知识点（选填）。用 | 或制表符分隔；A–D 识别为单选，多个字母如 ABD 识别为多选，对/错识别为判断，其余为解答题。')+
     area('source','从 Excel 粘贴或直接输入','','rows="8" placeholder="控制遗传的结构是？ | 细胞核 | 3 | 细胞结构&#10;光合作用的场所是？ | 叶绿体 | | 细胞结构"'),'添加试题',d=>{
       const data=d.get('source').split(/\r?\n/).filter(x=>x.trim()).map((line,i)=>{
         const parts=line.split(/[\t|｜]/).map(B.trim), [prompt,ref,v='',topic='']=parts;
@@ -147,8 +175,9 @@ window.BioEditor = function(ctx) {
           if(Number.isFinite(n)){if(n<=0||B.round(n)!==n)throw Error('请检查第 '+(i+1)+' 行的分值。');max=n;}
           else note=v;
         }
-        const choice=/^[A-D]$/i.test(ref);
-        return B.question({prompt,ref:choice?ref.toUpperCase():ref,max:draft.mode==='practice'?0:max,topic:note,kind:choice?'choice':'text'});
+        const kind=kindFromRef(ref), clean=B.cleanRef({kind},ref);
+        if(B.isObjective({kind})&&!clean)throw Error('请检查第 '+(i+1)+' 行的答案格式（单选 A–D、多选 2–4 个字母、判断 对/错）。');
+        return B.question({prompt,ref:clean,max:draft.mode==='practice'?0:max,topic:note,kind});
       });
       if(!data.length)throw Error('请录入至少一道题。');
       append(data);close();
@@ -192,18 +221,22 @@ window.BioEditor = function(ctx) {
         if(!answers.size||answers.size>200)throw Error('请一次录入 1 到 200 道题。');
         const blank=!draft.items.length||draft.items.length===1&&!['prompt','ref','criteria','topic'].some(k=>draft.items[0][k]);
         if(blank){
-          append([...answers].map(([n,ref])=>B.question({prompt:'原卷第 '+n+' 题',number:String(n),
-            ref:/^[a-d]$/i.test(ref)?ref.toUpperCase():ref,kind:/^[a-d]$/i.test(ref)?'choice':'text'})));
+          append([...answers].map(([n,ref])=>{
+            const kind=kindFromRef(ref), clean=B.cleanRef({kind},ref);
+            if(B.isObjective({kind})&&!clean)throw Error('请检查第 '+n+' 题的答案格式。');
+            return B.question({prompt:'原卷第 '+n+' 题',number:String(n),ref:clean,kind});
+          }));
         }else{
           const edits=[];
           for(const [n,ref] of answers){
             const found=draft.items.filter((q,i)=>Number(q.number||i+1)===n);
             if(found.length!==1||found[0].ref)continue;
-            if(found[0].kind==='choice'&&!/^[a-d]$/i.test(ref))throw Error('请检查第 '+n+' 题的题型或答案。');
-            edits.push([found[0],ref]);
+            const clean=B.cleanRef(found[0],ref);
+            if(B.isObjective(found[0])&&!clean)throw Error('请检查第 '+n+' 题与题型对应的答案格式。');
+            edits.push([found[0],B.isObjective(found[0])?clean:ref]);
           }
           if(!edits.length)throw Error('没有唯一匹配且缺少答案的题目。');
-          for(const [q,ref] of edits)q.ref=q.kind==='choice'?ref.toUpperCase():ref;
+          for(const [q,ref] of edits)q.ref=ref;
           redraw();
           notify('填入 '+edits.length+' 道答案，请核对后保存。');
         }
@@ -254,7 +287,7 @@ window.BioEditor = function(ctx) {
   actions.publish=async()=>{
     const g=group(draft.cid);
     if(!editing){
-      if(!draft.title.trim()||!$('#prepare input[name=date]').checkValidity())throw Error('请填写作业名称和有效日期。');
+      if(!draft.title.trim()||!/^\d{4}-\d\d-\d\d$/.test(draft.date||''))throw Error('请填写作业名称和有效日期。');
       if(!g)throw Error('请选择或新建班级。');
       if(!B.active(g).length)throw Error('班级还没有学生。请先在作业信息中导入名单。');
     }

@@ -87,6 +87,26 @@
     return ''; // 同名、冲突和不确定的文件交给教师分配
   }
 
+  // 题型与规范化：客观题（单选/多选/判断）按标准答案判分，主观题按参考要点建议得分。
+  const KINDS = {choice:'单选题', multi:'多选题', judge:'判断题', fill:'填空题', short:'简答题', material:'材料分析题', experiment:'实验探究题', text:'解答题'};
+  const OBJECTIVE = new Set(['choice','multi','judge']);
+  const kindOf = q => KINDS[q?.kind] ? q.kind : 'text';
+  const kindLabel = q => KINDS[kindOf(q)];
+  const isObjective = q => OBJECTIVE.has(kindOf(q));
+  const normJudge = v => {
+    const t = trim(v).normalize('NFKC').replace(/\s+/g,'').toUpperCase();
+    if (['对','正确','√','✓','T','TRUE','是'].includes(t)) return '对';
+    if (['错','错误','×','✗','✕','F','FALSE','否'].includes(t)) return '错';
+    return '';
+  };
+  const normMulti = v => [...new Set(trim(v).normalize('NFKC').toUpperCase().replace(/[^A-D]/g,''))].sort().join('');
+  function cleanRef(q, ref) {
+    const kind = kindOf(q), value = trim(ref);
+    if (kind === 'choice') return /^[A-D]$/i.test(value) ? value.toUpperCase() : '';
+    if (kind === 'multi') { const v = normMulti(value); return v.length >= 2 ? v : ''; }
+    if (kind === 'judge') return normJudge(value);
+    return value;
+  }
   // 分值选填：未设置分值的题目按练习处理，每题有效满分 1，用于等级评价。
   const hasMax = q => { const n = Number(q?.max ?? 0); return Number.isFinite(n) && n > 0; };
   const maxOf = q => hasMax(q) ? Number(q.max) : 1;
@@ -94,17 +114,36 @@
   const scored = j => jobMode(j) === 'exam';
   const full = j => sum(j.items.map(maxOf));
   const validMax = q => { const n = Number(q?.max ?? 0); return Number.isFinite(n) && n >= 0; };
-  const ready = j => j.items.length > 0 && j.items.every(q =>
-    validMax(q) && (jobMode(j) !== 'exam' || hasMax(q)) &&
-    (q.kind === 'choice' ? /^[A-D]$/.test(q.ref) : !!trim(q.ref || q.criteria)));
+  const ready = j => j.items.length > 0 && j.items.every(q => {
+    if (!validMax(q) || (jobMode(j) === 'exam' && !hasMax(q))) return false;
+    const kind = kindOf(q);
+    if (kind === 'choice') return /^[A-D]$/.test(trim(q.ref).toUpperCase());
+    if (kind === 'multi') return /^[A-D]{2,4}$/.test(normMulti(q.ref));
+    if (kind === 'judge') return ['对','错'].includes(normJudge(q.ref));
+    return !!trim(q.ref || q.criteria);
+  });
   const hasScore = (q, m) => {
-    const max = maxOf(q);
-    return Number.isFinite(m?.score) && m.score >= 0 && m.score <= max &&
-      (q.kind !== 'choice' || (!!m.answer && m.score === (m.answer === q.ref ? max : 0)));
+    const max = maxOf(q), kind = kindOf(q), value = trim(m?.answer);
+    if (kind === 'choice') {
+      const answer = value.toUpperCase();
+      return ['A','B','C','D','空白','多选'].includes(answer) &&
+        Number.isFinite(m.score) && (m.score === (answer === trim(q.ref).toUpperCase() ? max : 0));
+    }
+    if (kind === 'multi') {
+      const answer = value === '空白' ? '空白' : normMulti(value), ref = normMulti(q.ref);
+      return (answer === '空白' || /^[A-D]{2,4}$/.test(answer)) && Number.isFinite(m.score) &&
+        (answer !== '空白' ? m.score === (answer === ref ? max : 0) : m.score === 0);
+    }
+    if (kind === 'judge') {
+      const answer = value === '空白' ? '空白' : normJudge(value), ref = normJudge(q.ref);
+      return ['对','错','空白'].includes(answer) && Number.isFinite(m.score) &&
+        (answer !== '空白' ? m.score === (answer === ref ? max : 0) : m.score === 0);
+    }
+    return Number.isFinite(m?.score) && m.score >= 0 && m.score <= max;
   };
   const complete = (j, sub) => !!sub && ready(j) && j.items.every(q => hasScore(q, sub.marks[q.id]));
   const reviewed = (j, sub) => !!sub?.reviewedAt && complete(j, sub);
-  const total = (j, sub) => sum(j.items.map(q => hasScore(q, sub?.marks[q.id]) ? sub.marks[q.id].score : 0));
+  const total = (j, sub) => sum(j.items.map(q => { const m = sub?.marks?.[q.id]; return hasScore(q, m) ? m.score : 0; }));
   // 练习四档：全对优，≥80% 良，≥60% 合格，<60% 不合格。
   function level(total, max) {
     if (!Number.isFinite(total) || !Number.isFinite(max) || max <= 0) return {label:'—', tone:'gray'};
@@ -134,7 +173,7 @@
   function parseAnswers(text, items) {
     const src = trim(text).replace(/\r/g, ''), out = {};
     if (!src) return out;
-    const choices = items.filter(q => q.kind === 'choice');
+    const choices = items.filter(q => kindOf(q) === 'choice');
     const lines = src.split(/\n+/).map(trim).filter(Boolean);
     const compact = lines[0].normalize('NFKC').toUpperCase().replace(/[\s,、|]/g, '');
     if (choices.length && /^[A-D\-]+$/.test(compact) && choices.length === compact.length) {
@@ -158,23 +197,38 @@
   }
   function mark(q, answer, source = '本地', confidence = null) {
     let value = trim(answer), score = null, note = '';
-    const max = maxOf(q);
-    if (q.kind === 'choice') {
+    const max = maxOf(q), kind = kindOf(q);
+    if (kind === 'choice') {
       value = value.normalize('NFKC').toUpperCase();
       if (!['A','B','C','D','空白','多选'].includes(value)) value = '';
-      if (value && q.ref) score = value === q.ref ? max : 0;
+      if (value && q.ref) score = value === trim(q.ref).toUpperCase() ? max : 0;
+    } else if (kind === 'multi') {
+      const raw = value.normalize('NFKC').toUpperCase();
+      if (/^(空白|未作答|未答|无)$/.test(raw)) value = '空白';
+      else value = normMulti(raw);
+      if (value && cleanRef(q, q.ref)) score = value === '空白' ? 0 : value === normMulti(q.ref) ? max : 0;
+    } else if (kind === 'judge') {
+      if (/^(空白|未作答|未答|无)$/.test(value)) value = '空白';
+      else value = normJudge(value);
+      if (value && normJudge(q.ref)) score = value === '空白' ? 0 : value === normJudge(q.ref) ? max : 0;
     } else if (value) {
       if (value === '空白') score = 0;
-      else if (value.replace(/\s/g, '') === q.ref.replace(/\s/g, '')) {
-        score = max;
-        note = '与参考答案一致，请核对原卷。';
-      } else {
-        const keys = [...new Set((q.criteria || '').split(/[、,，;；\n]+/).map(trim).filter(Boolean))];
-        if (keys.length) {
-          const hits = keys.filter(k => value.includes(k));
-          const fraction = hits.length / keys.length;
-          score = hasMax(q) ? round(max * fraction) : (hits.length ? .5 : 0);
-          note = `命中 ${hits.length} / ${keys.length} 个关键词，请核对含义和表述。`;
+      else {
+        const clean = t => String(t || '').normalize('NFKC').replace(/\s+/g,'').replace(/[。；;，,、]/g,'');
+        if (clean(value) === clean(q.ref)) {
+          score = max;
+          note = '与参考答案一致，请核对原卷。';
+        } else {
+          const keys = [...new Set((q.criteria || '').split(/[、,，;；\n]+/).map(trim).filter(Boolean))];
+          if (keys.length) {
+            const hits = keys.filter(k => value.includes(k));
+            const fraction = hits.length / keys.length;
+            score = hasMax(q) ? round(max * fraction) : (hits.length ? .5 : 0);
+            note = `命中 ${hits.length} / ${keys.length} 个关键词，请核对含义和表述。`;
+          } else if (kind === 'fill' && trim(q.ref)) {
+            score = 0;
+            note = '与参考答案不一致，请核对原卷。';
+          }
         }
       }
     }
@@ -206,7 +260,7 @@
       sub.marks = {};
       for (const q of items) {
         const m = previous[q.id];
-        if (!m || q.kind !== old.get(q.id)?.kind) continue;
+        if (!m || kindOf(q) !== kindOf(old.get(q.id))) continue;
         if (!changed.has(q.id)) sub.marks[q.id] = m;
         else if (m.answer) sub.marks[q.id] = mark(q, m.answer, '重新计分', m.confidence);
       }
@@ -219,7 +273,7 @@
     const scores = ids.map(sid => total(j, j.subs[sid]));
     const avg = mean(scores);
     const questions = j.items.map((q, i) => {
-      const earned = sum(ids.map(sid => j.subs[sid].marks[q.id].score)), possible = round(q.max * ids.length);
+      const earned = sum(ids.map(sid => j.subs[sid].marks[q.id].score)), possible = round(maxOf(q) * ids.length);
       return {q, n:i + 1, earned, possible, rate:rate(earned, possible)};
     });
     return {ids, scores, max, avg, questions, high:scores.length ? Math.max(...scores) : null,
@@ -277,6 +331,7 @@
     return book;
   }
   const api = {id, now, day, round, sum, mean, rate, trim, norm, empty, classroom, active, job, question, submission,
+    KINDS, kindOf, kindLabel, isObjective, normJudge, normMulti, cleanRef,
     findClass, findJob, roster, addStudents, parseRoster, matchFile, hasMax, maxOf, jobMode, scored, full, ready, hasScore, complete,
     reviewed, total, level, evaluation, results, status, counts, parseAnswers, mark, localGrade, replaceItems, stats, topics,
     history, migrate};

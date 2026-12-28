@@ -37,7 +37,7 @@
     const targets = sorted.filter(t=>t.rate < 100).slice(0,3);
     if (!targets.length) return hint(personal?'本时段已复核作业均为满分。':'本次已复核答卷全部满分，可安排拓展练习。');
     return `<div class="tasks">${targets.map((t,i) => {
-      const misses = t.q.kind === 'choice' ? '核对选项，说明干扰项错在哪里。' : '对照参考要点，补全遗漏的概念和证据。';
+      const misses = B.isObjective(t.q) ? '核对选项与判断依据，说明错因。' : '对照参考要点，补全遗漏的概念和证据。';
       return `<div class="task"><span class="rank">${i+1}</span><div><b>第 ${t.n} 题 · ${esc(t.q.topic || t.q.prompt || '未标注知识点')}</b><p>${personal ? esc(t.j.title)+' · ':''}得分率 ${pct(t.rate)}，${misses}</p></div>
         ${personal ? link('review/'+t.j.id+'/'+t.sid,'回看','','text') : button('plan','出练习','pen','text',t.q.topic || t.q.prompt || '第 '+t.n+' 题')}</div>`;
     }).join('')}</div>`;
@@ -45,7 +45,7 @@
   function questionTable(questions) {
     return table(['题号','考查内容','满分','平均分','得分率','参考答案 / 评分要点'],questions.map(({q,n,rate,earned,possible}) => {
       const max=B.maxOf(q);
-      return td([String(n),esc(q.topic || q.prompt || (q.kind==='choice'?'单选题':'非选择题')),max,
+      return td([String(n),esc(q.topic || q.prompt || B.kindLabel(q)),max,
         number(earned / (possible/max)),tag(pct(rate),rate<60?'gold':'green'),esc(q.ref || q.criteria)]);
     }).join(''),'item-stats');
   }
@@ -145,7 +145,7 @@
     const stats = B.stats(j);
     return `<p class="sub">${esc(j.title)} · 按得分率从低到高排列 · 已复核 ${stats.ids.length} 份</p>`+
       [...stats.questions].sort((a,b)=>a.rate-b.rate).map(({q,n,rate})=>
-        `<details class="lesson"><summary>${tag(pct(rate),rate<60?'gold':'green')}第 ${n} 题　${esc(q.topic || (q.kind==='choice'?'单选题':'非选择题'))}</summary>
+        `<details class="lesson"><summary>${tag(pct(rate),rate<60?'gold':'green')}第 ${n} 题　${esc(q.topic || B.kindLabel(q))}</summary>
           <p>${esc(q.prompt || '请结合原题讲解。')}</p><strong>参考答案</strong><p>${esc(q.ref || q.criteria)}</p></details>`).join('');
   }
   window.BioReports = {report,analysis,growth,exportGrowth,exportJob,lesson,trend};

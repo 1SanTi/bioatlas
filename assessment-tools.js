@@ -184,13 +184,13 @@ window.BioTools=function(ctx){
     return [...new Map(items.map(q=>[JSON.stringify([q.prompt,q.ref,q.max,q.criteria]),q])).values()];
   };
   ctx.bankList=q=>{
-    const items=ctx.bank().map((v,i)=>({...v,i})).filter(v=>(ctx.filter==='all'||v.kind===ctx.filter)&&matches(v.topic+' '+v.prompt,q));
+    const items=ctx.bank().map((v,i)=>({...v,i})).filter(v=>{const kind=B.kindOf(v);const byKind=ctx.filter==='all'||(ctx.filter==='text'?!B.isObjective(v)&&kind!=='fill':kind===ctx.filter);return byKind&&matches(v.topic+' '+v.prompt,q);});
     return items.length?`<div class="cards">${items.map(v=>`<section class="panel bank-item">
-      <div class="split">${tag(v.topic||'未标注','green')}<small>${v.kind==='choice'?'单选':'填空 / 解答'} · ${v.max} 分</small></div>
+      <div class="split">${tag(v.topic||'未标注','green')}<small>${B.kindLabel(v)} · ${v.max} 分</small></div>
       <h3>${esc(v.prompt)}</h3><p>参考答案　${esc(v.ref||v.criteria)}</p>${button('use-q','用这道题新建作业','plus','text',v.i)}</section>`).join('')}</div>`:empty('search','暂无匹配题目');
   };
   views.bank=()=>ctx.examNav()+head('题库','从已有作业与示例中选题。新建作业时可一次选多题。',button('sample','载入湖南样卷评分标准','file')+button('new-job','新建作业','plus','primary'))+
-    '<div class="toolbar">'+chips([['all','全部'],['choice','单选题'],['text','填空 / 解答']],ctx.filter)+search('搜索题目或知识点')+'</div><div id="filtered">'+ctx.bankList('')+'</div>';
+    '<div class="toolbar">'+chips([['all','全部'],['choice','单选'],['multi','多选'],['judge','判断'],['fill','填空'],['text','主观题']],ctx.filter)+search('搜索题目或知识点')+'</div><div id="filtered">'+ctx.bankList('')+'</div>';
   actions.sample=()=>ctx.start(legacy,'湖南生物样卷');
   actions['use-q']=i=>ctx.start([ctx.bank()[i]],ctx.bank()[i].topic+' · 练习');
   let focusTopic='', blueprint;

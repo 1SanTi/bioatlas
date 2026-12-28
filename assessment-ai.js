@@ -137,16 +137,31 @@
       : '只提供了试题资料，没有提供参考答案：请根据学科知识逐题写出准确、完整、可直接使用的参考答案，填入 ref；选择题给出唯一正确选项，非选择题给出完整答案或评分要点。';
     const out = await request(c, guide +
       '依原题顺序提取题干、补齐参考答案、知识点和分值。知识点 topic 请根据题目内容自动填写（如“细胞的结构”“光合作用”），不要留空。' +
-      '题型 kind：单选仅限 A 到 D，其他题为 text。分值 max 能判断时填写正整数，无法判断可留空或 0。' +
-      '非选择题可另给 criteria（用顿号分隔的关键词）。返回 {"items":[{"kind":"choice 或 text","prompt":"","topic":"","max":2,"ref":"","criteria":""}]}。\n' +
+      '题型 kind 只能用：choice 单选（ref 填单个 A–D）、multi 多选（ref 填 2–4 个大写选项字母连写，如 ABD）、judge 判断（ref 只能填 对 或 错）、fill 填空、short 简答、material 材料分析、experiment 实验探究、text 通用解答。请按题干特征选择最合适的题型。' +
+      '参考答案 ref：选择题填选项，判断题填 对/错，填空题填完整答案（多个空用分号分隔），主观题填参考答案或评分要点。' +
+      '分值 max 能判断时填写正整数，无法判断可留空或 0。主观题可另给 criteria（用顿号分隔的采分关键词）。' +
+      '返回 {"items":[{"kind":"choice|multi|judge|fill|short|material|experiment|text","prompt":"","topic":"","max":2,"ref":"","criteria":""}]}。\n' +
       JSON.stringify(materials),images,signal);
     if (!Array.isArray(out?.items) || !out.items.length || out.items.length > 200) throw Error('未能提取题目，请检查资料或手动录入。');
+    const aliases = {choice:'choice','单选':'choice','单选题':'choice',single:'choice',multi:'multi','多选':'multi','多选题':'multi',multiple:'multi',
+      judge:'judge','判断':'judge','判断题':'judge','true-false':'judge',fill:'fill','填空':'fill','填空题':'fill',short:'short','简答':'short','简答题':'short',
+      material:'material','材料分析':'material','材料分析题':'material',experiment:'experiment','实验探究':'experiment','实验探究题':'experiment',
+      text:'text','解答':'text','解答题':'text',essay:'text',subjective:'text'};
     return out.items.map(value => {
       if (!value || typeof value !== 'object') throw Error('试题格式异常，请重新提取。');
-      const kind = value.kind === 'choice' ? 'choice' : 'text';
-      const ref = B.trim(value.ref);
+      let ref = B.trim(value.ref);
+      const key = String(value.kind || '').trim().toLowerCase();
+      let kind = aliases[key] || '';
+      if (!kind) kind = /^[A-D]$/i.test(ref) ? 'choice' : /^[A-D](?:[\s、,，]*[A-D]){1,3}$/i.test(ref) ? 'multi' : B.normJudge(ref) ? 'judge' : 'text';
+      if (kind === 'choice' && !/^[A-D]$/i.test(ref)) kind = 'text';
+      const clean = B.cleanRef({kind}, ref);
+      if (B.isObjective({kind}) && !clean) {
+        if (kind === 'multi' && /^[A-D]$/i.test(ref)) { kind = 'choice'; ref = ref.toUpperCase(); }
+        else if (kind === 'judge' && !B.normJudge(ref)) { kind = 'text'; }
+        else ref = clean || ref;
+      } else ref = B.isObjective({kind}) ? clean : ref;
       return B.question({kind, prompt:B.trim(value.prompt), topic:B.trim(value.topic), criteria:B.trim(value.criteria),
-        max:Number.isFinite(Number(value.max)) && Number(value.max)>0 ? B.round(Number(value.max)) : 0, ref:kind === 'choice' ? (/^[A-D]$/i.test(ref) ? ref.toUpperCase() : '') : ref});
+        max:Number.isFinite(Number(value.max)) && Number(value.max)>0 ? B.round(Number(value.max)) : 0, ref});
     });
   }
 
@@ -156,8 +171,8 @@
     const questions = j.items.map((q,i) => ({n:i+1, type:q.kind, topic:q.topic, prompt:q.prompt, ref:q.ref,
       criteria:q.criteria, max:B.maxOf(q), answer:sub.marks[q.id]?.answer || ''}));
     const pending = questions.filter(({n,type}) => {
-      const m = sub.marks[j.items[n-1].id];
-      return m?.source !== '教师' && (type === 'text' || !m?.answer);
+      const m = sub.marks[j.items[n-1].id], q=j.items[n-1];
+      return m?.source !== '教师' && (!B.isObjective(q) || !m?.answer);
     });
     if (!pending.length) return;
     const images = await imagesOf(sub.files);
@@ -167,7 +182,7 @@
       ? '这是不设分值的练习作业，每题满分 1：请判定作答是否正确（1=正确，0.5=部分正确，0=错误），全对为优。'
       : '请依据给定参考答案和满分逐题建议得分，简述采分与失分点。';
     const result = await request(c, '请按原题号识别对应作答，' + scoring +
-      '关注' + c.dims.join('、') + '。单选只输出 A、B、C、D、空白或多选，明确空白的试题写空白。看不清或缺失的题目必须省略，禁止猜测。' +
+      '关注' + c.dims.join('、') + '。单选题作答只输出 A、B、C、D、空白或多选；多选题输出选项字母连写（如 ABD）或空白；判断题只输出 对 或 错；明确空白的试题写空白。看不清或缺失的题目必须省略，禁止猜测。' +
       locationHint+'返回 {"marks":[{"n":1,"answer":"原作答","score":数字,"note":"简评"}]}。\n' +
       JSON.stringify({questions:pending, practice, text:sub.text}),images,signal);
     if (!Array.isArray(result?.marks)) throw Error('AI 返回的评分格式不正确，请重试或手动评分。');
@@ -186,7 +201,7 @@
           [pos.x,pos.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1000)) {
         next.position={page:pos.page,x:pos.x,y:pos.y};
       }
-      if (q.kind === 'text') {
+      if (!B.isObjective(q)) {
         const max = B.maxOf(q);
         if (!Number.isFinite(m.score) || m.score < 0 || m.score > max) throw Error('AI 返回的分值超出范围，本次建议未采用。');
         next.score = next.answer === '空白' ? 0 : B.round(m.score);

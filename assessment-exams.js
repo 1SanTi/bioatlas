@@ -91,9 +91,9 @@ window.BioExams=function(ctx){
     const queue=[];
     const form=readonly?'':`<div class="paper-fields">
       ${field('no','原卷题号','','placeholder="如 3 或 26（1）" maxlength="28"')}
-      ${select('kind','题型',option('choice','单选题')+option('text','填空 / 解答'))}
+      ${select('kind','题型',['choice','multi','judge','fill','short','material','experiment'].map(k=>option(k,B.KINDS[k])).join(''))}
       ${area('prompt','题干或说明（选填）','','rows="3" placeholder="可选取原卷文字，扫描卷可保留页码和题号"')}
-      ${field('ref','参考答案（可稍后补）','','placeholder="单选填 A 至 D"')}
+      ${field('ref','参考答案（可稍后补）','','placeholder="单选 A–D；多选如 ABD；判断 对/错；其余填要点"')}
       ${field('max','分值',2,'type="number" min="0.01" step="0.01" required')}
       ${button('basket-add','加入选题篮','plus','outline')}<div id="basket"></div></div>`;
     dialog(title(f),`<div class="${readonly?'':'paper-grid'}"><div>
@@ -136,10 +136,11 @@ window.BioExams=function(ctx){
       const form=$('#modal-form'),d=new FormData(form),number=d.get('no').trim(),kind=d.get('kind'),ref=d.get('ref').trim();
       if(!doc||!$('canvas',box))throw Error('请等待当前页加载完成。');
       if(!number||!form.reportValidity())throw Error('请核对题号与分值。');
-      if(kind==='choice'&&ref&&!/^[A-D]$/i.test(ref))throw Error('单选题答案请填 A 至 D。');
+      const clean=B.cleanRef({kind},ref);
+      if(ref&&B.isObjective({kind})&&!clean)throw Error('参考答案格式与题型不符，请重新填写。');
       if(queue.some(q=>q.page===page&&q.number===number))throw Error('此题已在选题篮。');
       queue.push(B.question({paper:f.code,page,number,kind,prompt:d.get('prompt').trim()||title(f)+' · 第 '+page+' 页第 '+number+' 题',
-        ref:kind==='choice'?ref.toUpperCase():ref,max:Number(d.get('max'))}));
+        ref:B.isObjective({kind})?clean:ref,max:Number(d.get('max'))}));
       for(const name of ['no','ref','prompt'])form.elements[name].value='';
       ctx.setModalDirty();draw();
     }

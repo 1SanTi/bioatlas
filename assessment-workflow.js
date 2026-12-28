@@ -25,7 +25,10 @@ window.BioWorkflow = function (ctx) {
   ctx.pending=sub=>queue.has(sub?.id);
   ctx.gradeBadge=(sub,state)=>{
     const task=queue.get(sub?.id);
-    return task?tag(task.started?'批改中':'排队中',task.started?'purple':'blue'):badge(state);
+    if(!task)return badge(state);
+    return task.started
+      ? '<span class="tag purple grading-tag"><span class="mini-spin" aria-hidden="true"></span>批改中</span>'
+      : '<span class="tag blue grading-tag"><span class="mini-dot" aria-hidden="true"></span>排队中</span>';
   };
   function progress(){
     const left=queue.size, finished=total-left;
@@ -277,17 +280,36 @@ window.BioWorkflow = function (ctx) {
       });
   };
 
+  const multiRefs=()=>{
+    const out=[];
+    for(let mask=1;mask<16;mask++){
+      const value=[...'ABCD'].filter((_,i)=>mask&(1<<i)).join('');
+      if(value.length>=2)out.push(value);
+    }
+    return out;
+  };
   function markRow(q,i,m,j){
-    const value=m?.answer||'', score=m?.score??'';
-    const choice=q.kind==='choice', practice=!B.scored(j), max=B.maxOf(q);
-    const answer=choice?select('answer','学生作答',option('','待识别')+['A','B','C','D','空白','多选'].map(a=>option(a,a,value)).join('')):
-      area('answer','学生作答',value,'rows="2" placeholder="对照原件补录"');
+    const value=m?.answer||'', score=m?.score??'', kind=B.kindOf(q), objective=B.isObjective(q), practice=!B.scored(j), max=B.maxOf(q);
+    let answer;
+    if(kind==='choice')answer=select('answer','作答',option('','待识别')+['A','B','C','D','空白','多选'].map(a=>option(a,a,value)).join(''));
+    else if(kind==='multi'){
+      const list=multiRefs();
+      if(value&&value!=='空白'&&!list.includes(value))list.push(value);
+      answer=select('answer','作答',option('','待识别')+list.map(a=>option(a,a.split('').join('、'),value)).join('')+option('空白','空白',value));
+    }else if(kind==='judge')answer=select('answer','作答',option('','待识别')+['对','错','空白'].map(a=>option(a,a,value)).join(''));
+    else answer=area('answer','作答',value,'rows="2" placeholder="对照原件补录"');
+    const lock=objective&&!practice?'readonly':'';
+    const suffix=practice?'/ 1':'/ '+esc(max);
+    const placeholder=objective?'0':practice?'0 / 0.5 / 1':'0';
+    const scoreInput='<label class="field score-field"><span class="field-label">得分</span><span class="score-box">'+
+      '<input name="score" value="'+esc(score)+'" type="number" step="0.01" min="0" max="'+max+'" placeholder="'+placeholder+'" '+lock+' aria-label="第 '+(i+1)+' 题得分">'+
+      '<small>'+suffix+'</small></span></label>';
     return `<section class="mark" data-mark="${i}">
-      <div class="split"><strong>第 ${i+1} 题 · ${esc(q.topic||(choice?'单选题':'填空 / 解答'))}</strong>
+      <div class="split"><strong>第 ${i+1} 题 · ${esc(q.topic||B.kindLabel(q))}</strong>
       ${tag((m?.source||'待批改')+(m?.confidence!=null?' · 置信度 '+Math.round(m.confidence*100)+'%':''),m?.source==='AI'?'purple':m?.confidence<.7&&m?.confidence!=null?'gold':'gray')}</div>
       ${q.paper?ctx.sourceLink(q):''}<p class="preserve">${esc(q.prompt)}</p><p class="key">参考答案　${esc(q.ref||q.criteria)}</p>
-      <div class="mark-fields">${answer}${field('score',practice?'得分（对 1 / 半对 0.5 / 错 0）':'得分 / '+max,score,'type="number" step="0.01" min="0" max="'+max+'" '+(choice&&!practice?'readonly':''))}</div>
-      ${field('note','逐题评语',m?.note,'placeholder="记录采分点或订正建议"')}</section>`;
+      <div class="mark-fields">${answer}${scoreInput}</div>
+      ${field('note','评语',m?.note,'placeholder="采分点或订正建议"')}</section>`;
   }
   function totalText(j,sub){
     const ev=B.evaluation(j,sub);
@@ -344,10 +366,26 @@ window.BioWorkflow = function (ctx) {
         if(e.target.tagName==='CANVAS')zoomAt(Number(box.dataset.scale)>=175?0:200-Number(box.dataset.scale),e);
       });
       box.addEventListener('wheel',e=>{
-        if(!e.ctrlKey || e.target.tagName!=='CANVAS' || !e.deltaY)return;
+        if(e.target.tagName!=='CANVAS' || !e.deltaY)return;
         e.preventDefault();
-        zoomAt(e.deltaY<0?25:-25,e);
+        const step=Math.max(6,Math.min(18,Math.abs(e.deltaY)*0.09+5));
+        zoomAt(e.deltaY<0?step:-step,e);
       },{passive:false});
+      let pinch=null;
+      box.addEventListener('touchstart',e=>{
+        if(e.touches.length!==2){pinch=null;return;}
+        const [a,b]=e.touches;
+        pinch={dist:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,scale:Number(box.dataset.scale||100)};
+      },{passive:true});
+      box.addEventListener('touchmove',e=>{
+        if(!pinch || e.touches.length!==2)return;
+        if(e.cancelable)e.preventDefault();
+        const [a,b]=e.touches, dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1;
+        zoomTo(pinch.scale*dist/pinch.dist,{clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2,target:e.target});
+      },{passive:false});
+      const endPinch=e=>{if(e.touches.length<2)pinch=null;};
+      box.addEventListener('touchend',endPinch,{passive:true});
+      box.addEventListener('touchcancel',()=>{pinch=null;},{passive:true});
     }
     for(const file of sub.files.filter(isVisual)){
       if(!box.isConnected)return;
@@ -360,7 +398,7 @@ window.BioWorkflow = function (ctx) {
           if(!box.isConnected)return;
           canvas.setAttribute('aria-label',file.name+' 第 '+page+' 页');
           const sheet=document.createElement('div');
-          canvas.title='按住左键拖动 · 双击放大或还原 · Ctrl + 滚轮缩放';
+          canvas.title='拖动移卷 · 双击放大或还原 · 滚轮或双指缩放';
           sheet.className='sheet-view';
           sheet.append(canvas);drawPins(sheet,j,sub,++index);loading.before(sheet);
           if(page===12&&count>page)box.append('仅预览前 12 页，请下载原件查看全部内容。');
@@ -386,10 +424,9 @@ window.BioWorkflow = function (ctx) {
         (pins?'<small>标记位置由模型估计，点击可跳到对应试题。</small>':'')+
         '<div id="original" tabindex="0" aria-label="学生原卷预览">'+(sub.text?'<p class="preserve">'+esc(sub.text)+'</p>':'')+'</div>',
         (pins?button('toggle-marks','隐藏标记','','text'):'')+(sub.files.some(isVisual)?
-          '<small class="pan-tip">拖动移卷 · 双击放大</small><div class="zoom-control">'+button('zoom','−','','text','-25','aria-label="缩小"')+
-          button('zoom','100%','','text','0','title="适合宽度" aria-label="适合宽度"')+
-          button('zoom','＋','','text','25','aria-label="放大"')+'</div>'+
-          (document.fullscreenEnabled?button('full-paper','全屏','scan','text'):''):''),'viewer')}
+          '<span class="viewer-tools"><small class="pan-tip">双指 / 滚轮缩放</small>'+
+          button('zoom','100%','','zoom-readout','0','title="还原为 100%" aria-label="当前缩放比例，点击还原"')+
+          (document.fullscreenEnabled?button('full-paper','全屏','scan','text'):'')+'</span>':''),'viewer')}
       ${panel('逐题复核',j.items.map((q,i)=>markRow(q,i,sub.marks[q.id],j)).join('')+
         area('comment','教师总评',sub.note,'rows="3"'),ctx.gradeBadge(sub,B.status(j,sub))+
         (!done?button('grade-one','AI 批改','sparkles','outline',val):''),'mark-list')}</div>
@@ -397,14 +434,17 @@ window.BioWorkflow = function (ctx) {
         ${button('save-review','暂存评分')}${button('confirm-review','确认复核','check','primary')}${button('confirm-review','确认并下一份','next','outline','next')}</div></div>`;
   };
   actions.zoom=step=>zoomAt(Number(step));
-  function zoomAt(step,event){
-    const box=$('#original'),previous=Number(box.dataset.scale||100);
-    const scale=step?Math.max(75,Math.min(300,previous+step)):100;
+  function zoomTo(target,event){
+    const box=$('#original');
+    if(!box)return;
+    const previous=Number(box.dataset.scale||100);
+    const scale=Math.max(75,Math.min(300,Math.round(target)));
+    if(scale===previous)return;
     const rect=box.getBoundingClientRect();
     const x=event?event.clientX-rect.left:box.clientWidth/2;
     const y=event?event.clientY-rect.top:box.clientHeight/2;
     const paper=event?.target||document.elementFromPoint(rect.left+x,rect.top+y);
-    const anchor=paper?.closest('.sheet-view');
+    const anchor=paper?.closest?.('.sheet-view');
     const before=anchor?.getBoundingClientRect();
     const left=box.scrollLeft,top=box.scrollTop;
     box.dataset.scale=scale;
@@ -414,7 +454,12 @@ window.BioWorkflow = function (ctx) {
       box.scrollBy(after.left-before.left+(rect.left+x-before.left)*(ratio-1),
         after.top-before.top+(rect.top+y-before.top)*(ratio-1));
     }else box.scrollTo((left+x)*scale/previous-x,(top+y)*scale/previous-y);
-    $('[data-do=zoom][data-val="0"]').textContent=scale+'%';
+    const read=$('[data-do=zoom][data-val="0"]');
+    if(read)read.textContent=scale+'%';
+  }
+  function zoomAt(step,event){
+    const box=$('#original'),previous=Number(box.dataset.scale||100);
+    zoomTo(step?previous+Number(step):100,event);
   }
   actions['full-paper']=()=>document.fullscreenElement?document.exitFullscreen():$('.viewer').requestFullscreen();
   document.addEventListener('fullscreenchange',()=>{
@@ -443,15 +488,18 @@ window.BioWorkflow = function (ctx) {
     if(pin)showScore(pin,$('[name=score]',row).value===''?null:Number($('[name=score]',row).value),B.maxOf(q));
     $('#score-total').textContent=totalText(j,uiSub(j));
   });
-  actions['grade-one']=async val=>{
+  actions['grade-one']=async (val,btn)=>{
     if(ctx.dirty)throw Error('请先暂存已修改的评分。');
     const cfg=AI.config(), [jid,sid]=val.split('/');
     if(ctx.pending(job(jid).subs[sid]))return notify('答卷已在队列中。');
     if(!cfg.key)return dialog('连接批改模型',hint('请先设置支持图片的模型和 API Key。保存后可从智能批改返回。',link('settings','去设置','settings','primary')));
     AI.validate(cfg);
     enqueue(jid,[sid],'ai');
+    const j=job(jid),sub=j.subs[sid];
     const label=$('.mark-list .caption .tag');
-    if(label)label.outerHTML=tag('批改中','purple');
+    if(label)label.outerHTML=ctx.gradeBadge(sub,B.status(j,sub));
+    btn?.classList.add('loading');
+    setTimeout(()=>btn?.classList.remove('loading'),1400);
     notify('已在后台开始批改，可继续其他操作。');
   };
   function nextReview(id,exclude){

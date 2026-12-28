@@ -70,6 +70,7 @@
     j.updated = B.now();
   },blobs);
   function close() {
+    window.BioUI?.closePop?.();
     modalDirty = false;
     modalCleanup?.();
     modalCleanup = modalSubmit = null;
@@ -91,7 +92,7 @@
         ${button('close',label?'取消':'关闭')}${label?`<button type="submit" class="btn primary">${esc(label)}</button>`:''}
       </div></form>`;
     modal.showModal();
-    const initial = $('[autofocus]',modal) || $('input:not([type=file]),textarea',modal);
+    const initial = $('[autofocus]',modal) || $('input:not([type=file]):not([data-custom]),textarea:not([data-custom]),.select-trigger,.date-trigger',modal);
     if (initial) initial.focus({preventScroll:true});
   }
   async function run(title,handler,cancellable=true) {
@@ -145,6 +146,7 @@
       return;
     }
     dirty = false;
+    window.BioUI?.closePop?.();
     if (modal.open) close();
     menu(false);
     const parts = next.split('/').slice(0,4);
@@ -618,6 +620,14 @@
       e.preventDefault();
       const btn=$('[type=submit]',modal);
       if (!modalSubmit || !btn || btn.disabled) return;
+      const missing=[...modal.querySelectorAll('select[data-required],input[type=date][data-required]')].find(el=>!el.value);
+      if(missing){
+        const trigger=missing.nextElementSibling;
+        trigger?.classList.add('invalid','shake');
+        trigger?.focus();
+        setTimeout(()=>trigger?.classList.remove('shake'),420);
+        return fail(new Error('请先完成必填项。'));
+      }
       $('#modal-error').hidden=true;
       btn.disabled=true;
       try { await modalSubmit(new FormData(e.target),e.target); }
