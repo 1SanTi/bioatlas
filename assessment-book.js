@@ -122,24 +122,22 @@
     if (kind === 'judge') return ['对','错'].includes(normJudge(q.ref));
     return !!trim(q.ref || q.criteria);
   });
+  // 作答格式合法 + 分值在 0～满分内即可。客观题自动判分给出满分或 0 分，
+  // 但教师可在复核时手动给部分分（如 0.5），保存与完成判定都应接受该分值。
   const hasScore = (q, m) => {
     const max = maxOf(q), kind = kindOf(q), value = trim(m?.answer);
-    if (kind === 'choice') {
-      const answer = value.toUpperCase();
-      return ['A','B','C','D','空白','多选'].includes(answer) &&
-        Number.isFinite(m.score) && (m.score === (answer === trim(q.ref).toUpperCase() ? max : 0));
-    }
+    const inRange = Number.isFinite(m?.score) && m.score >= 0 && m.score <= max;
+    if (!inRange) return false;
+    if (kind === 'choice') return ['A','B','C','D','空白','多选'].includes(value.toUpperCase());
     if (kind === 'multi') {
-      const answer = value === '空白' ? '空白' : normMulti(value), ref = normMulti(q.ref);
-      return (answer === '空白' || /^[A-D]{2,4}$/.test(answer)) && Number.isFinite(m.score) &&
-        (answer !== '空白' ? m.score === (answer === ref ? max : 0) : m.score === 0);
+      const answer = value === '空白' ? '空白' : normMulti(value);
+      return answer === '空白' || /^[A-D]{2,4}$/.test(answer);
     }
     if (kind === 'judge') {
-      const answer = value === '空白' ? '空白' : normJudge(value), ref = normJudge(q.ref);
-      return ['对','错','空白'].includes(answer) && Number.isFinite(m.score) &&
-        (answer !== '空白' ? m.score === (answer === ref ? max : 0) : m.score === 0);
+      const answer = value === '空白' ? '空白' : normJudge(value);
+      return ['对','错','空白'].includes(answer);
     }
-    return Number.isFinite(m?.score) && m.score >= 0 && m.score <= max;
+    return true;
   };
   const complete = (j, sub) => !!sub && ready(j) && j.items.every(q => hasScore(q, sub.marks[q.id]));
   const reviewed = (j, sub) => !!sub?.reviewedAt && complete(j, sub);
