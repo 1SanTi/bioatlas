@@ -266,5 +266,5 @@
     if (document.fullscreenElement) { document.exitFullscreen(); return; }
     target.requestFullscreen?.();
   }
-  window.BioMedia = {panCanvas, zoomable, toggleFull, accept, isText, fileInfo, text, pages, recognize, workbook};
+  window.BioMedia = {panCanvas, zoomable, toggleFull, accept, isText, isImage, normRotation, fileInfo, text, pages, recognize, workbook};
 })(BioBook, BioStore);
