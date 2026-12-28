@@ -180,7 +180,7 @@ window.BioWorkflow = function (ctx) {
     };
   }
   function fileLine(meta,actions='') {
-    return `<div class="file-line">${tile(isVisual(meta)?'file':'book','blue')}<div><b>${esc(meta.name)}</b><small>${size(meta.size)}</small></div>${actions}</div>`;
+    return `<div class="file-line">${tile(isVisual(meta)?'file':'book','blue')}<div><b>${esc(meta.name)}</b><small>${size(meta.size)}${Media.isImage(meta)&&meta.rotation?' · 已旋转 '+meta.rotation+'°':''}</small></div>${actions}</div>`;
   }
   function collect(entries,files,role) {
     const fresh=files.map(f=>({file:f,meta:Media.fileInfo(f,role)}));
@@ -232,6 +232,7 @@ window.BioWorkflow = function (ctx) {
     function draw() {
       $('#upload-list').innerHTML=(entries.length?`<p class="fine">${entries.length} 个文件 · 已分配 ${new Set(entries.map(e=>e.sid).filter(Boolean)).size} 人 · ${entries.filter(e=>!e.sid).length} 个待指定</p>`:'')+
         entries.map((e,i)=>fileLine(e.meta,(sid?'':`<select data-assign="${i}" aria-label="分配 ${esc(e.meta.name)}" class="${e.sid?'':'unmatched'}">${option('','请指定学生',e.sid)}${options(students,e.sid)}</select>`)+
+          (Media.isImage(e.meta)?`<span class="rot-actions">${button('rotate-entry-left','左转','rotate-left','text rot-btn',i)}${button('rotate-entry-right','右转','rotate-right','text rot-btn',i)}</span>`:'')+
           tool('remove-entry','移除文件','close',i))).join('');
     }
     onFiles(files=>{
@@ -243,6 +244,8 @@ window.BioWorkflow = function (ctx) {
       entries[Number(e.target.dataset.assign)].sid=e.target.value;draw();
     };
     actions['remove-entry']=i=>{entries.splice(Number(i),1);draw();};
+    actions['rotate-entry-left']=i=>{const e=entries[Number(i)];if(!e||!Media.isImage(e.meta))return;e.meta.rotation=Media.normRotation((e.meta.rotation||0)-90);setModalDirty(true);draw();};
+    actions['rotate-entry-right']=i=>{const e=entries[Number(i)];if(!e||!Media.isImage(e.meta))return;e.meta.rotation=Media.normRotation((e.meta.rotation||0)+90);setModalDirty(true);draw();};
     actions['switch-batch']=()=>{
       if($('[name=text]',modal)?.value.trim())throw Error('请先提交这名学生的文字作答，再切换为多人上传。');
       for(const entry of entries)entry.sid=B.matchFile(entry.meta.name,students);
@@ -435,6 +438,7 @@ window.BioWorkflow = function (ctx) {
     const j=job();
     let index=0;
     const box=$('#original');
+    box.querySelectorAll('.sheet-view,.preview-loading').forEach(node=>node.remove());
     if(sub.files.some(isVisual))activeZoom=Media.zoomable(box,{readout:'[data-do=zoom][data-val="0"]'});
     for(const file of sub.files.filter(isVisual)){
       if(!box.isConnected)return;
@@ -443,7 +447,7 @@ window.BioWorkflow = function (ctx) {
       loading.textContent='正在加载原卷…';
       box.append(loading);
       try {
-        for await (const {canvas,page,count} of Media.pages(await Store.blob(file),file.type,Infinity)){
+        for await (const {canvas,page,count} of Media.pages(await Store.blob(file),file.type,Infinity,1,file.rotation||0)){
           if(!box.isConnected)return;
           canvas.setAttribute('aria-label',file.name+' 第 '+page+' 页');
           const sheet=document.createElement('div');
@@ -455,6 +459,32 @@ window.BioWorkflow = function (ctx) {
       finally { loading.remove(); }
     }
   }
+  async function rotateSubImages(delta,onlyId=null){
+    const j=job(), sid=ctx.route[2], sub=j?.subs?.[sid];
+    if(!sub)return;
+    const ids=new Set(sub.files.filter(f=>Media.isImage(f)&&(!onlyId||f.id===onlyId)).map(f=>f.id));
+    if(!ids.size)return;
+    let sample=0;
+    await editJob(j.id,target=>{
+      const s=target.subs[sid];
+      if(!s)return;
+      for(const f of s.files)if(ids.has(f.id)){
+        f.rotation=Media.normRotation((f.rotation||0)+delta);
+        if(!sample||ids.size===1)sample=f.rotation;
+      }
+      // 原卷方向变了，之前按旧方向估计的定位标记不再可靠，清掉等重新批改生成。
+      for(const m of Object.values(s.marks||{}))if(m?.position)m.position=null;
+    });
+    if(ctx.route[0]==='review'&&ctx.route[2]===sid){
+      const fresh=job(j.id)?.subs?.[sid];
+      if(fresh)await showOriginal(fresh);
+    }
+    notify('已旋转照片至 '+sample+'°；原定位标记已清除，如需按新方向识别请重新 AI 批改。');
+  }
+  actions['rotate-sub-left']=()=>rotateSubImages(-90);
+  actions['rotate-sub-right']=()=>rotateSubImages(90);
+  actions['rotate-file-left']=id=>rotateSubImages(-90,id);
+  actions['rotate-file-right']=id=>rotateSubImages(90,id);
   views.review=()=>{
     const [,jid,sid]=ctx.route, j=job(jid), sub=j?.subs[sid];
     if(!sub)return;
@@ -468,11 +498,13 @@ window.BioWorkflow = function (ctx) {
       (!B.ready(j)?hint(practice?'请先完善参考答案。':'请先完善参考答案和分值。',link('job/'+jid+'/questions','编辑评分标准','pen','text'),'warn'):'')+
       `<div class="review-grid">${panel('学生原卷',
         (sub.files.length?`<details class="review-files"><summary>原件下载 · ${sub.files.length} 个文件</summary><div>
-          ${sub.files.map(f=>fileLine(f,tool('download-file','下载原件','download',f.id))).join('')}</div></details>`:'')+
+          ${sub.files.map(f=>fileLine(f,(Media.isImage(f)?`<span class="rot-actions">${button('rotate-file-left','左转','rotate-left','text rot-btn',f.id)}${button('rotate-file-right','右转','rotate-right','text rot-btn',f.id)}</span>`:'')+tool('download-file','下载原件','download',f.id))).join('')}</div></details>`:'')+
         (pins?'<small>标记位置由模型估计，点击可跳到对应试题。</small>':'')+
         '<div id="original" tabindex="0" aria-label="学生原卷预览">'+(sub.text?'<p class="preserve">'+esc(sub.text)+'</p>':'')+'</div>',
         (pins?button('toggle-marks','隐藏标记','','text'):'')+(sub.files.some(isVisual)?
-          '<span class="viewer-tools"><small class="pan-tip">双指 / 滚轮缩放</small>'+
+          '<span class="viewer-tools">'+
+          (sub.files.some(Media.isImage)?`<span class="rot-actions">${button('rotate-sub-left','左转','rotate-left','text rot-btn')}${button('rotate-sub-right','右转','rotate-right','text rot-btn')}</span>`:'')+
+          '<small class="pan-tip">双指 / 滚轮缩放</small>'+
           button('zoom','100%','','zoom-readout','0','title="还原为 100%" aria-label="当前缩放比例，点击还原"')+
           (document.fullscreenEnabled?button('full-paper','全屏','scan','text'):'')+'</span>':''),'viewer')}
       ${panel('逐题复核',j.items.map((q,i)=>markRow(q,i,sub.marks[q.id],j)).join('')+

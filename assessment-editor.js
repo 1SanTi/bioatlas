@@ -29,7 +29,7 @@ window.BioEditor = function(ctx) {
     Media.zoomable(host,{readout:()=>$('#mat-zoom')});
     try {
       let rendered=false, total=0;
-      for await (const {canvas,page,count} of Media.pages(await BioStore.blob(m),m.type,Infinity)){
+      for await (const {canvas,page,count} of Media.pages(await BioStore.blob(m),m.type,Infinity,1,m.rotation||0)){
         if(!matPreview||matPreview.token!==token||!$('#mat-preview'))return;
         total=count;
         canvas.className='mat-canvas';
@@ -44,7 +44,7 @@ window.BioEditor = function(ctx) {
       }
       if(!rendered)throw Error('empty');
       const info=$('#mat-page-info');
-      if(info)info.textContent=total>1?'共 '+total+' 页':'共 1 页';
+      if(info)info.textContent=(total>1?'共 '+total+' 页':'共 1 页')+(m.rotation?' · 已旋转 '+m.rotation+'°':'');
     } catch {
       if(matPreview&&matPreview.token===token)host.innerHTML='<p class="preview-error">预览失败，请下载原件核对。</p>';
     }
@@ -54,12 +54,14 @@ window.BioEditor = function(ctx) {
     if(!m)return;
     const token=++matToken;
     matPreview={id,token};
+    const rotButtons=Media.isImage(m)?`<span class="rot-actions">${button('rotate-mat-left','左转','rotate-left','text rot-btn',m.id)}${button('rotate-mat-right','右转','rotate-right','text rot-btn',m.id)}</span>`:'';
     dialog(m.name,
       `<div class="mat-viewer">
         <div class="mat-toolbar">
           <strong>${esc(m.name)}</strong>
           <span id="mat-page-info">正在加载…</span>
           <span class="spacer"></span>
+          ${rotButtons}
           <small class="pan-tip">双指 / 滚轮缩放</small>
           ${button('mat-zoom','100%','','zoom-readout','0','title="还原为 100%" aria-label="当前缩放比例，点击还原"')}
           ${document.fullscreenEnabled?button('mat-full','全屏','scan','text'):''}
@@ -68,6 +70,25 @@ window.BioEditor = function(ctx) {
       </div>`,'',null,{wide:'wide preview-dialog',cleanup:()=>{if(matPreview?.token===token)matPreview=null;}});
     renderMat(token);
   };
+  async function rotateMaterial(id,delta){
+    const m=draft.materials.find(f=>f.id===id);
+    if(!m||!Media.isImage(m))return;
+    const prev=Media.normRotation(m.rotation||0);
+    m.rotation=Media.normRotation(prev+delta);
+    try{await persist();}
+    catch(e){m.rotation=prev;throw e;}
+    const list=$('#materials');
+    if(list)list.innerHTML=materials();
+    if(matPreview&&matPreview.id===id&&$('#mat-preview')){
+      const host=$('#mat-preview'), left=host.scrollLeft, top=host.scrollTop, token=matPreview.token;
+      await renderMat(token);
+      const now=$('#mat-preview');
+      if(now&&matPreview?.token===token)now.scrollTo(left,top);
+    }
+    notify('已旋转照片至 '+m.rotation+'°'+(m.rotation?'':'（已恢复正向）'));
+  }
+  actions['rotate-mat-left']=id=>rotateMaterial(id,-90);
+  actions['rotate-mat-right']=id=>rotateMaterial(id,90);
   actions['mat-zoom']=step=>$('#mat-preview')?.__paperZoom?.zoomAt(Number(step));
   actions['mat-full']=()=>Media.toggleFull('.mat-viewer');
   document.addEventListener('fullscreenchange',()=>{
@@ -150,7 +171,8 @@ window.BioEditor = function(ctx) {
     return area('ref',label,ref,'rows="2" placeholder="参考答案或评分要点"');
   }
   function materials(){
-    return draft.materials.map(m=>`<div class="file-line">${tag(m.role==='key'?'参考答案':'题目','green')}<div>${esc(m.name)} · ${size(m.size)}</div>
+    return draft.materials.map(m=>`<div class="file-line">${tag(m.role==='key'?'参考答案':'题目','green')}<div>${esc(m.name)} · ${size(m.size)}${Media.isImage(m)&&m.rotation?' · 已旋转 '+m.rotation+'°':''}</div>
+      ${Media.isImage(m)?`<span class="rot-actions">${button('rotate-mat-left','左转','rotate-left','text rot-btn',m.id)}${button('rotate-mat-right','右转','rotate-right','text rot-btn',m.id)}</span>`:''}
       ${Media.isText(m)?button('read-doc',m.role==='key'?'预览并填入答案':'查看文字','book','text',m.id):
         button('preview-mat',m.role==='key'?'预览参考答案':'预览题目','book','text',m.id)}
       ${tool('download-file','下载原件','download',m.id)}${tool('remove-mat','移除','close',m.id)}</div>`).join('');

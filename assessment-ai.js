@@ -117,7 +117,7 @@
     for (const f of files) {
       if (Media.isText(f)) continue;
       const start = entries.length + 1;
-      for await (const {canvas,count,page} of Media.pages(await Store.blob(f), f.type, Infinity)) {
+      for await (const {canvas,count,page} of Media.pages(await Store.blob(f), f.type, Infinity, 1, f.rotation||0)) {
         const url = canvas.toDataURL('image/jpeg', .82);
         images.push(url);
         entries.push({file:f, page, count, url});

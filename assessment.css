@@ -694,3 +694,19 @@ dialog.paper-dialog,dialog.preview-dialog{width:min(1240px,96vw);max-width:none}
 @media(prefers-reduced-motion:reduce){
   .q-row .q-fields>.field>.select-trigger,.mark-fields .score-box{transition:none}
 }
+
+/* 照片旋转：上传 / 资料 / 复核查看器统一的小按钮 */
+.rot-actions{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
+.rot-btn{padding:4px 7px;min-height:30px;font-size:12px;border-radius:9px;line-height:1;gap:3px}
+.rot-btn .ic{width:14px;height:14px}
+.mat-toolbar .rot-actions,.viewer-tools .rot-actions{margin-right:2px}
+.mat-toolbar .rot-actions .btn,.viewer-tools .rot-actions .btn{min-height:34px;padding:5px 9px;font-size:12.5px}
+.file-line{flex-wrap:wrap;row-gap:5px}
+.file-line>div{min-width:110px}
+.file-line .rot-actions{order:2}
+@media(max-width:700px){
+  .rot-btn{padding:4px 6px;min-height:32px;font-size:11.5px}
+  .file-line .rot-actions{order:2}
+  .mat-toolbar{gap:6px}
+  .mat-toolbar .pan-tip,.viewer-tools .pan-tip{display:none}
+}

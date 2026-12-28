@@ -4,6 +4,8 @@
   const docx='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const xlsx='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const isText=f=>[docx,xlsx,'text/plain'].includes(f.type);
+  const isImage=f=>/^image\//.test(f?.type||'');
+  const normRotation=r=>((Math.round((Number(r)||0)/90)*90)%360+360)%360;
   const types = {docx,xlsx,csv:'text/plain',png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', pdf:'application/pdf', txt:'text/plain'};
   const accept = Object.keys(types).map(k=>'.'+k).join(',');
   const text = async (file,mime=file.type) => {
@@ -22,25 +24,36 @@
     if(type===xlsx && file.size>8*1024*1024)throw Error('XLSX 需小于或等于 8 MB。');
     if (!Object.values(types).includes(type) || !file.size || file.size > (type === 'text/plain' ? 1 : 20)*1024*1024)
       throw Error(file.name + ' 无法导入，请选用非空 JPG、PNG、WebP、PDF、DOCX（每份不超过 20 MB）、XLSX（不超过 8 MB）或 TXT、CSV（不超过 1 MB）。');
-    return {id:B.id(), role, name:file.name, type, size:file.size};
+    return {id:B.id(), role, name:file.name, type, size:file.size, rotation:0};
   }
-  async function imageCanvas(file) {
+  // 照片可在上传/预览时按 90° 旋转，旋转只记录在元数据中，原件保持不变。
+  async function imageCanvas(file, rotation = 0) {
     const image = await createImageBitmap(file);
     try {
-      const scale = Math.min(1, 2200 / Math.max(image.width,image.height), 1600 / image.width);
+      const deg = normRotation(rotation), swap = deg === 90 || deg === 270;
+      const outW = swap ? image.height : image.width, outH = swap ? image.width : image.height;
+      const scale = Math.min(1, 2200 / Math.max(outW,outH), 1600 / outW);
       const cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(image.width*scale));
-      cv.height = Math.max(1, Math.round(image.height*scale));
+      cv.width = Math.max(1, Math.round(outW*scale));
+      cv.height = Math.max(1, Math.round(outH*scale));
       const ctx = cv.getContext('2d',{willReadFrequently:true});
       ctx.fillStyle = '#fff';
       ctx.fillRect(0,0,cv.width,cv.height);
-      ctx.drawImage(image,0,0,cv.width,cv.height);
+      if (deg) {
+        ctx.save();
+        ctx.translate(cv.width/2, cv.height/2);
+        ctx.rotate(deg * Math.PI / 180);
+        ctx.drawImage(image, -image.width*scale/2, -image.height*scale/2, image.width*scale, image.height*scale);
+        ctx.restore();
+      } else {
+        ctx.drawImage(image,0,0,cv.width,cv.height);
+      }
       return cv;
     } finally { image.close(); }
   }
-  async function* pages(file, type, limit = 1, start = 1) {
+  async function* pages(file, type, limit = 1, start = 1, rotation = 0) {
     if (type !== 'application/pdf') {
-      if (start <= 1) yield {canvas:await imageCanvas(file), page:1, count:1};
+      if (start <= 1) yield {canvas:await imageCanvas(file, rotation), page:1, count:1};
       return;
     }
     const pdf = await import('./vendor/pdfjs/pdf.min.mjs');
@@ -72,7 +85,7 @@
     if (!canScan) return;
     for (const meta of sub.files) {
       if (isText(meta)) continue;
-      for await (const {canvas} of pages(await Store.blob(meta), meta.type)) {
+      for await (const {canvas} of pages(await Store.blob(meta), meta.type, 1, 1, meta.rotation||0)) {
         const result = BioSheet.read(canvas);
         if (!result || !result.answers.slice(0,choices.length).some(Boolean)) continue;
         choices.forEach((q,i) => {
