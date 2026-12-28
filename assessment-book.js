@@ -19,7 +19,7 @@
   });
   const question = data => ({id:id(), kind:'choice', topic:'', prompt:'', ref:'', criteria:'', max:0, ...data});
   const submission = (text, files = []) => ({
-    id:id(), submittedAt:now(), text, files, marks:{}, reviewedAt:'', note:'', error:''
+    id:id(), submittedAt:now(), text, files, marks:{}, reviewedAt:'', note:'', noteSource:'', error:''
   });
   const findClass = (book, cid) => book.classes.find(g => g.id === cid);
   const findJob = (book, jid) => book.jobs.find(j => j.id === jid);
@@ -156,6 +156,41 @@
     const judged = sub ? j.items.filter(q => hasScore(q, sub.marks?.[q.id])).length : 0;
     const lvl = level(totalScore, max);
     return {practice, total:totalScore, max, rate:rate(totalScore, max), judged, level:lvl.label, tone:lvl.tone};
+  }
+  // 自动总评：依据当前已评题目、得分率与失分题生成，教师复核时可直接修改。
+  function autoComment(j, sub) {
+    if (!j || !sub?.marks) return '';
+    const ev = evaluation(j, sub);
+    if (!ev.judged) return '';
+    const done = j.items.filter(q => hasScore(q, sub.marks[q.id]));
+    const wrong = done.filter(q => sub.marks[q.id].score < maxOf(q));
+    const partial = done.filter(q => sub.marks[q.id].score > 0 && sub.marks[q.id].score < maxOf(q));
+    const completeAll = done.length === j.items.length;
+    const prefix = completeAll ? '' : `已评 ${done.length} / ${j.items.length} 题，当前`;
+    const head = ev.practice
+      ? `${prefix}练习评价为「${ev.level}」，正确率 ${Math.round(ev.rate)}%`
+      : `${prefix}得分 ${ev.total} / ${ev.max} 分，得分率 ${Math.round(ev.rate)}%，等级「${ev.level}」`;
+    let body;
+    if (!wrong.length) {
+      body = '全部题目作答正确，基础知识掌握扎实，继续保持。';
+    } else {
+      const numbers = wrong.map(q => j.items.indexOf(q) + 1);
+      const topics = [...new Set(wrong.map(q => trim(q.topic)).filter(Boolean))].slice(0, 3);
+      const list = numbers.length <= 6 ? numbers.join('、') : numbers.slice(0, 6).join('、') + ' 等';
+      const weak = topics.length ? `，主要涉及「${topics.join('」「')}」` : '';
+      const ratio = wrong.length / Math.max(1, done.length);
+      body = `第 ${list} 题失分${weak}。` +
+        (ratio >= .5 ? '整体掌握还不够稳固，建议先回归教材梳理核心概念，再逐题订正并整理错题。'
+          : partial.length ? `其中第 ${partial.map(q => j.items.indexOf(q) + 1).join('、')} 题为部分得分，建议对照参考答案补全采分点；其余错题请分析错因并订正。`
+            : '建议对照参考答案订正错题，回顾相应知识点并规范答题表述。');
+    }
+    return head + '。' + body;
+  }
+  // 已由教师手动改写的总评优先；旧版已存在的总评也保留为人工评语。
+  function commentFor(j, sub) {
+    if (sub?.noteSource === 'teacher') return trim(sub.note);
+    if (!sub?.noteSource && trim(sub?.note)) return trim(sub.note);
+    return autoComment(j, sub) || trim(sub?.note);
   }
   const results = j => j.roster.filter(sid => reviewed(j, j.subs[sid]));
   const status = (j, sub) => !sub ? 'missing' : reviewed(j, sub) ? 'done' :
@@ -331,7 +366,7 @@
   const api = {id, now, day, round, sum, mean, rate, trim, norm, empty, classroom, active, job, question, submission,
     KINDS, kindOf, kindLabel, isObjective, normJudge, normMulti, cleanRef,
     findClass, findJob, roster, addStudents, parseRoster, matchFile, hasMax, maxOf, jobMode, scored, full, ready, hasScore, complete,
-    reviewed, total, level, evaluation, results, status, counts, parseAnswers, mark, localGrade, replaceItems, stats, topics,
+    reviewed, total, level, evaluation, autoComment, commentFor, results, status, counts, parseAnswers, mark, localGrade, replaceItems, stats, topics,
     history, migrate};
   if (typeof module === 'object') module.exports = api;
   else window.BioBook = api;

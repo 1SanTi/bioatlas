@@ -761,3 +761,50 @@ dialog.entry-preview-dialog{width:min(1100px,96vw);max-width:96vw;max-height:94d
   .entry-preview-stage{padding:8px}
   .entry-preview-canvas{max-height:calc(94dvh - 172px)}
 }
+
+/* 2026-12-28 · 试卷结果章、总评与批改标记拖动 */
+.paper-stage{position:relative;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;width:100%}
+.paper-result{position:absolute;top:10px;right:10px;z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(200px,55%);padding:7px 11px 8px;border-radius:13px;background:rgba(255,255,255,.95);border:1px solid #cfe4da;box-shadow:0 8px 24px rgba(12,55,38,.16);backdrop-filter:blur(6px);text-align:right;color:#285f4e}
+.paper-result.pending{top:10px;right:10px;padding:6px 10px;border-radius:999px;background:rgba(244,249,247,.92);border-color:#dbe9e3;color:#6b8379;font-size:11px}
+.paper-result .pr-status{font-size:10.5px;font-weight:600;color:#6f857b;letter-spacing:.02em}
+.paper-result .pr-score{font-size:24px;font-weight:800;line-height:1.05;color:inherit;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.paper-result .pr-score small{font-size:12px;font-weight:550;color:#5f7a70}
+.paper-result .pr-level{font-size:12.5px;font-weight:600;color:inherit}
+.paper-result .pr-level b{font-size:14.5px;font-weight:800}
+.paper-result .pr-rate{font-size:10.5px;color:#6d857b;font-weight:500}
+.paper-result.tone-green,.paper-stamp.tone-green{--tone:#067851;--tint:#eff9f3;--bd:#b9e2cf;color:#067851;background:rgba(246,253,249,.95)}
+.paper-result.tone-blue,.paper-stamp.tone-blue{--tone:#2b66b8;--tint:#eff5fd;--bd:#bfd6f3;color:#2b66b8;background:rgba(247,251,255,.95)}
+.paper-result.tone-gold,.paper-stamp.tone-gold{--tone:#96600a;--tint:#fdf6e8;--bd:#ead2a0;color:#8a5a08;background:rgba(255,252,244,.95)}
+.paper-result.tone-red,.paper-stamp.tone-red{--tone:#b03a2e;--tint:#fdf0ed;--bd:#ecc1b8;color:#b03a2e;background:rgba(255,248,246,.95)}
+.paper-result.tone-blue .pr-score small,.paper-result.tone-gold .pr-score small,.paper-result.tone-red .pr-score small{color:inherit;opacity:.65}
+.paper-stamp{position:absolute;top:13%;left:5%;z-index:4;pointer-events:none;min-width:112px;padding:7px 12px 8px;border:2px solid var(--tone);border-radius:11px;background:var(--tint);text-align:center;color:var(--tone);transform:rotate(-5deg);box-shadow:0 5px 16px rgba(12,55,38,.18);font-variant-numeric:tabular-nums;line-height:1.15;opacity:.94}
+.paper-stamp .ps-status{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.78}
+.paper-stamp .ps-score{font-size:27px;font-weight:850;letter-spacing:-.03em}
+.paper-stamp .ps-score small{font-size:11.5px;font-weight:600;opacity:.72;margin-left:2px}
+.paper-stamp .ps-level{font-size:13.5px;font-weight:800;margin-top:1px}
+.paper-stamp .ps-rate{font-size:10px;font-weight:550;opacity:.78;margin-top:1px}
+.grade-pin{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.grade-pin:active,.grade-pin.dragging{cursor:grabbing}
+.grade-pin.dragging{z-index:9;opacity:.9;filter:drop-shadow(0 5px 10px rgba(120,40,30,.32));transform:translate(-50%,-50%) scale(1.1) rotate(-5deg)}
+@media(max-width:600px){
+  .paper-result{top:7px;right:7px;padding:5px 9px 6px;border-radius:11px;max-width:58%}
+  .paper-result .pr-score{font-size:20px}
+  .paper-result .pr-level b{font-size:13px}
+  .paper-stamp{top:11%;left:4%;min-width:92px;padding:5px 8px 6px;border-width:1.5px}
+  .paper-stamp .ps-score{font-size:22px}
+  .paper-stamp .ps-level{font-size:12px}
+}
+@media print{.paper-result{display:none}}
+
+
+/* 2026-12-28 · 批改痕迹按手写红笔样式，结果条移到卷面上方避免遮挡标记 */
+.paper-result{position:static!important;top:auto!important;right:auto!important;flex:0 0 auto;align-self:flex-start;max-width:100%;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0 0 8px;padding:8px 12px;border-radius:12px;box-shadow:none;text-align:left;pointer-events:none;line-height:1.2}
+.paper-result.pending{position:static!important;top:auto!important;right:auto!important;padding:7px 12px;align-self:flex-start}
+.paper-result .pr-score{font-size:21px}
+.paper-result .pr-level b{font-size:13.5px}
+.paper-result .pr-rate{margin-left:2px}
+.grade-pin,.grade-pin.fallback{font-family:"Kaiti SC","STKaiti","KaiTi","AR PL UKai CN",Georgia,serif;color:#d9382d!important;background:transparent!important;border:0!important;box-shadow:none!important;text-shadow:0 0 1px rgba(255,255,255,.8);font-weight:700;font-size:27px!important;line-height:1;padding:2px 4px!important;min-width:0;opacity:.96;border-radius:8px;transform:translate(-50%,-50%) rotate(-7deg)}
+.grade-pin:hover{background:rgba(255,227,217,.55)!important}
+.grade-pin small{font-size:11px;font-weight:700;vertical-align:super;margin-right:1px;opacity:.8;letter-spacing:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.grade-pin.fallback{font-size:24px!important}
+.grade-pin.dragging{transform:translate(-50%,-50%) scale(1.12) rotate(-7deg)}

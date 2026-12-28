@@ -144,7 +144,7 @@
       check((!j.cid || B.findClass(book,j.cid)) && B.roster(book,j).length === j.roster.length && new Set(j.roster).size === j.roster.length);
       for (const q of j.items) {
         unique(q.id);
-        check(['choice','text'].includes(q.kind) && Number.isFinite(q.max) && (j === book.draft ? q.max >= 0 : q.max > 0) &&
+        check(Object.hasOwn(B.KINDS, q.kind) && Number.isFinite(q.max) && (j === book.draft || B.jobMode(j) === 'practice' ? q.max >= 0 : q.max > 0) &&
           [q.topic,q.prompt,q.ref,q.criteria].every(str));
       }
       for (const [sid,s] of Object.entries(j.subs)) {

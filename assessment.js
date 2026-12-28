@@ -292,7 +292,8 @@
       const rows = B.history(book,g.id,s.id);
       return td([person(s),jobs.length,rows.length,pct(rows.at(-1)?.rate),`<div class="actions">
         ${link('growth/'+g.id+'/'+s.id,'成长报告','','text')}${button('student','编辑','','text',s.id)}
-        ${button('inactive',s.inactive?'恢复':'移出','','text dim',s.id)}</div>`]);
+        ${button('inactive',s.inactive?'恢复':'移出','','text dim',s.id)}
+        ${s.inactive?button('remove-student','彻底移除','trash','text danger',s.id):''}</div>`]);
     }).join(''));
   }
   function syncBox(g) {
@@ -328,6 +329,22 @@
       compactNumbers(c);
     });
     render(); notify(s.inactive?'已恢复在班状态':'已移出，历史成绩保留');
+  };
+  actions['remove-student']=async sid=>{
+    const g=group(route[1]), s=g?.students.find(x=>x.id===sid);
+    if(!g||!s)return;
+    if(!s.inactive)return notify('请先将该学生移出名单，再彻底移除。',true);
+    if(!confirm('彻底移除 '+s.name+'（'+s.number+'）？\n该学生在所有作业中的答卷、评分和成长记录将一并删除，无法恢复。建议先在“设置”中备份数据。'))return;
+    await save(b=>{
+      const c=B.findClass(b,g.id);
+      c.students=c.students.filter(x=>x.id!==sid);
+      for(const j of b.jobs){
+        j.roster=j.roster.filter(x=>x!==sid);
+        if(j.subs[sid])delete j.subs[sid];
+      }
+      compactNumbers(c);
+    });
+    render(); notify('已彻底移除 '+s.name+'，学号已重新编排');
   };
   actions['class-csv'] = id=>csv(group(id).name+'-学生名单',[['学号','姓名'],...B.active(group(id)).map(s=>[s.number,s.name])]);
   actions['choose-import'] = ()=>{
@@ -495,21 +512,22 @@
   };
   function gradeList(q='') {
     const rows=[];
-    for (const j of updated(book.jobs.filter(j=>!j.archived))) {
+    for (const j of updated(book.jobs)) {
+      if (filter==='archived' && !j.archived) continue;
       for (const s of B.roster(book,j)) {
         const sub=j.subs[s.id], state=B.status(j,sub);
-        if (!sub || (filter!=='all'&&state!==filter) || !matches([s.name,s.number,group(j.cid).name,j.title].join(' '),q)) continue;
+        if (!sub || (filter!=='all'&&filter!=='archived'&&state!==filter) || !matches([s.name,s.number,group(j.cid).name,j.title].join(' '),q)) continue;
         const ev=sub?B.evaluation(j,sub):null;
         const grade=B.complete(j,sub)?(ev.practice?ev.level+' · '+pct(ev.rate):B.total(j,sub)+' / '+B.full(j)):'—';
-        rows.push(td([person(s),esc(group(j.cid).name),link('job/'+j.id,j.title,'','text'),context.gradeBadge(sub,state),
+        rows.push(td([person(s),esc(group(j.cid).name),link('job/'+j.id,j.title,'','text')+(j.archived?' '+tag('已归档'):''),context.gradeBadge(sub,state),
           grade,state==='waiting'?link('job/'+j.id+'/questions','补充答案','','text'):link('review/'+j.id+'/'+s.id,state==='done'?'查看批改':state==='review'?'去复核':'去批改','','text')]));
       }
     }
     return rows.length?table(['学生','班级','作业','状态','得分','操作'],rows.join('')):
       empty('check','没有符合条件的答卷','上传学生答卷后，可以在这里跨作业查看批改进度。',link('jobs','进入我的作业','file','outline'));
   }
-  views.grading=()=>head('智能批改','汇总未归档作业。所有自动评分都需要教师复核。',button('choose-upload','上传答卷','upload','primary'))+
-    panel('批改记录',`<div class="toolbar">${chips([['all','全部'],['waiting','待补答案'],['grade','待批改'],['review','待复核'],['done','已复核']],filter)}${search('搜索学生、班级或作业')}</div><div id="filtered">${gradeList()}</div>`);
+  views.grading=()=>head('智能批改','汇总全部作业（含已归档），可继续批改或复核归档作业。所有自动评分都需要教师复核。',button('choose-upload','上传答卷','upload','primary'))+
+    panel('批改记录',`<div class="toolbar">${chips([['all','全部'],['waiting','待补答案'],['grade','待批改'],['review','待复核'],['done','已复核'],['archived','已归档']],filter)}${search('搜索学生、班级或作业')}</div><div id="filtered">${gradeList()}</div>`);
   views.analysis=()=>Reports.analysis(book,route[1],route[2]);
   views.growth=()=>Reports.growth(book,route[1],route[2],route[3]);
   actions.csv=id=>Reports.exportJob(book,job(id),false);
