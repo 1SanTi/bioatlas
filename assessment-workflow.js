@@ -5,7 +5,7 @@ window.BioWorkflow = function (ctx) {
   const {$,$$,esc,icon,button,link,tool,field,area,select,check,option,tag,tile,head,caption,panel,empty,hint,
     table,td,meter,person,badge,size,updated,download,subEvalTag}=BioUI;
   const {actions,views,inputs,job,student,group,notify,fail,editJob,dialog,close,modal,
-    render,go,setDirty,setModalDirty}=ctx;
+    render,go,setDirty,setModalDirty,save}=ctx;
   const configReady = c=>!!(c.endpoint && c.model && c.key);
   const roster = j=>B.roster(ctx.book,j);
   const options = (list,selected)=>list.map(s=>option(s.id,s.number+'　'+s.name,selected)).join('');
@@ -76,7 +76,15 @@ window.BioWorkflow = function (ctx) {
       const cfg=AI.config();
       try {
         if(!cfg.key||aiBinding(cfg)!==binding)throw Error('模型设置已变更，请核对设置后重新批改。');
-        await AI.grade(cfg,j,sub,signal);
+        await AI.grade(cfg,j,sub,signal,undefined,ctx.book);
+        sub.aiModel=cfg.model||'';
+        for(const q of j.items){
+          const m=sub.marks?.[q.id];
+          if(m&&m.source==='AI'&&!m.ai){
+            m.ai={answer:m.answer,score:m.score,note:m.note||'',position:m.position?Object.assign({},m.position):null,
+              rawPosition:m.positionRaw?Object.assign({},m.positionRaw):(m.position?Object.assign({},m.position):null),source:'AI'};
+          }
+        }
       } catch(e){sub.error=e.message;}
     }
     if(!valid(task,job(jid)))return false;
@@ -187,8 +195,9 @@ window.BioWorkflow = function (ctx) {
     return `<div class="file-line">${opts.lead||tile(isVisual(meta)?'file':'book','blue')}<div><b>${esc(meta.name)}</b><small>${size(meta.size)}${Media.isImage(meta)&&meta.rotation?' · 已旋转 '+meta.rotation+'°':''}</small></div>${actions}</div>`;
   }
   function collect(entries,files,role) {
-    const fresh=files.map(f=>({file:f,meta:Media.fileInfo(f,role)}));
-    // 继续选择照片时让新加入的文件排在列表最上方，不用再滑到最底下找。
+    let seq=entries.reduce((max,e)=>Math.max(max,Number(e.seq)||0),0);
+    const fresh=files.map(f=>({file:f,meta:Media.fileInfo(f,role),seq:++seq}));
+    // 上传列表仍把新加入的文件显示在最上方；保存时再按 seq 还原为选择/上传的先后顺序。
     entries.unshift(...fresh);
     $('#modal-error').hidden=true;
     setModalDirty(true);
@@ -226,7 +235,9 @@ window.BioWorkflow = function (ctx) {
         const texts=[prev?.text,typed];
         for (const entry of files.filter(f=>!isVisual(f.meta))) texts.push((await Media.text(entry.file,entry.meta.type)).trim());
         const text=texts.filter(Boolean).join('\n');
-        const metas=prev ? [...files.map(f=>f.meta),...prev.files] : files.map(f=>f.meta);
+        const batch=[...files].sort((a,b)=>(Number(a.seq)||0)-(Number(b.seq)||0)).map(f=>f.meta);
+        // 继续上传时新页排在旧页之后；同一批内保持选择顺序，避免复核时页序颠倒。
+        const metas=prev ? [...prev.files,...batch] : batch;
         if (!text&&!metas.some(isVisual)) throw Error('发现空白文字答卷，请检查文件。');
         subs[key]=B.submission(text,metas);
       }
@@ -518,7 +529,11 @@ window.BioWorkflow = function (ctx) {
       if(e.button!==undefined&&e.button!==0)return;
       const sheet=stamp.closest('.sheet-view'),box=stamp.closest('#original');
       if(!sheet||!box)return;
+      const sr=sheet.getBoundingClientRect();
+      const startLeft=sr.left+(parseFloat(stamp.style.left)||5)/100*sr.width;
+      const startTop=sr.top+(parseFloat(stamp.style.top)||13)/100*sr.height;
       drag={id:e.pointerId,startX:e.clientX,startY:e.clientY,sheet,box,moved:false,
+        grabX:e.clientX-startLeft,grabY:e.clientY-startTop,
         origParent:sheet,origLeft:stamp.style.left,origTop:stamp.style.top};
       stamp.setPointerCapture?.(e.pointerId);
       e.preventDefault();e.stopPropagation();
@@ -534,9 +549,11 @@ window.BioWorkflow = function (ctx) {
       const target=under||drag.sheet;
       if(target!==stamp.parentElement)target.append(stamp);
       drag.sheet=target;
-      const p=pinPoint(target,e.clientX,e.clientY);
-      stamp.style.left=Math.max(2,Math.min(96,p.left))+'%';
-      stamp.style.top=Math.max(2,Math.min(96,p.top))+'%';
+      const r=target.getBoundingClientRect();
+      const left=Math.max(2,Math.min(96,(e.clientX-drag.grabX-r.left)/r.width*100));
+      const top=Math.max(2,Math.min(96,(e.clientY-drag.grabY-r.top)/r.height*100));
+      stamp.style.left=left+'%';
+      stamp.style.top=top+'%';
       e.preventDefault();
     });
     async function endDrag(e,cancelled){
@@ -552,10 +569,11 @@ window.BioWorkflow = function (ctx) {
       }
       const j=job(),sid=ctx.route[2],sub=j?.subs?.[sid];
       if(!j||!sub||ctx.route[0]!=='review')return;
-      const p=pinPoint(stamp.parentElement,e.clientX,e.clientY);
+      const left=Math.max(2,Math.min(96,parseFloat(stamp.style.left)||0));
+      const top=Math.max(2,Math.min(96,parseFloat(stamp.style.top)||0));
       const sheets=[...$('#original').querySelectorAll('.sheet-view')];
       const page=Math.max(1,sheets.indexOf(stamp.parentElement)+1);
-      const pos={page,x:Math.round(Math.max(2,Math.min(96,p.left))*10),y:Math.round(Math.max(2,Math.min(96,p.top))*10)};
+      const pos={page,x:Math.round(left*10),y:Math.round(top*10)};
       const old=sub.stamp;
       try{
         await editJob(j.id,target=>{const s=target.subs?.[sid];if(s)s.stamp=pos;});
@@ -605,13 +623,20 @@ window.BioWorkflow = function (ctx) {
     try{
       await editJob(j.id,target=>{
         const m=target.subs?.[sid]?.marks?.[q.id];
-        if(m)m.position=position;
+        if(m){
+          if(!m.ai&&m.source==='AI'){
+            m.ai={answer:m.answer,score:m.score,note:m.note||'',position:m.position?Object.assign({},m.position):null,
+              rawPosition:m.positionRaw?Object.assign({},m.positionRaw):(m.position?Object.assign({},m.position):null),source:'AI'};
+          }
+          m.position=position;m.positionManual=true;
+        }
       });
       if(pin.classList.contains('fallback')){
         pin.classList.remove('fallback');
         showScore(pin,sub.marks[q.id].score,B.maxOf(q));
       }
-      pin.title='第 '+(index+1)+' 题 · 拖动调整标记位置，点击跳到题目';
+      pin.classList.add('manual');pin.dataset.manual='1';
+      pin.title='第 '+(index+1)+' 题 · 点击跳到题目，拖动调整标记位置（教师已校准）';
     }catch(e){fail(e);}
   }
   // 教师可直接拖动卷面标记到对应题位；拖动结果按页坐标保存，之后打开或重新批改仍保留在卷面上。
@@ -626,7 +651,11 @@ window.BioWorkflow = function (ctx) {
       if(e.button!==undefined&&e.button!==0)return;
       const sheet=pin.closest('.sheet-view'), box=pin.closest('#original');
       if(!sheet||!box)return;
+      const sr=sheet.getBoundingClientRect();
+      const startLeft=sr.left+(parseFloat(pin.style.left)||50)/100*sr.width;
+      const startTop=sr.top+(parseFloat(pin.style.top)||50)/100*sr.height;
       drag={id:e.pointerId,startX:e.clientX,startY:e.clientY,sheet,moved:false,point:null,
+        grabX:e.clientX-startLeft,grabY:e.clientY-startTop,
         origParent:pin.parentElement,origLeft:pin.style.left,origTop:pin.style.top};
       pin.setPointerCapture?.(e.pointerId);
       e.stopPropagation();
@@ -642,9 +671,12 @@ window.BioWorkflow = function (ctx) {
       const target=under||drag.sheet;
       if(target!==pin.parentElement)target.append(pin);
       drag.sheet=target;
-      drag.point=pinPoint(target,e.clientX,e.clientY);
-      pin.style.left=drag.point.left+'%';
-      pin.style.top=drag.point.top+'%';
+      const r=target.getBoundingClientRect();
+      const left=Math.max(2,Math.min(98,(e.clientX-drag.grabX-r.left)/r.width*100));
+      const top=Math.max(3,Math.min(97,(e.clientY-drag.grabY-r.top)/r.height*100));
+      drag.point={left,top,x:Math.round(left*10),y:Math.round(top*10)};
+      pin.style.left=left+'%';
+      pin.style.top=top+'%';
       e.preventDefault();
     });
     async function endDrag(e,cancelled){
@@ -676,11 +708,11 @@ window.BioWorkflow = function (ctx) {
       const m=sub.marks?.[q.id], pos=m?.position;
       if(!validPos(pos)||Math.round(pos.page)!==index)return;
       const b=document.createElement('button');
-      b.className='grade-pin';
+      b.className='grade-pin'+(m.positionManual?' manual':'');
       b.style.left=Math.max(2,Math.min(98,pos.x/10))+'%';
       b.style.top=Math.max(3,Math.min(97,pos.y/10))+'%';
-      b.dataset.do='jump-mark';b.dataset.val=i;
-      b.title='第 '+(i+1)+' 题 · 点击跳到题目，拖动调整标记位置';
+      b.dataset.do='jump-mark';b.dataset.val=i;b.dataset.manual=m.positionManual?'1':'0';
+      b.title='第 '+(i+1)+' 题 · 点击跳到题目，拖动调整标记位置'+(m.positionManual?'（教师已校准）':'');
       showScore(b,m.score,B.maxOf(q));
       sheet.append(b);
       bindPinDrag(b);
@@ -746,7 +778,8 @@ window.BioWorkflow = function (ctx) {
     const j=job();
     let index=0;
     const box=$('#original');
-    box.querySelectorAll('.sheet-view,.preview-loading').forEach(node=>node.remove());
+    box.querySelectorAll('.sheet-view,.preview-loading,.sheet-label').forEach(node=>node.remove());
+    box.scrollTop=0;
     if(sub.files.some(isVisual))activeZoom=Media.zoomable(box,{readout:'[data-do=zoom][data-val="0"]'});
     for(const file of sub.files.filter(isVisual)){
       if(!box.isConnected)return;
@@ -763,7 +796,10 @@ window.BioWorkflow = function (ctx) {
           sheet.className='sheet-view';
           const pageIndex=++index;
           sheet.dataset.page=String(pageIndex);
-          sheet.append(canvas);drawPins(sheet,j,sub,pageIndex);loading.before(sheet);
+          sheet.append(canvas);drawPins(sheet,j,sub,pageIndex);
+          const label=document.createElement('div');
+          label.className='sheet-label';label.textContent='第 '+pageIndex+' 页';
+          loading.before(label);loading.before(sheet);
         }
       } catch {box.append('预览失败，请下载原件核对。');}
       finally { loading.remove(); }
@@ -784,7 +820,7 @@ window.BioWorkflow = function (ctx) {
         if(!sample||ids.size===1)sample=f.rotation;
       }
       // 原卷方向变了，之前按旧方向估计的定位标记不再可靠，清掉等重新批改生成。
-      for(const m of Object.values(s.marks||{}))if(m?.position)m.position=null;
+      for(const m of Object.values(s.marks||{})){if(m?.position)m.position=null;if(m?.positionManual)m.positionManual=false;}
       if(s.stamp)s.stamp=null;
     });
     if(ctx.route[0]==='review'&&ctx.route[2]===sid){
@@ -797,12 +833,93 @@ window.BioWorkflow = function (ctx) {
   actions['rotate-sub-right']=()=>rotateSubImages(90);
   actions['rotate-file-left']=id=>rotateSubImages(-90,id);
   actions['rotate-file-right']=id=>rotateSubImages(90,id);
+  function scoredMarks(j,sub){
+    return j.items.map((q,i)=>({q,i,m:sub.marks?.[q.id]})).filter(({q,m})=>m&&B.hasScore(q,m));
+  }
+  function missingLocations(j,sub){
+    const scored=scoredMarks(j,sub);
+    if(!scored.length)return [];
+    if(scored.some(({m})=>!m.positionManual&&validPos(m.position)))return [];
+    return scored.filter(({m})=>!m.positionManual&&!validPos(m.position));
+  }
+  let locatingNow=false;
+  const autoLocateTried=new Set();
+  async function runRelocate(jid,sid,btn,onlyMissing,quiet){
+    const j=job(jid), sub=j?.subs?.[sid];
+    if(!j||!sub)return 0;
+    if(!B.ready(j)){if(!quiet)notify('请先完善参考答案和分值。',true);return 0;}
+    if(ctx.pending(sub)){if(!quiet)notify('答卷正在批改，请稍候再定位。',true);return 0;}
+    const cfg=AI.config();
+    if(!configReady(cfg)){if(!quiet)notify('请先在设置中连接支持图片的批改模型，再重新定位。',true);return 0;}
+    if(locatingNow){if(!quiet)notify('正在定位批改标记，请稍候。',true);return 0;}
+    if(!sub.files.some(isVisual)){if(!quiet)notify('没有可用于定位的原卷图片。',true);return 0;}
+    locatingNow=true;
+    if(btn){btn.classList.add('loading');btn.disabled=true;}
+    let applied=0, cleared=0;
+    try{
+      const probe=structuredClone(sub);
+      await AI.relocate(cfg,j,probe,undefined,undefined,{onlyMissing:!!onlyMissing});
+      await editJob(jid,target=>{
+        const s=target.subs?.[sid];if(!s)return;
+        for(const q of j.items){
+          const dst=s.marks?.[q.id], src=probe.marks?.[q.id];
+          if(!dst||!src||dst.positionManual)continue;
+          const a=dst.position, b=src.position;
+          if(onlyMissing&&validPos(a))continue;
+          if(validPos(b)){
+            if(!a||a.page!==b.page||a.x!==b.x||a.y!==b.y){
+              dst.position={page:b.page,x:b.x,y:b.y,...(Array.isArray(b.bbox)?{bbox:b.bbox}:{})};
+              applied++;
+            }
+          }else if(validPos(a)&&!onlyMissing){
+            dst.position=null;cleared++;
+          }
+        }
+      });
+      const fresh=job(jid)?.subs?.[sid];
+      if(fresh&&ctx.route[0]==='review'&&ctx.route[2]===sid)await showOriginal(fresh);
+      if(!quiet){
+        if(applied)notify('已重新定位 '+applied+' 处批改标记，教师手动校准的位置已保留。');
+        else if(cleared)notify('已清除 '+cleared+' 处失效位置，可拖动标记手动校准。');
+        else notify('模型没有返回新的可用位置，可手动拖动标记校准。',true);
+      }
+      return applied;
+    }catch(e){
+      if(!quiet)notify(e.message||'重新定位失败。',true);
+      return 0;
+    }finally{
+      locatingNow=false;
+      if(btn){btn.classList.remove('loading');btn.disabled=false;}
+    }
+  }
+  function scheduleAutoLocate(jid,sid){
+    const j=job(jid), sub=j?.subs?.[sid];
+    if(ctx.route[0]!=='review'||ctx.route[2]!==sid)return;
+    if(!sub||sub.positionAuto||ctx.pending(sub)||!missingLocations(j,sub).length)return;
+    if(autoLocateTried.has(sid))return;
+    const cfg=AI.config();
+    if(!configReady(cfg))return;
+    autoLocateTried.add(sid);
+    setTimeout(async()=>{
+      const cur=job(jid), fresh=cur?.subs?.[sid];
+      if(!fresh||ctx.route[0]!=='review'||ctx.route[2]!==sid)return;
+      if(!missingLocations(cur,fresh).length)return;
+      try{
+        await editJob(jid,t=>{const s=t.subs?.[sid];if(s)s.positionAuto=true;});
+      }catch{return;}
+      await runRelocate(jid,sid,null,true,true);
+    },0);
+  }
+  actions['relocate-marks']=async (val,btn)=>{
+    const [jid,sid]=String(val).split('/');
+    await runRelocate(jid,sid,btn,false,false);
+  };
   views.review=()=>{
     const [,jid,sid]=ctx.route, j=job(jid), sub=j?.subs[sid];
     if(!sub)return;
     const s=student(j,sid), val=jid+'/'+sid, done=B.reviewed(j,sub), practice=!B.scored(j);
     const pins=j.items.some(q=>{const m=sub.marks?.[q.id];return m&&B.hasScore(q,m);});
-    ctx.mounted=()=>showOriginal(sub);
+    ctx.mounted=()=>showOriginal(sub).then(()=>scheduleAutoLocate(jid,sid));
     return head(s.name+' · '+s.number,group(j.cid).name+' / '+j.title,
       link('job/'+jid,'返回作业','back')+button('upload','补交或替换','upload','',val)+button('reassign','更正归属','user','',val)+
       tool('delete-sub','移除本次答卷','trash',val,'danger'),subEvalTag(j,sub))+
@@ -815,6 +932,7 @@ window.BioWorkflow = function (ctx) {
         (pins?button('toggle-marks','隐藏标记','','text'):'')+(sub.files.some(isVisual)?
           '<span class="viewer-tools">'+
           (sub.files.some(Media.isImage)?`<span class="rot-actions">${button('rotate-sub-left','左转','rotate-left','text rot-btn')}${button('rotate-sub-right','右转','rotate-right','text rot-btn')}</span>`:'')+
+          (scoredMarks(j,sub).some(({m})=>!m.positionManual)?button('relocate-marks','重新定位','target','text rot-btn',val,'title="按模型识别结果重新定位批改标记，保留教师手动位置"'):'')+
           '<small class="pan-tip">双指 / 滚轮缩放</small>'+
           button('zoom','100%','','zoom-readout','0','title="还原为 100%" aria-label="当前缩放比例，点击还原"')+
           (document.fullscreenEnabled?button('full-paper','全屏','scan','text'):'')+'</span>':''),'viewer')}
@@ -889,16 +1007,21 @@ window.BioWorkflow = function (ctx) {
   actions['next-review']=id=>nextReview(id);
   async function saveReview(final,next){
     const j=job(), sid=ctx.route[2], sub=structuredClone(j.subs[sid]);
+    const beforeFinal=structuredClone(j.subs[sid]);
     if(!B.ready(j))throw Error(B.jobMode(j)==='exam'?'请先完善参考答案和分值。':'请先完善参考答案。');
     if(!final&&B.reviewed(j,sub)&&!confirm('暂存将撤回复核，成绩暂时移出报告。继续吗？'))return;
     for(const row of $$('.mark')){
       const q=j.items[row.dataset.mark], score=$('[name=score]',row);
       if(!score.checkValidity()){score.reportValidity();return;}
       if(row.dataset.edited){
+        const prev=sub.marks[q.id]||{};
         const m=B.mark(q,$('[name=answer]',row).value,'教师');
         m.score=score.value===''?null:Number(score.value);
         m.note=$('[name=note]',row).value.trim();
-        if(sub.marks[q.id]?.position)m.position=sub.marks[q.id].position;
+        if(prev.position){m.position=prev.position;m.positionManual=!!prev.positionManual;}
+        if(prev.positionRaw!=null)m.positionRaw=prev.positionRaw;
+        if(prev.positionMeta)m.positionMeta=prev.positionMeta;
+        if(prev.ai)m.ai=prev.ai;
         sub.marks[q.id]=m;
       }
       if(final&&!B.hasScore(q,sub.marks[q.id])){
@@ -918,7 +1041,15 @@ window.BioWorkflow = function (ctx) {
     sub.reviewedAt=final?B.now():'';
     if(final)sub.error='';
     cancel(j.subs[sid]);progress();
-    await editJob(j.id,target=>{target.subs[sid]=sub;});
+    await editJob(j.id,(current,book)=>{
+      if(final&&window.BioMemory){
+        try{
+          const prev=current.subs[sid]||beforeFinal;
+          const modelTag=sub.aiModel||j.modelTag||(AI.config().model||''); window.BioMemory.record(book,j,sub,prev,B.now(),{sid,modelTag});
+        }catch(e){console.warn('纠错记忆记录失败：'+e.message);}
+      }
+      current.subs[sid]=sub;
+    });
     setDirty(false);
     if(next)return nextReview(j.id,sid);
     if(final)go('job/'+j.id);else render();

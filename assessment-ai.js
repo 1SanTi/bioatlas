@@ -3,6 +3,7 @@
   'use strict';
   const pref = 'bioatlas.ai.';
   const dimensions = ['生命观念','科学思维','探究实践','规范表达'];
+  const Memory = typeof window !== 'undefined' ? window.BioMemory : null;
   /* 配置与密钥只保存在当前浏览器本机；优先 localStorage，隐私模式等不可用时退回 sessionStorage。 */
   function getItem(k) {
     try { const v = localStorage.getItem(pref+k); if (v !== null) return v; } catch {}
@@ -112,19 +113,53 @@
     const result = await request(c,'这是一条接口测试，请仅返回 {"ok":true}。',[],signal);
     if (result?.ok !== true) throw Error('接口返回结果不符合要求，请核对模型。');
   };
+  // 给定位请求叠加 0-1000 的淡色坐标网格，降低模型估读坐标的误差；仅用于定位，不用于评分原图。
+  function gridCanvas(src) {
+    try {
+      if (!src || typeof src.getContext !== 'function' || !src.width || !src.height) return null;
+      const c = document.createElement('canvas');
+      c.width = src.width; c.height = src.height;
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.drawImage(src, 0, 0);
+      const W = c.width, H = c.height, lw = Math.max(1, Math.round(W / 900));
+      const fs = Math.max(11, Math.round(W / 46));
+      g.lineWidth = lw; g.strokeStyle = 'rgba(20,105,96,.32)';
+      for (let i = 1; i < 10; i++) {
+        const x = Math.round(W * i / 10), y = Math.round(H * i / 10);
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+        g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+      }
+      g.font = '600 ' + fs + 'px system-ui,-apple-system,sans-serif'; g.textBaseline = 'top';
+      for (let i = 1; i < 10; i++) {
+        const x = Math.round(W * i / 10), y = Math.round(H * i / 10), label = String(i * 100);
+        const tw = Math.ceil(fs * label.length * .68) + 8, th = Math.ceil(fs * 1.3);
+        g.fillStyle = 'rgba(255,255,255,.82)';
+        g.fillRect(Math.min(W - tw, x + 2), 2, tw, th);
+        g.fillRect(2, Math.min(H - th, y + 2), tw, th);
+        g.fillStyle = 'rgba(12,78,70,.9)';
+        g.fillText(label, Math.min(W - tw, x + 2) + 4, 2 + Math.round(fs * .12));
+        g.fillText(label, 6, Math.min(H - th, y + 2) + Math.round(fs * .12));
+      }
+      return c;
+    } catch { return null; }
+  }
   async function imagesOf(files, ranges = new Map()) {
-    const images = [], entries = [];
+    const images = [], grids = [], entries = [];
     for (const f of files) {
       if (Media.isText(f)) continue;
       const start = entries.length + 1;
       for await (const {canvas,count,page} of Media.pages(await Store.blob(f), f.type, Infinity, 1, f.rotation||0)) {
         const url = canvas.toDataURL('image/jpeg', .82);
-        images.push(url);
+        let gridUrl = url;
+        const gc = gridCanvas(canvas);
+        if (gc) { try { gridUrl = gc.toDataURL('image/jpeg', .82); } catch {} }
+        images.push(url); grids.push(gridUrl);
         entries.push({file:f, page, count, url});
       }
       ranges.set(f.id, '所附第 '+start+' 至 '+entries.length+' 张图片');
     }
-    return {images, entries};
+    return {images, grids, entries};
   }
   function mapExtracted(out, batches) {
     if (!Array.isArray(out?.items)) throw Error('未能提取题目，请检查资料或手动录入。');
@@ -225,72 +260,373 @@
     return all;
   }
 
-  async function grade(c, j, sub, signal, onProgress) {
+  const readCoord = v => {
+    if (typeof v === 'string') { const hit = v.match(/-?\d+(?:\.\d+)?/); if (!hit) return null; v = hit[0]; }
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  function validStoredPosition(pos, totalImages) {
+    if (!pos) return false;
+    const page = Number(pos.page);
+    return Number.isFinite(page) && page >= 1 && (!totalImages || page <= totalImages) &&
+      [pos.x, pos.y].every(v => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1000);
+  }
+  // 兼容模型常见的几种坐标写法：position/pos/location、x/y 或 bbox、0-1 / 0-100 / 0-1000 归一范围。
+  const sameSpot = (a, b) => !!(a && b) && Number(a.page) === Number(b.page) &&
+    Math.abs(Number(a.x) - Number(b.x)) < 18 && Math.abs(Number(a.y) - Number(b.y)) < 18;
+  function normalizeBox(vals, percent = false) {
+    const n = vals.map(readCoord);
+    if (n.length !== 4 || n.some(v => v == null)) return null;
+    let [x1, y1, x2, y2] = n;
+    if (x2 < x1) [x1, x2] = [x2, x1];
+    if (y2 < y1) [y1, y2] = [y2, y1];
+    const m = Math.max(Math.abs(x1), Math.abs(y1), Math.abs(x2), Math.abs(y2));
+    let k = 1;
+    if (m <= 1.0001) k = 1000;
+    else if (percent && m <= 100.0001) k = 10;
+    x1 *= k; y1 *= k; x2 *= k; y2 *= k;
+    if (x2 < 0 || y2 < 0 || x1 > 1000 || y1 > 1000) return null;
+    x1 = Math.max(0, Math.min(1000, x1)); y1 = Math.max(0, Math.min(1000, y1));
+    x2 = Math.max(0, Math.min(1000, x2)); y2 = Math.max(0, Math.min(1000, y2));
+    if (x2 - x1 < 1 && y2 - y1 < 1) return null;
+    return {x1, y1, x2, y2};
+  }
+  // 批改符号按人的习惯放在作答区域的外侧：作答在右半边放左侧，否则放右侧，避免覆盖学生字迹。
+  function markerFromBox(box) {
+    let x = box.x1 >= 550 ? box.x1 - 26 : box.x2 + 26;
+    let y = (box.y1 + box.y2) / 2;
+    x = Math.max(18, Math.min(982, x));
+    y = Math.max(12, Math.min(988, y));
+    return {x: Math.round(x), y: Math.round(y),
+      bbox: [box.x1, box.y1, box.x2, box.y2].map(Math.round)};
+  }
+  function parseBox(raw, pageRaw, percent = false) {
+    let vals = null, page = pageRaw;
+    if (Array.isArray(raw) && raw.length === 4) vals = raw;
+    else if (typeof raw === 'string') {
+      const nums = raw.match(/-?\d+(?:\.\d+)?/g) || [];
+      if (nums.length === 4) vals = nums;
+    } else if (raw && typeof raw === 'object') {
+      page = page ?? raw.page ?? raw.p;
+      if (raw.x1 != null && raw.y1 != null && raw.x2 != null && raw.y2 != null) vals = [raw.x1, raw.y1, raw.x2, raw.y2];
+      else if (raw.left != null && raw.top != null && raw.right != null && raw.bottom != null) vals = [raw.left, raw.top, raw.right, raw.bottom];
+      else {
+        const x = readCoord(raw.x ?? raw.left), y = readCoord(raw.y ?? raw.top);
+        const w = readCoord(raw.width ?? raw.w), h = readCoord(raw.height ?? raw.h);
+        if (x != null && y != null && w != null && h != null) vals = [x, y, x + w, y + h];
+      }
+    }
+    const box = vals ? normalizeBox(vals, percent) : null;
+    return box ? {box, page} : null;
+  }
+  function normalizePosition(mark, batch, totalImages) {
+    if (!mark || typeof mark !== 'object') return null;
+    let raw = mark.position ?? mark.pos ?? mark.location ?? mark.coord ?? mark.coords ?? mark.point;
+    if (raw == null && mark.bbox != null) raw = {page: mark.page ?? mark.p, bbox: mark.bbox};
+    if (raw == null && mark.x != null && mark.y != null) raw = {page: mark.page ?? mark.p, x: mark.x, y: mark.y};
+    if (raw == null) return null;
+    const unitHint = String((typeof raw === 'object' ? raw.unit ?? raw.scale ?? raw.space ?? raw.system : '') ?? '').toLowerCase();
+    const percent = /percent|%|0\s*[-–~]\s*100/.test(unitHint) || /percent|%|0\s*[-–~]\s*100/.test(String(mark.unit ?? mark.scale ?? '').toLowerCase());
+    let pageRaw = null, point = null, box = null;
+    if (Array.isArray(raw)) {
+      if (raw.length === 4) {
+        const b = parseBox(raw, mark.page ?? mark.p ?? 1, percent);
+        if (!b) return null; box = b.box; pageRaw = b.page;
+      } else if (raw.length >= 3) {
+        const nums = raw.map(readCoord);
+        if (nums.slice(0, 3).some(v => v == null)) return null;
+        pageRaw = nums[0]; point = {x: nums[1], y: nums[2]};
+      } else if (raw.length === 2) {
+        const nums = raw.map(readCoord);
+        if (nums.some(v => v == null)) return null;
+        point = {x: nums[0], y: nums[1]}; pageRaw = mark.page ?? mark.p ?? 1;
+      } else return null;
+    } else if (typeof raw === 'string') {
+      const nums = (raw.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+      if (nums.length === 4) {
+        const b = parseBox(nums, mark.page ?? mark.p ?? 1, percent);
+        if (!b) return null; box = b.box; pageRaw = b.page;
+      } else if (nums.length >= 3) { pageRaw = nums[0]; point = {x: nums[1], y: nums[2]}; }
+      else if (nums.length === 2) { point = {x: nums[0], y: nums[1]}; pageRaw = mark.page ?? mark.p ?? 1; }
+      else return null;
+    } else if (typeof raw === 'object') {
+      pageRaw = raw.page ?? raw.p ?? raw.image ?? raw.img ?? raw.pageIndex ?? raw.page_index ?? mark.page ?? mark.p;
+      const bx = raw.bbox ?? raw.box ?? raw.bounds ?? raw.rect;
+      if (bx != null) {
+        const b = parseBox(bx, pageRaw, percent);
+        if (b) { box = b.box; pageRaw = b.page ?? pageRaw; }
+      }
+      if (!box) {
+        const x = readCoord(raw.x ?? raw.left ?? raw.cx ?? raw.centerX);
+        const y = readCoord(raw.y ?? raw.top ?? raw.cy ?? raw.centerY);
+        const w = readCoord(raw.width ?? raw.w), h = readCoord(raw.height ?? raw.h);
+        if (x != null && y != null && w != null && h != null) {
+          const b = parseBox([x, y, x + w, y + h], pageRaw, percent);
+          if (b) { box = b.box; pageRaw = b.page ?? pageRaw; }
+        } else if (x != null && y != null) point = {x, y};
+        else if (raw.x1 != null && raw.y1 != null && raw.x2 != null && raw.y2 != null) {
+          const b = parseBox([raw.x1, raw.y1, raw.x2, raw.y2], pageRaw, percent);
+          if (b) { box = b.box; pageRaw = b.page ?? pageRaw; }
+        } else if (raw.left != null && raw.top != null && raw.right != null && raw.bottom != null) {
+          const b = parseBox([raw.left, raw.top, raw.right, raw.bottom], pageRaw, percent);
+          if (b) { box = b.box; pageRaw = b.page ?? pageRaw; }
+        }
+      }
+    } else return null;
+    let pos = null;
+    if (box) pos = markerFromBox(box);
+    else if (point) {
+      let {x, y} = point;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      if (Math.abs(x) <= 1 && Math.abs(y) <= 1) { x *= 1000; y *= 1000; }
+      else if (percent && x >= 0 && x <= 100 && y >= 0 && y <= 100) { x *= 10; y *= 10; }
+      if (x < 0 || x > 1000 || y < 0 || y > 1000) return null;
+      pos = {x: Math.round(x), y: Math.round(y)};
+    } else return null;
+    let p = Number(pageRaw);
+    if (!Number.isFinite(p)) p = 1;
+    p = Math.round(p);
+    let page;
+    if (p >= 1 && p <= batch.images.length) page = batch.offset + p;
+    else if (batch.offset > 0 && p >= 1 && p <= totalImages) page = p;
+    else return null;
+    if (page < 1 || page > totalImages) return null;
+    if (pos.bbox) return {page, x: pos.x, y: pos.y, bbox: pos.bbox};
+    return {page, x: pos.x, y: pos.y};
+  }
+  function positionPrompt(batch, batchIndex, batchTotal, retry = false) {
+    const note = batchTotal > 1 ? '本批是全部答卷图片的第 ' + (batchIndex + 1) + ' / ' + batchTotal + ' 批，page 仍按本批图片从 1 开始计数。' : '';
+    const gridNote = batch.grids && batch.grids.length ? '每张图上叠加了 0-1000 的淡色坐标网格（每 100 一格，图边有数字），请借助网格读数。' : '';
+    return '这次只做位置定位，不要重新评分。请在所附原卷图片中找出下列每道题学生实际作答处（手写答案或空白作答横线），并用 bbox 框出该作答区域：' +
+      'page 为本批第几张图片（从 1 开始，本批共 ' + batch.images.length + ' 张）；bbox 为 [x1,y1,x2,y2] 四个 0 到 1000 的整数（左上、右下），原点在图片左上角，x 向右、y 向下。' +
+      gridNote + note + 'bbox 要紧贴学生手写答案或空白作答横线本身，不要框住印刷题干、题号、页边或已有批改痕迹；如果只能给出一个点，可用 {"page":1,"x":500,"y":300} 代替 bbox。纸面已有的批改痕迹请忽略。' +
+      (retry ? '注意：上一次返回的位置与其他题目重叠或无效，本次必须根据每道题真实不同的作答位置分别给出 bbox，不得复用其他题目的坐标。' : '') +
+      '只返回在本批图片中看得到的题目；必须为每道看到的题目给出位置。返回 {"positions":[{"n":1,"page":1,"bbox":[120,340,470,395]}]}。\n' +
+      JSON.stringify({ questions: batch.questions });
+  }
+  async function locatePositions(c, questions, batches, totalImages, signal, opts = {}) {
+    const located = new Map();
+    let remaining = questions.slice();
+    let failure = null;
+    for (let bi = 0; bi < batches.length && remaining.length; bi++) {
+      if (signal?.aborted) throw Error('已取消批改');
+      const batch = batches[bi];
+      if (!batch.images.length) continue;
+      const imgs = batch.grids && batch.grids.length ? batch.grids : batch.images;
+      let result;
+      try {
+        result = await request(c, positionPrompt({ images: imgs, grids: batch.grids, questions: remaining.map(q => ({ n: q.n, topic: q.topic, prompt: q.prompt, answer: q.answer })) }, bi, batches.length, !!opts.retry), imgs, signal);
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        failure = e;
+        continue;
+      }
+      const rows = Array.isArray(result?.positions) ? result.positions : Array.isArray(result?.marks) ? result.marks : Array.isArray(result?.items) ? result.items : [];
+      for (const row of rows) {
+        const n = Number(row?.n ?? row.number ?? row.index);
+        if (!Number.isInteger(n)) continue;
+        const target = remaining.find(q => q.n === n);
+        if (!target) continue;
+        const pos = normalizePosition(row, batch, totalImages);
+        if (pos) { located.set(n, pos); remaining = remaining.filter(q => q.n !== n); }
+      }
+    }
+    if (!located.size && failure && opts.throwOnError) throw failure;
+    return located;
+  }
+  // 清除相互重叠/重复的定位（保留教师手工拖动的位置），仅对冲突题重试一次；仍冲突则留空走兜底或手动拖动。
+  async function repairPositions(c, j, sub, questions, batches, totalImages, signal) {
+    const keep = [];
+    for (const q of questions) {
+      const m = sub.marks?.[j.items[q.n-1].id];
+      if (!m || !m.positionManual || !validStoredPosition(m.position, totalImages)) continue;
+      keep.push(m.position);
+    }
+    const cleared = [];
+    for (const q of questions) {
+      const m = sub.marks?.[j.items[q.n-1].id];
+      if (!m || m.positionManual) continue;
+      if (!B.hasScore(j.items[q.n-1], m) || !validStoredPosition(m.position, totalImages)) continue;
+      if (keep.some(p => sameSpot(p, m.position))) { m.position = null; cleared.push(q); }
+      else keep.push(m.position);
+    }
+    if (!cleared.length || !batches.some(b => b.images.length)) return;
+    try {
+      const found = await locatePositions(c, cleared.map(q => ({ ...q, answer: sub.marks?.[j.items[q.n-1].id]?.answer || q.answer || '' })), batches, totalImages, signal, { retry: true });
+      for (const [n, pos] of found) {
+        const m = sub.marks?.[j.items[n-1].id];
+        if (!m || keep.some(p => sameSpot(p, pos))) continue;
+        keep.push(pos); m.position = pos;
+      }
+    } catch (e) { if (signal?.aborted) throw e; }
+  }
+  async function relocate(c, j, sub, signal, onProgress, opts = {}) {
+    if (!B.ready(j)) throw Error('请先补齐题目、参考答案和分值。');
+    const questions = j.items.map((q, i) => ({ n: i + 1, type: q.kind, topic: q.topic, prompt: q.prompt, ref: q.ref,
+      criteria: q.criteria, max: B.maxOf(q), answer: sub.marks?.[q.id]?.answer || '' }));
+    const { images, grids } = await imagesOf(sub.files);
+    const totalImages = images.length;
+    if (!totalImages) throw Error('没有可用于定位的原卷图片。');
+    const CHUNK = 8, batches = [];
+    for (let i = 0; i < images.length; i += CHUNK) {
+      batches.push({ images: images.slice(i, i + CHUNK), grids: grids.slice(i, i + CHUNK), offset: i });
+    }
+    const targets = [], backup = new Map();
+    for (const q of questions) {
+      const item = j.items[q.n - 1], m = sub.marks?.[item.id];
+      if (!m || !B.hasScore(item, m) || m.positionManual) continue;
+      if (opts.onlyMissing && validStoredPosition(m.position, totalImages)) continue;
+      backup.set(item.id, m.position || null);
+      m.position = null;
+      targets.push(q);
+    }
+    if (!targets.length) return { located: 0, total: 0 };
+    if (onProgress) onProgress({ phase: 'locate', total: batches.length });
+    let found;
+    try {
+      found = await locatePositions(c, targets, batches, totalImages, signal, { throwOnError: true });
+    } catch (e) {
+      for (const q of targets) {
+        const item = j.items[q.n - 1], m = sub.marks?.[item.id];
+        if (m && !m.position && validStoredPosition(backup.get(item.id), totalImages)) m.position = backup.get(item.id);
+      }
+      throw e;
+    }
+    let count = 0;
+    for (const [n, pos] of found) {
+      const item = j.items[n - 1], m = sub.marks?.[item.id];
+      if (!m) continue;
+      if (Object.values(sub.marks).some(x => x && x !== m && validStoredPosition(x.position, totalImages) && sameSpot(x.position, pos))) continue;
+      m.position = pos; count++;
+    }
+    for (const q of targets) {
+      const item = j.items[q.n - 1], m = sub.marks?.[item.id];
+      if (m && !validStoredPosition(m.position, totalImages) && validStoredPosition(backup.get(item.id), totalImages)) m.position = backup.get(item.id);
+    }
+    await repairPositions(c, j, sub, questions, batches, totalImages, signal);
+    return { located: count, total: targets.length };
+  }
+  async function grade(c, j, sub, signal, onProgress, book) {
     if (!B.ready(j) || B.reviewed(j,sub)) return;
     const practice = !B.scored(j);
     const questions = j.items.map((q,i) => ({n:i+1, type:q.kind, topic:q.topic, prompt:q.prompt, ref:q.ref,
-      criteria:q.criteria, max:B.maxOf(q), answer:sub.marks[q.id]?.answer || ''}));
-    const pending = questions.filter(({n,type}) => {
-      const m = sub.marks[j.items[n-1].id], q=j.items[n-1];
+      criteria:q.criteria, max:B.maxOf(q), answer:sub.marks?.[q.id]?.answer || ''}));
+    const allScored = B.complete(j, sub);
+    // 所有题目已有分数时（例如旧答卷只缺批改位置），不再重复调用模型评分，只补定位。
+    const pending = allScored ? [] : questions.filter(({n,type}) => {
+      const m = sub.marks?.[j.items[n-1].id], q=j.items[n-1];
       return m?.source !== '教师' && (!B.isObjective(q) || !m?.answer);
     });
-    if (!pending.length) return;
-    const {images} = await imagesOf(sub.files);
+    const {images, grids} = await imagesOf(sub.files);
+    const totalImages = images.length;
+    const missingBefore = questions.filter(({n}) => {
+      const q = j.items[n-1], m = sub.marks?.[q.id];
+      return totalImages && m && B.hasScore(q, m) && !validStoredPosition(m.position, totalImages);
+    });
+    if (!pending.length && !missingBefore.length) return;
     if (!images.length && !sub.text && !pending.some(q => q.answer)) throw Error('缺少可供识别的作答内容。');
     const CHUNK = 8;
     const batches = [];
-    if (images.length) for (let i = 0; i < images.length; i += CHUNK) batches.push({images:images.slice(i, i + CHUNK), offset:i});
+    if (images.length) for (let i = 0; i < images.length; i += CHUNK) batches.push({images:images.slice(i, i + CHUNK), grids:grids.slice(i, i + CHUNK), offset:i});
     else batches.push({images:[], offset:0});
-    const locationHint = images.length ? '若可准确定位，请在对应 mark 中附加 position 对象，含 page（本批图片从 1 编号）、x、y（学生作答右侧，原点为左上角，宽高各归一为 1000）。不确定时省略 position。忽略纸面已有批改痕迹。' : '';
+    const locationHint = images.length
+      ? '定位要求（必须执行）：每道成功返回的 mark 都必须附带 position 对象，优先用 bbox 标出学生作答区域，格式为 {"page":本批第几张图片(从 1 开始),"bbox":[x1,y1,x2,y2]}；四个数为 0-1000 整数且 x2>x1、y2>y1，原点在图片左上角，x 向右、y 向下；bbox 紧贴学生手写答案或空白作答横线本身，不要框住印刷题干、题号、页边或已有批改痕迹。本批每张图片都叠加了 0-1000 的淡色坐标网格（每 100 一格，边缘有数字），仅用于辅助读取坐标；判断答案正确与否仍以原图内容为准。不同题目的 position 必须落在各自不同的作答位置，严禁多道题返回相同或几乎相同的坐标；每道题单独核对后再输出。也可以改用 {"page":1,"x":500,"y":300} 指向作答处右侧的空白位置。不得省略 position，也不要因为字迹模糊而省略；无法精确判断时给出最接近的估计。'
+      : '';
     const scoring = practice
       ? '这是不设分值的练习作业，每题满分 1：请判定作答是否正确（1=正确，0.5=部分正确，0=错误），全对为优。'
       : '请依据给定参考答案和满分逐题建议得分，简述采分与失分点。';
     const remaining = new Set(pending.map(q => q.n));
     const changes = new Map();
-    for (let bi = 0; bi < batches.length; bi++) {
-      if (signal?.aborted) throw Error('已取消批改');
-      if (!remaining.size) break;
-      if (onProgress) onProgress({done:bi, total:batches.length, pages:images.length});
-      const batch = batches[bi];
-      const batchPending = pending.filter(q => remaining.has(q.n));
-      const batchNote = batches.length > 1
-        ? '本批仅包含部分答卷图片（共 ' + batches.length + ' 批中的第 ' + (bi + 1) + ' 批）：请只识别并返回在本批图片中能看清的题目，看不清或不在本批的题目必须省略，禁止猜测。'
-        : '';
-      const result = await request(c, '请按原题号识别对应作答，' + scoring + batchNote +
-        '关注' + c.dims.join('、') + '。单选题作答只输出 A、B、C、D、空白或多选；多选题输出选项字母连写（如 ABD）或空白；判断题只输出 对 或 错；明确空白的试题写空白。看不清或缺失的题目必须省略，禁止猜测。' +
-        locationHint+'返回 {"marks":[{"n":1,"answer":"原作答","score":数字,"note":"简评"}]}。\n' +
-        JSON.stringify({questions:batchPending, practice, text:sub.text}), batch.images, signal);
-      if (!Array.isArray(result?.marks)) throw Error('AI 返回的评分格式不正确，请重试或手动评分。');
-      const seen = new Set();
-      for (const m of result.marks) {
-        if (!Number.isInteger(m?.n) || typeof m.answer !== 'string') throw Error('AI 返回的题号、作答或分值异常，本次建议未采用。');
-        if (seen.has(m.n) || !batchPending.some(q => q.n === m.n)) continue;
-        seen.add(m.n);
-        const q = j.items[m.n-1];
-        const previous = sub.marks[q.id];
-        const answer = previous?.source==='本地' && previous.answer ? previous.answer : m.answer;
-        if (!B.trim(answer)) continue;
-        const next = B.mark(q, answer, 'AI');
-        const pos = m.position;
-        const page = batch.offset + (Number(pos?.page) || 0);
-        if (Number.isInteger(pos?.page) && pos.page >= 1 && pos.page <= batch.images.length && page >= 1 && page <= images.length &&
-            [pos.x,pos.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1000)) {
-          next.position = {page, x:pos.x, y:pos.y};
+    if (pending.length) {
+      for (let bi = 0; bi < batches.length; bi++) {
+        if (signal?.aborted) throw Error('已取消批改');
+        if (!remaining.size) break;
+        if (onProgress) onProgress({done:bi, total:batches.length, pages:totalImages});
+        const batch = batches[bi];
+        const batchPending = pending.filter(q => remaining.has(q.n));
+        const batchNote = batches.length > 1
+          ? '本批仅包含部分答卷图片（共 ' + batches.length + ' 批中的第 ' + (bi + 1) + ' 批）：请只识别并返回在本批图片中能看清的题目，看不清或不在本批的题目必须省略，禁止猜测。'
+          : '';
+        let memBlock = '';
+        if (book && Memory) {
+          try {
+            const targetItems = batchPending.map(q => j.items[q.n - 1]).filter(Boolean);
+            const mem = Memory.prompt(book, Object.assign({}, j, { items: targetItems }), B.jobMode(j), c.model);
+            if (mem) memBlock = '\n' + mem + '\n若历史校准与本题无关，请忽略并以本题参考答案为准。';
+          } catch (e) { memBlock = ''; }
         }
-        if (!B.isObjective(q)) {
-          const max = B.maxOf(q);
-          if (!Number.isFinite(m.score) || m.score < 0 || m.score > max) throw Error('AI 返回的分值超出范围，本次建议未采用。');
-          next.score = next.answer === '空白' ? 0 : B.round(m.score);
-          if (!B.hasMax(q)) next.score = next.score >= .85 ? 1 : next.score >= .45 ? .5 : 0;
+        const result = await request(c, '请按原题号识别对应作答，' + scoring + batchNote + memBlock +
+          '关注' + c.dims.join('、') + '。单选题作答只输出 A、B、C、D、空白或多选；多选题输出选项字母连写（如 ABD）或空白；判断题只输出 对 或 错；明确空白的试题写空白。看不清或缺失的题目必须省略，禁止猜测。' +
+          locationHint + '返回 {"marks":[{"n":1,"answer":"原作答","score":数字,"note":"简评"' + (images.length ? ',"position":{"page":1,"bbox":[120,340,470,395]}' : '') + '}]}。\n' +
+          JSON.stringify({questions:batchPending, practice, text:sub.text}), (batch.grids && batch.grids.length === batch.images.length && batch.grids.every(Boolean) ? batch.grids : batch.images), signal);
+        if (!Array.isArray(result?.marks)) throw Error('AI 返回的评分格式不正确，请重试或手动评分。');
+        const seen = new Set();
+        for (const m of result.marks) {
+          if (!Number.isInteger(m?.n) || typeof m.answer !== 'string') throw Error('AI 返回的题号、作答或分值异常，本次建议未采用。');
+          if (seen.has(m.n) || !batchPending.some(q => q.n === m.n)) continue;
+          seen.add(m.n);
+          const q = j.items[m.n-1];
+          const previous = sub.marks?.[q.id];
+          const answer = previous?.source==='本地' && previous.answer ? previous.answer : m.answer;
+          if (!B.trim(answer)) continue;
+          const next = B.mark(q, answer, 'AI');
+          if (previous?.positionManual && validStoredPosition(previous.position, totalImages)) {
+            next.position = previous.position;
+            next.positionManual = true;
+          } else {
+            const pos = normalizePosition(m, batch, totalImages);
+            if (pos) next.position = pos;
+          }
+          if (!B.isObjective(q)) {
+            const max = B.maxOf(q);
+            if (!Number.isFinite(m.score) || m.score < 0 || m.score > max) throw Error('AI 返回的分值超出范围，本次建议未采用。');
+            next.score = next.answer === '空白' ? 0 : B.round(m.score);
+            if (!B.hasMax(q)) next.score = next.score >= .85 ? 1 : next.score >= .45 ? .5 : 0;
+          }
+          next.note = B.trim(m.note).slice(0,500);
+          if (B.hasScore(q, next)) { changes.set(q.id, next); remaining.delete(m.n); }
         }
-        next.note = B.trim(m.note).slice(0,500);
-        if (B.hasScore(q, next)) { changes.set(q.id, next); remaining.delete(m.n); }
+      }
+      if (onProgress) onProgress({done:batches.length, total:batches.length, pages:totalImages});
+      if (!changes.size) throw Error('AI 未读到有效作答，请核对原件或手动评分。');
+      for (const [qid, m] of changes) sub.marks[qid] = m;
+      if (changes.size < pending.length) sub.error = '部分题目未能识别，请对照原件逐题核对。';
+    }
+    // 模型漏给坐标（或旧答卷本来没有坐标）时，再单独请求一次按题定位，保证标记落在作答位置附近。
+    const needPos = questions.filter(({n}) => {
+      const q = j.items[n-1], m = sub.marks?.[q.id];
+      return totalImages && m && B.hasScore(q, m) && !validStoredPosition(m.position, totalImages);
+    });
+    if (needPos.length && batches.some(b => b.images.length)) {
+      const withAnswers = needPos.map(q => ({...q, answer: sub.marks[j.items[q.n-1].id]?.answer || q.answer || ''}));
+      const found = await locatePositions(c, withAnswers, batches, totalImages, signal);
+      for (const [n, pos] of found) {
+        const q = j.items[n-1], m = sub.marks?.[q.id];
+        if (m) m.position = pos;
       }
     }
-    if (onProgress) onProgress({done:batches.length, total:batches.length, pages:images.length});
-    if (!changes.size) throw Error('AI 未读到有效作答，请核对原件或手动评分。');
-    for (const [qid, m] of changes) sub.marks[qid] = m;
-    if (changes.size < pending.length) sub.error = '部分题目未能识别，请对照原件逐题核对。';
+    // 教师多次校准后，如偏差稳定且样本充足，对 AI 自动位置做有上限的偏移校正（教师手动位置永不叠加）。
+    let learned = null;
+    if (book && Memory) {
+      try {
+        const off = Memory.offset(book, c.model);
+        if (off && off.n >= 10 && off.madX <= 25 && off.madY <= 25) {
+          learned = { dx: Math.max(-20, Math.min(20, off.dx)), dy: Math.max(-20, Math.min(20, off.dy)), n: off.n };
+        }
+      } catch (e) { learned = null; }
+    }
+    if (learned) {
+      for (const q of j.items) {
+        const m = sub.marks?.[q.id];
+        if (!m || !m.position || m.positionManual) continue;
+        const moved = Memory.applyOffset(m.position, { dx: learned.dx, dy: learned.dy, n: learned.n, madX: 0, madY: 0 }, totalImages);
+        if (moved && moved.x === m.position.x && moved.y === m.position.y) continue;
+        m.positionRaw = Object.assign({}, m.position);
+        m.position = moved;
+        if (m.ai) m.ai.offsetApplied = [learned.dx, learned.dy];
+      }
+    }
+    await repairPositions(c, j, sub, questions, batches, totalImages, signal);
   }
   async function testVision(c,signal){
     const cv=document.createElement('canvas');cv.width=320;cv.height=130;
@@ -299,5 +635,5 @@
     const result=await request(c,'读取图中四位数字。仅返回 JSON 对象，字段 digits 为识别的数字字符串。',[cv.toDataURL('image/png')],signal);
     if(String(result?.digits)!==value)throw Error('未能正确识别样图，请更换支持图片的模型。');
   }
-  window.BioAI = {models,testVision,isZK,config, save, dimensions, validate, test, grade, extract};
+  window.BioAI = {models,testVision,isZK,config, save, dimensions, validate, test, grade, extract, relocate};
 })(BioBook, BioMedia, BioStore);

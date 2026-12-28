@@ -1,10 +1,20 @@
 /* 工作台工具：模型设置、备份、跨班检索与可复用试题。 */
 window.BioTools=function(ctx){
   'use strict';
-  const B=BioBook,AI=BioAI,Store=BioStore;
+  const B=BioBook,AI=BioAI,Store=BioStore,Memory=window.BioMemory;
   const {$,$$,esc,button,link,field,select,check,search,option,tag,head,panel,empty,hint,chips,download}=BioUI;
   const {actions,views,inputs,dialog,close,go,notify,render,save,run,matches,setDirty}=ctx;
   actions['ai-settings']=()=>go('settings');
+  function memoryPanel(){
+    if(!Memory)return '';
+    const fb=Memory.ensure(ctx.book),r=Memory.review(ctx.book);
+    const labels={answer:'作答识别',score:'评分',note:'评语',position:'标记位置',comment:'总评',accept:'确认无误'};
+    const rows=(r.recent||[]).slice(0,6).map(ex=>`<li><span>${esc(ex.label||ex.topic||'历史题目')} · ${(ex.types||[]).map(t=>labels[t]||t).join('、')||'复核确认'}</span>${button('memory-mute',ex.muted?'恢复':'停用','','text',ex.id)}</li>`).join('');
+    return panel('纠错记忆与定位',`<p>${fb.enabled?'已开启':'已关闭'} · 已记录 ${r.corrected} 次纠错、${r.accepted} 次无误确认，位置校准样本 ${r.position.n} 个。</p>
+      <div class="actions">${button('memory-toggle',fb.enabled?'暂停记忆':'开启记忆','history','outline')}${button('memory-export','导出脱敏记忆','download','outline')}${button('memory-clear','清除记忆','trash','text')}</div>
+      ${rows?`<ul class="memory-list">${rows}</ul>`:''}
+      <p class="hint">开启后，教师在“确认复核”时修正的作答、分数、评语和标记位置会脱敏保存在本机并随备份；之后 AI 批改同题、同知识点或同题型时会参考这些历史校准，不额外增加请求，也不会上传记忆库。标记位置样本充足时会校正 AI 的固定偏移，教师手动拖过的标记不会被覆盖。</p>`);
+  }
   views.settings=()=>{
     const c=AI.config();
     ctx.mounted=()=>{$('#ai [name=key]').value=c.key;};
@@ -21,7 +31,7 @@ window.BioTools=function(ctx){
         ${hint('开启后会发送试题、评分标准、学生作答及原卷影像。请先确认授权并遮挡个人信息，教师复核后才计入报告。','','warn')}
         <div class="actions">${button('test-ai','测试连接','sparkles')}${button('test-grade','样题批改','pen')}${button('test-vision','图片测试','scan')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div><div id="ai-result" role="status" hidden></div></form>`,
         tag(c.auto?'自动批改已开启':c.key?'手动调用':'仅本机',c.auto?'green':'gray'))}
-      <div class="stack">${panel('连接说明',`<p>填写兼容服务的版本地址或完整端点。浏览器直接请求接口，服务需允许跨域访问。仅本机服务可使用 HTTP。</p>
+      <div class="stack">${memoryPanel()}${panel('连接说明',`<p>填写兼容服务的版本地址或完整端点。浏览器直接请求接口，服务需允许跨域访问。仅本机服务可使用 HTTP。</p>
         <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，样题批改只发虚拟题目与作答，图片测试只发随机数字图。手写试卷需要通过图片识别，多页试卷会自动分批提取与批改，不再限制页数。选择题按参考答案计分，解答题允许部分得分。</p>
         <p>接口地址、模型名、关注点和密钥只保存在当前浏览器本机，不会上传到网站仓库，也不随备份导出。关闭浏览器后无需重新填写；换设备时在该设备重新填写即可。请勿在公共设备填写长期密钥，可随时点击「清除密钥」。</p>`)}
       ${panel('本机数据与备份',`<p>${ctx.book.classes.length} 个班级 · ${ctx.book.jobs.length} 份作业 · ${Store.filesOf(ctx.book).length} 份原件</p>
@@ -53,6 +63,26 @@ window.BioTools=function(ctx){
   };
   actions.forget=()=>{
     AI.save({...AI.config(),key:'',auto:false});setDirty(false);render();notify('密钥已清除，当前浏览器不再保存该密钥。');
+  };
+  actions['memory-toggle']=async()=>{
+    if(!Memory)return;
+    await save(b=>{Memory.setEnabled(b,!Memory.ensure(b).enabled);});
+    render();notify(Memory.ensure(ctx.book).enabled?'已开启纠错记忆，下次确认复核后开始积累。':'已暂停纠错记忆，不再记录或参考历史校准。');
+  };
+  actions['memory-clear']=async()=>{
+    if(!Memory||!confirm('清除本机保存的全部纠错记忆？成绩和答卷不受影响，但已积累的纠错校准不可恢复。'))return;
+    await save(b=>{Memory.clear(b);});
+    render();notify('纠错记忆已清除。');
+  };
+  actions['memory-export']=()=>{
+    if(!Memory)return;
+    download('BIoatlas-纠错记忆-'+B.day()+'.json',new Blob([JSON.stringify(Memory.exportData(ctx.book),null,2)],{type:'application/json'}));
+    notify('已导出脱敏记忆。');
+  };
+  actions['memory-mute']=async id=>{
+    if(!Memory||!id)return;
+    await save(b=>{Memory.mutes(b,id);});
+    render();notify('已更新这条纠错记忆。');
   };
   function chooseModel(id){
     $('#ai [name=model]').value=id;

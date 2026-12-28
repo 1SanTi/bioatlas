@@ -913,3 +913,12 @@ dialog.entry-preview-dialog{width:min(1100px,96vw);max-width:96vw;max-height:94d
   .grade-act{grid-area:action;justify-self:end;align-self:center}
   .report-mode-pick{grid-template-columns:1fr}
 }
+
+/* 2026-12-28 · 原卷页序提示（按上传先后展示第 1/2/… 页） */
+.sheet-label{font-size:11px;color:var(--muted);line-height:1.3;margin:10px 0 4px;text-align:left;letter-spacing:.02em}
+#original.no-pins .grade-pin{display:none}
+@media print{.sheet-label{display:none}}
+
+.memory-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.memory-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;line-height:1.45}
+.memory-list li span{min-width:0;overflow-wrap:anywhere}
