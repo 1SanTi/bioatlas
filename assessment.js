@@ -197,7 +197,7 @@
     const todoList = tasks.length?`<div class="tasks">${tasks.slice(0,4).map(([j,[label,ic,tone,href]])=>
       `<a href="#/${href}" class="task">${tile(ic,tone)}<div><b>${esc(j.title)}</b><small>${esc(label)}</small></div>${icon('next')}</a>`).join('')}</div>`:count?
       empty('check','暂无待办','所有进行中的答卷都已复核。'):
-      `<div class="guide-list">${[['建立班级','导入学号与姓名','new-class'],['录入题目与答案','设置每题分值，创建作业','new-job'],['收卷与 AI 批改','配置模型，上传后自动初评','ai-settings']].map(([name,desc,action],i)=>
+      `<div class="guide-list">${[['建立班级','导入学号与姓名','new-class'],['录入题目与答案','分值可选，考试或练习模式创建','new-job'],['收卷与 AI 批改','配置模型，上传后自动初评','ai-settings']].map(([name,desc,action],i)=>
         `<button data-do="${action}"><span class="rank">${i+1}</span><span><b>${name}</b><small>${desc}</small></span>${icon('next')}</button>`).join('')}</div>`;
     const tools = `<div class="quick">
       ${button('choose-import','导入名单','users')}${link('papers','题库选题','book')}${button('sheet','标准答题卡','scan')}
@@ -206,7 +206,7 @@
     const summaries = reports.length ? panel('作业学情',`<div class="tasks">${reports.map(j=>{
       const s = B.stats(j);
       return `<a class="task" href="#/job/${j.id}/analysis">${tile('chart')}<div><b>${esc(j.title)}</b><small>${esc(group(j.cid)?.name)} · ${s.ids.length} 人已复核</small></div>
-        <div class="align-right"><b>${pct(B.rate(s.avg,s.max))}</b><small>平均得分率</small></div>${icon('next')}</a>`;
+        <div class="align-right"><b>${pct(B.rate(s.avg,s.max))}</b><small>${B.scored(j)?'平均得分率':'平均正确率'}</small></div>${icon('next')}</a>`;
     }).join('')}</div>`,link('analysis','查看分析','next','text chevron')) : '';
     const latest=reports[0];
     const history=latest?jobs.filter(j=>j.cid===latest.cid&&B.results(j).length).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created)).slice(-5).map(j=>{
@@ -370,12 +370,14 @@
     dialog('编辑作业',field('title','作业名称',j.title,'required maxlength="90" autofocus')+
       select('cid','班级',classOptions(book,j.cid,'选择班级'),locked?'disabled':'required')+
       field('date','作业日期',j.date,'type="date" required min="1900-01-01" max="9999-12-31"')+
-      (locked?hint('已有答卷，无法切换班级。可复制作业给其他班。'):''),'保存更改',async data=>{
-        const title=B.trim(data.get('title')), cid=locked?j.cid:data.get('cid');
+      select('mode','作业模式',option('practice','练习模式 · 等级评价',B.jobMode(j))+option('exam','考试模式 · 按分值计分',B.jobMode(j)),locked?'disabled':'')+
+      (locked?hint('已有答卷，无法切换班级或模式。可复制作业给其他班。'):hint('切换为练习模式后分值不再计分，按优 / 良 / 合格 / 不合格评价；切换为考试模式后需到题目页补齐每题分值。')),'保存更改',async data=>{
+        const title=B.trim(data.get('title')), cid=locked?j.cid:data.get('cid'), mode=locked?B.jobMode(j):data.get('mode');
         if(!title) throw Error('请输入作业名称。');
         await editJob(id,target=>{
           if(target.cid!==cid) target.roster=B.active(group(cid)).map(s=>s.id);
-          Object.assign(target,{title,cid,date:data.get('date')});
+          Object.assign(target,{title,cid,date:data.get('date'),mode});
+          if(mode==='practice')target.items.forEach(q=>{q.max=0;});
         });
         close();go('job/'+id);
       },{extra:button('delete-job','删除作业','trash','danger text',j.id)});
@@ -443,7 +445,8 @@
       const sub=j.subs[s.id], state=B.status(j,sub);
       const val=j.id+'/'+s.id;
       const label = state==='done'?'查看批改':state==='review'?'复核答卷':state==='grade'?'去批改':'查看答卷';
-      const score = B.complete(j,sub)?`<div class="student-score"><strong>${B.total(j,sub)}</strong><small>/ ${B.full(j)} 分${state==='review'?' · 建议':''}</small></div>`:
+      const ev = sub ? B.evaluation(j,sub) : null;
+      const score = B.complete(j,sub)?(ev.practice?`<div class="student-score"><strong>${ev.level}</strong><small>${pct(ev.rate)}${state==='review'?' · 建议':''}</small></div>`:`<div class="student-score"><strong>${B.total(j,sub)}</strong><small>/ ${B.full(j)} 分${state==='review'?' · 建议':''}</small></div>`):
         `<span class="fine">${sub?(sub.files.length?sub.files.length+' 份原件':'文字作答'):'等待上传'}</span>`;
       return `<article class="student-card ${state}"><div class="split">${person(s)}${context.gradeBadge(sub,state)}</div>
         <div class="split">${score}${sub?tool('upload','补交或替换答卷','upload',val):''}</div>
@@ -465,7 +468,7 @@
     const mode=cfg.auto?'上传后自动调用 '+cfg.model+' 初评，确认前请遮挡个人信息。':cfg.key?
       '已配置 '+cfg.model+'。当前只在本机初评，可在上传后手动调用模型。':
       '当前使用本机评分。批改普通照片和手写试卷，请先连接视觉模型。';
-    return (!B.ready(j)?hint('请先补齐题目、参考答案和分值，再上传答卷。',link('job/'+j.id+'/questions','补充答案','pen','text'),'warn'):
+    return (!B.ready(j)?hint(B.scored(j)?'请先补齐题目、参考答案和分值，再上传答卷。':'请先补齐题目和参考答案，再上传答卷。',link('job/'+j.id+'/questions','补充答案','pen','text'),'warn'):
       hint(mode,link('settings',cfg.key?'批改设置':'连接模型','sparkles','text')))+
       panel('学生答卷',`<div class="toolbar">${chips(tabs,filter)}${search('搜索姓名或学号')}</div><div id="filtered">${studentList(j,query)}</div>`,
         button('roster','调整名单','users','text',j.id)+button('sheet','标准答题卡','scan','',j.id)+
@@ -478,7 +481,7 @@
     if (!j) return;
     const c=B.counts(j), g=group(j.cid), tab=route[2]||'students';
     const tabs = [['students','学生答卷','users'],['questions','题目与答案','file'],['analysis','作业分析','chart']];
-    return head(j.title,(g?.name||'未关联班级')+' · '+j.date+' · '+(B.ready(j)?j.items.length+' 题，满分 '+B.full(j)+' 分':'评分标准待完善'),
+    return head(j.title,(g?.name||'未关联班级')+' · '+j.date+' · '+(B.ready(j)?(B.scored(j)?j.items.length+' 题，满分 '+B.full(j)+' 分':j.items.length+' 题 · 练习模式（等级评价）'):'评分标准待完善'),
       button('edit-job','编辑作业','pen','',j.id)+button('copy-job','复制作业','copy','',j.id)+button('archive',j.archived?'恢复作业':'归档','folder','',j.id))+
       (j.legacy?hint('来自旧版的真实记录。原系统未保存自定义答案键，请核对参考答案和原成绩后再确认。','','warn'):'')+
       (j.archived?hint('这份作业已归档，首页和待办不再显示，已复核成绩继续计入报告。'):'')+
@@ -494,8 +497,10 @@
       for (const s of B.roster(book,j)) {
         const sub=j.subs[s.id], state=B.status(j,sub);
         if (!sub || (filter!=='all'&&state!==filter) || !matches([s.name,s.number,group(j.cid).name,j.title].join(' '),q)) continue;
+        const ev=sub?B.evaluation(j,sub):null;
+        const grade=B.complete(j,sub)?(ev.practice?ev.level+' · '+pct(ev.rate):B.total(j,sub)+' / '+B.full(j)):'—';
         rows.push(td([person(s),esc(group(j.cid).name),link('job/'+j.id,j.title,'','text'),context.gradeBadge(sub,state),
-          B.complete(j,sub)?B.total(j,sub)+' / '+B.full(j):'—',state==='waiting'?link('job/'+j.id+'/questions','补充答案','','text'):link('review/'+j.id+'/'+s.id,state==='done'?'查看批改':state==='review'?'去复核':'去批改','','text')]));
+          grade,state==='waiting'?link('job/'+j.id+'/questions','补充答案','','text'):link('review/'+j.id+'/'+s.id,state==='done'?'查看批改':state==='review'?'去复核':'去批改','','text')]));
       }
     }
     return rows.length?table(['学生','班级','作业','状态','得分','操作'],rows.join('')):

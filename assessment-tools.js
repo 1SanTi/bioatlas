@@ -17,7 +17,7 @@ window.BioTools=function(ctx){
         ${field('model','模型 ID（不要填密钥名称）',c.model,'placeholder="填写服务商提供的视觉模型 ID"')}
         ${field('key','API Key（保存在本机浏览器）','','type="password" autocomplete="off" placeholder="请使用受限密钥或自管网关"')}
         <strong>批改关注点</strong><div class="actions">${AI.dimensions.map(d=>check('dims',d,c.dims.includes(d),'value="'+d+'"')).join('')}</div>
-        ${check('auto','上传后自动发送答卷给模型进行初评',c.auto)}
+        ${check('auto','自动批改：上传后自动调用模型初评（无需逐份确认）',c.auto)}
         ${hint('开启后会发送试题、评分标准、学生作答及原卷影像。请先确认授权并遮挡个人信息，教师复核后才计入报告。','','warn')}
         <div class="actions">${button('test-ai','测试连接','sparkles')}${button('test-grade','样题批改','pen')}${button('test-vision','图片测试','scan')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div><div id="ai-result" role="status" hidden></div></form>`,
         tag(c.auto?'自动批改已开启':c.key?'手动调用':'仅本机',c.auto?'green':'gray'))}

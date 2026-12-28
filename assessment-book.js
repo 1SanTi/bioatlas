@@ -13,11 +13,11 @@
   const empty = () => ({version:1, revision:0, classes:[], jobs:[]});
   const classroom = (name, grade) => ({id:id(), name, grade, students:[], created:now()});
   const active = group => group?.students.filter(s => !s.inactive) || [];
-  const job = (title, group, date = day()) => ({
-    id:id(), title, date, cid:group?.id || '', roster:active(group).map(s => s.id),
-    created:now(), updated:now(), items:[], materials:[], subs:{}
+  const job = (title, group, date = day(), mode = 'practice') => ({
+    id:id(), title, date, cid:group?.id || '', mode:mode === 'exam' ? 'exam' : 'practice',
+    roster:active(group).map(s => s.id), created:now(), updated:now(), items:[], materials:[], subs:{}
   });
-  const question = data => ({id:id(), kind:'choice', topic:'', prompt:'', ref:'', criteria:'', max:2, ...data});
+  const question = data => ({id:id(), kind:'choice', topic:'', prompt:'', ref:'', criteria:'', max:0, ...data});
   const submission = (text, files = []) => ({
     id:id(), submittedAt:now(), text, files, marks:{}, reviewedAt:'', note:'', error:''
   });
@@ -87,14 +87,39 @@
     return ''; // 同名、冲突和不确定的文件交给教师分配
   }
 
-  const full = j => sum(j.items.map(q => q.max));
+  // 分值选填：未设置分值的题目按练习处理，每题有效满分 1，用于等级评价。
+  const hasMax = q => { const n = Number(q?.max ?? 0); return Number.isFinite(n) && n > 0; };
+  const maxOf = q => hasMax(q) ? Number(q.max) : 1;
+  const jobMode = j => j?.mode === 'exam' ? 'exam' : j?.mode === 'practice' ? 'practice' : (j?.items?.some(hasMax) ? 'exam' : 'practice');
+  const scored = j => jobMode(j) === 'exam';
+  const full = j => sum(j.items.map(maxOf));
+  const validMax = q => { const n = Number(q?.max ?? 0); return Number.isFinite(n) && n >= 0; };
   const ready = j => j.items.length > 0 && j.items.every(q =>
-    Number.isFinite(q.max) && q.max > 0 && (q.kind === 'choice' ? /^[A-D]$/.test(q.ref) : !!trim(q.ref || q.criteria)));
-  const hasScore = (q, m) => Number.isFinite(m?.score) && m.score >= 0 && m.score <= q.max &&
-    (q.kind !== 'choice' || (!!m.answer && m.score === (m.answer === q.ref ? q.max : 0)));
+    validMax(q) && (jobMode(j) !== 'exam' || hasMax(q)) &&
+    (q.kind === 'choice' ? /^[A-D]$/.test(q.ref) : !!trim(q.ref || q.criteria)));
+  const hasScore = (q, m) => {
+    const max = maxOf(q);
+    return Number.isFinite(m?.score) && m.score >= 0 && m.score <= max &&
+      (q.kind !== 'choice' || (!!m.answer && m.score === (m.answer === q.ref ? max : 0)));
+  };
   const complete = (j, sub) => !!sub && ready(j) && j.items.every(q => hasScore(q, sub.marks[q.id]));
   const reviewed = (j, sub) => !!sub?.reviewedAt && complete(j, sub);
   const total = (j, sub) => sum(j.items.map(q => hasScore(q, sub?.marks[q.id]) ? sub.marks[q.id].score : 0));
+  // 练习四档：全对优，≥80% 良，≥60% 合格，<60% 不合格。
+  function level(total, max) {
+    if (!Number.isFinite(total) || !Number.isFinite(max) || max <= 0) return {label:'—', tone:'gray'};
+    const ratio = total / max;
+    if (ratio >= 1 - 1e-9) return {label:'优', tone:'green'};
+    if (ratio >= .8 - 1e-9) return {label:'良', tone:'blue'};
+    if (ratio >= .6 - 1e-9) return {label:'合格', tone:'gold'};
+    return {label:'不合格', tone:'red'};
+  }
+  function evaluation(j, sub) {
+    const practice = !scored(j), max = full(j), totalScore = total(j, sub);
+    const judged = sub ? j.items.filter(q => hasScore(q, sub.marks?.[q.id])).length : 0;
+    const lvl = level(totalScore, max);
+    return {practice, total:totalScore, max, rate:rate(totalScore, max), judged, level:lvl.label, tone:lvl.tone};
+  }
   const results = j => j.roster.filter(sid => reviewed(j, j.subs[sid]));
   const status = (j, sub) => !sub ? 'missing' : reviewed(j, sub) ? 'done' :
     !ready(j) ? 'waiting' : complete(j, sub) ? 'review' : 'grade';
@@ -133,20 +158,22 @@
   }
   function mark(q, answer, source = '本地', confidence = null) {
     let value = trim(answer), score = null, note = '';
+    const max = maxOf(q);
     if (q.kind === 'choice') {
       value = value.normalize('NFKC').toUpperCase();
       if (!['A','B','C','D','空白','多选'].includes(value)) value = '';
-      if (value && q.ref) score = value === q.ref ? q.max : 0;
+      if (value && q.ref) score = value === q.ref ? max : 0;
     } else if (value) {
       if (value === '空白') score = 0;
       else if (value.replace(/\s/g, '') === q.ref.replace(/\s/g, '')) {
-        score = q.max;
+        score = max;
         note = '与参考答案一致，请核对原卷。';
       } else {
         const keys = [...new Set((q.criteria || '').split(/[、,，;；\n]+/).map(trim).filter(Boolean))];
         if (keys.length) {
           const hits = keys.filter(k => value.includes(k));
-          score = round(q.max * hits.length / keys.length);
+          const fraction = hits.length / keys.length;
+          score = hasMax(q) ? round(max * fraction) : (hits.length ? .5 : 0);
           note = `命中 ${hits.length} / ${keys.length} 个关键词，请核对含义和表述。`;
         }
       }
@@ -217,7 +244,7 @@
       .map(j => {
         const sub = j.subs[sid], score = total(j, sub), max = full(j);
         return {j, sub, score, max, rate:rate(score, max), questions:j.items.map((q,i) =>
-          ({j, q, n:i+1, earned:sub.marks[q.id].score, possible:q.max, mark:sub.marks[q.id]}))};
+          ({j, q, n:i+1, earned:sub.marks[q.id].score, possible:maxOf(q), mark:sub.marks[q.id]}))};
       });
   }
   function migrate(records, sampleItems) {
@@ -250,8 +277,9 @@
     return book;
   }
   const api = {id, now, day, round, sum, mean, rate, trim, norm, empty, classroom, active, job, question, submission,
-    findClass, findJob, roster, addStudents, parseRoster, matchFile, full, ready, hasScore, complete, reviewed, total,
-    results, status, counts, parseAnswers, mark, localGrade, replaceItems, stats, topics, history, migrate};
+    findClass, findJob, roster, addStudents, parseRoster, matchFile, hasMax, maxOf, jobMode, scored, full, ready, hasScore, complete,
+    reviewed, total, level, evaluation, results, status, counts, parseAnswers, mark, localGrade, replaceItems, stats, topics,
+    history, migrate};
   if (typeof module === 'object') module.exports = api;
   else window.BioBook = api;
 })();

@@ -23,11 +23,13 @@
     return `<div class="bar-list">${items.map(t=>`<div><div class="bar-copy"><b>${esc(t.name)}</b><small>${t.count} 题</small><strong>${pct(t.rate)}</strong></div>
       ${meter(t.rate,t.rate<60?'amber':'')}</div>`).join('')}</div>`;
   }
-  function distribution(scores,max) {
-    return `<div class="distribution">${[[0,60],[60,70],[70,80],[80,90],[90,101]].map(([a,b]) => {
+  function distribution(scores,max,practice=false) {
+    const bins = practice ? [[0,60,'低于60%'],[60,80,'60–80%'],[80,100,'80–100%'],[100,101,'全对']]
+      : [[0,60,'低于60%'],[60,70,'60–70%'],[70,80,'70–80%'],[80,90,'80–90%'],[90,101,'≥90%']];
+    return `<div class="distribution">${bins.map(([a,b,label]) => {
       const n = scores.filter(s=>s*100>=max*a && s*100<max*b).length;
-      return `<div><div class="bar-col"><i style="height:${B.rate(n,scores.length)}%"><b>${n}</b></i></div><small>${!a?'低于60%':b>100?'≥90%':a+'–'+b+'%'}</small></div>`;
-    }).join('')}</div><p class="fine">按得分率分组，区间包含下限。共 ${scores.length} 份已复核答卷。</p>`;
+      return `<div><div class="bar-col"><i style="height:${B.rate(n,scores.length)}%"><b>${n}</b></i></div><small>${label}</small></div>`;
+    }).join('')}</div><p class="fine">${practice?'按正确率分为优（全对）、良（≥80%）、合格（≥60%）、不合格（<60%）四档。':'按得分率分组，区间包含下限。'}共 ${scores.length} 份已复核答卷。</p>`;
   }
   function weak(items, personal=false) {
     if (!items.length) return '';
@@ -41,22 +43,30 @@
     }).join('')}</div>`;
   }
   function questionTable(questions) {
-    return table(['题号','考查内容','满分','平均分','得分率','参考答案 / 评分要点'],questions.map(({q,n,rate,earned,possible}) =>
-      td([String(n),esc(q.topic || q.prompt || (q.kind==='choice'?'单选题':'非选择题')),q.max,
-        number(earned / (possible/q.max)),tag(pct(rate),rate<60?'gold':'green'),esc(q.ref || q.criteria)])).join(''),'item-stats');
+    return table(['题号','考查内容','满分','平均分','得分率','参考答案 / 评分要点'],questions.map(({q,n,rate,earned,possible}) => {
+      const max=B.maxOf(q);
+      return td([String(n),esc(q.topic || q.prompt || (q.kind==='choice'?'单选题':'非选择题')),max,
+        number(earned / (possible/max)),tag(pct(rate),rate<60?'gold':'green'),esc(q.ref || q.criteria)]);
+    }).join(''),'item-stats');
   }
   function report(book,j) {
-    const s = B.stats(j), c = B.counts(j);
+    const s = B.stats(j), c = B.counts(j), practice=!B.scored(j);
     if (!s.ids.length) return panel('作业分析', empty('chart','还没有已复核的成绩','教师确认后，这里会显示本次作业的分数分布、逐题得分率和知识点分析。',link('job/'+j.id,'查看答卷','file','primary')));
     const students = B.roster(book,j).filter(p=>s.ids.includes(p.id));
+    const levels = students.map(p=>B.level(B.total(j,j.subs[p.id]),s.max));
+    const good = levels.filter(l=>l.label==='优'||l.label==='良').length, pass = levels.filter(l=>l.label!=='不合格').length;
     return `<div class="report">
       ${caption('本次作业报告',button('csv','成绩表','download','',j.id)+button('json','导出 JSON','','',j.id)+button('print','打印报告','printer','',j.id)+button('lesson','课堂讲评','play','primary',j.id))}
-      <p class="sub">${esc(B.findClass(book,j.cid)?.name)} · ${esc(j.title)} · ${esc(j.date)} · 满分 ${s.max} 分 · 已复核 ${s.ids.length}/${c.all} 人</p>
-      ${metrics([['平均分',number(s.avg)],['最高分',s.high],['及格率',pct(s.pass)],['标准差',number(s.std)]])}
-      <div class="grid-2">${panel('分数分布',distribution(s.scores,s.max))}${panel('知识点得分率',bars(B.topics(s.questions)))}</div>
+      <p class="sub">${esc(B.findClass(book,j.cid)?.name)} · ${esc(j.title)} · ${esc(j.date)} · ${practice?'练习模式（按等级评价）':'满分 '+s.max+' 分'} · 已复核 ${s.ids.length}/${c.all} 人</p>
+      ${practice?metrics([['平均正确率',pct(B.mean(s.scores.map(x=>B.rate(x,s.max))))],['优',levels.filter(l=>l.label==='优').length+' 人'],['良及以上',pct(B.rate(good,s.ids.length))],['合格及以上',pct(B.rate(pass,s.ids.length))]])
+        :metrics([['平均分',number(s.avg)],['最高分',s.high],['及格率',pct(s.pass)],['标准差',number(s.std)]])}
+      <div class="grid-2">${panel(practice?'等级分布':'分数分布',distribution(s.scores,s.max,practice))}${panel('知识点得分率',bars(B.topics(s.questions)))}</div>
       ${panel('优先讲评',weak(s.questions))}
       ${panel('逐题分析',questionTable(s.questions))}
-      ${panel('已复核成绩',table(['学生','总分','得分率','复核日期',''],students.map(p=>{
+      ${panel('已复核成绩',practice?table(['学生','正确率','等级','复核日期',''],students.map(p=>{
+        const sub = j.subs[p.id], ev = B.evaluation(j,sub);
+        return td([person(p),pct(B.rate(ev.total,ev.max)),tag(ev.level,ev.tone),U.date(sub.reviewedAt),link('review/'+j.id+'/'+p.id,'查看批改','','text')]);
+      }).join('')):table(['学生','总分','得分率','复核日期',''],students.map(p=>{
         const sub = j.subs[p.id], score = B.total(j,sub);
         return td([person(p),score+' / '+s.max,pct(B.rate(score,s.max)),U.date(sub.reviewedAt),link('review/'+j.id+'/'+p.id,'查看批改','','text')]);
       }).join('')))}
@@ -106,8 +116,8 @@
       <div class="grid-2">${panel('得分率趋势',trend(rows,'个人历次作业得分率')+(rows.length===1?'<p class="fine">完成第二份作业后即可比较变化。</p>':''))}
       ${panel('知识点得分率',bars(B.topics(questions)))}</div>
       ${panel('建议复习',weak(questions,true))}
-      ${panel('历次作业',table(['作业日期','作业','分数','得分率','教师评语',''],[...rows].reverse().map(r=>td([esc(r.j.date),esc(r.j.title),r.score+' / '+r.max,pct(r.rate),esc(r.sub.note || '—'),link('review/'+r.j.id+'/'+s.id,'查看','','text')])).join('')))}
-      ${mistakes.length?panel('错题与失分记录',table(['作业','题号与内容','原作答','参考要点','得分'],mistakes.map(({j,n,q,earned,mark})=>td([esc(j.title),esc(n+' · '+(q.topic||q.prompt||'未标注')),esc(mark.answer||'见原卷'),esc(q.ref||q.criteria),earned+' / '+q.max])).join(''))):''}
+      ${panel('历次作业',table(['作业日期','作业','成绩','得分率','教师评语',''],[...rows].reverse().map(r=>td([esc(r.j.date),esc(r.j.title),B.scored(r.j)?r.score+' / '+r.max:B.level(r.score,r.max).label,pct(r.rate),esc(r.sub.note || '—'),link('review/'+r.j.id+'/'+s.id,'查看','','text')])).join('')))}
+      ${mistakes.length?panel('错题与失分记录',table(['作业','题号与内容','原作答','参考要点','得分'],mistakes.map(({j,n,q,earned,mark})=>td([esc(j.title),esc(n+' · '+(q.topic||q.prompt||'未标注')),esc(mark.answer||'见原卷'),esc(q.ref||q.criteria),earned+' / '+B.maxOf(q)])).join(''))):''}
     </div>`;
   }
   function exportGrowth(book,cid,sid,period) {
@@ -119,15 +129,17 @@
     const group = B.findClass(book,j.cid), stats = B.stats(j);
     const records = B.roster(book,j).map(s=>{
       const sub = j.subs[s.id], state = B.status(j,sub), done = state === 'done';
-      return {number:s.number,name:s.name,status:statusMap[state][0],score:done?B.total(j,sub):null,
+      const score=done?B.total(j,sub):null;
+      return {number:s.number,name:s.name,status:statusMap[state][0],score,level:done?B.level(score,stats.max).label:null,
         reviewedAt:done?sub.reviewedAt:'',note:done?sub.note:'',marks:done?j.items.map(q=>sub.marks[q.id]):[]};
     });
+    const practice=!B.scored(j);
     if (json) return download(j.title+'-作业分析.json',JSON.stringify({
-      class:group?.name, title:j.title, date:j.date, full:stats.max, average:stats.avg, pass:stats.pass,
+      mode:B.jobMode(j), class:group?.name, title:j.title, date:j.date, full:stats.max, average:stats.avg, pass:stats.pass,
       questions:stats.questions, topics:B.topics(stats.questions), records
     },null,2));
-    csv(j.title+'-成绩表',[['学号','姓名','状态','得分','满分','复核时间','评语',...j.items.map((_,i)=>'第'+(i+1)+'题')],
-      ...records.map(r=>[r.number,r.name,r.status,r.score,stats.max,r.reviewedAt,r.note,...j.items.map((_,i)=>r.marks[i]?.score)])]);
+    csv(j.title+'-成绩表',[['学号','姓名','状态','得分','满分',...(practice?['等级']:[]),'复核时间','评语',...j.items.map((_,i)=>'第'+(i+1)+'题')],
+      ...records.map(r=>[r.number,r.name,r.status,r.score,stats.max,...(practice?[r.level]:[]),r.reviewedAt,r.note,...j.items.map((_,i)=>r.marks[i]?.score)])]);
   }
   function lesson(j) {
     const stats = B.stats(j);

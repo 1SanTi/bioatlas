@@ -110,7 +110,7 @@ window.BioWorkflow = function (ctx) {
   }
   function enqueue(jid,sids,mode='auto'){
     const j=job(jid),cfg=AI.config();
-    if(!B.ready(j))throw Error('请先补齐题目、参考答案和分值。');
+    if(!B.ready(j))throw Error(B.jobMode(j)==='exam'?'请先补齐题目、参考答案和分值。':'请先补齐题目和参考答案。');
     const remote=mode==='ai'||(mode==='auto'&&cfg.auto);
     if(remote)AI.validate(cfg);
     const questions=JSON.stringify(j.items);
@@ -144,15 +144,10 @@ window.BioWorkflow = function (ctx) {
     const j=job(id), cfg=AI.config(), pending=Object.keys(j.subs).filter(sid=>!ctx.pending(j.subs[sid])&&!B.reviewed(j,j.subs[sid]));
     if (!B.ready(j)) return go('job/'+id+'/questions');
     if(!pending.length)return notify('答卷已在队列中或已复核。');
-    dialog('批量批改',`<p>本次处理 ${pending.length} 份未复核答卷，保留已确认的成绩和教师手动评分。</p>`+
-      select('method','批改方式',option('local','仅本机识别与规则评分',cfg.auto?'':'local')+option('ai','本地识别 + AI 批改',cfg.auto?'ai':''))+
-      hint(configReady(cfg)?'使用 AI 时，作答文字、答卷影像和评分标准会发送至 '+new URL(cfg.endpoint).host+'。请先遮挡身份信息。':'本机可独立处理标准答题卡和文字答案。若要批改普通照片，请配置视觉模型。',link('settings','AI 设置','','text')),
-      '开始批改',async d=>{
-        const method=d.get('method');
-        if (method==='ai') AI.validate(cfg);
-        close();
-        enqueue(j.id,pending,method);
-      });
+    const remote=configReady(cfg);
+    if(remote)AI.validate(cfg);
+    enqueue(j.id,pending,remote?'ai':'local');
+    notify('已开始在后台批改 '+pending.length+' 份答卷，可继续其他操作。');
   };
   actions['choose-upload']=()=>{
     const list=updated(ctx.book.jobs.filter(j=>!j.archived));
@@ -282,17 +277,32 @@ window.BioWorkflow = function (ctx) {
       });
   };
 
-  function markRow(q,i,m){
+  function markRow(q,i,m,j){
     const value=m?.answer||'', score=m?.score??'';
-    const choice=q.kind==='choice';
+    const choice=q.kind==='choice', practice=!B.scored(j), max=B.maxOf(q);
     const answer=choice?select('answer','学生作答',option('','待识别')+['A','B','C','D','空白','多选'].map(a=>option(a,a,value)).join('')):
       area('answer','学生作答',value,'rows="2" placeholder="对照原件补录"');
     return `<section class="mark" data-mark="${i}">
       <div class="split"><strong>第 ${i+1} 题 · ${esc(q.topic||(choice?'单选题':'填空 / 解答'))}</strong>
       ${tag((m?.source||'待批改')+(m?.confidence!=null?' · 置信度 '+Math.round(m.confidence*100)+'%':''),m?.source==='AI'?'purple':m?.confidence<.7&&m?.confidence!=null?'gold':'gray')}</div>
       ${q.paper?ctx.sourceLink(q):''}<p class="preserve">${esc(q.prompt)}</p><p class="key">参考答案　${esc(q.ref||q.criteria)}</p>
-      <div class="mark-fields">${answer}${field('score','得分 / '+q.max,score,'type="number" step="0.01" min="0" max="'+q.max+'" '+(choice?'readonly':''))}</div>
+      <div class="mark-fields">${answer}${field('score',practice?'得分（对 1 / 半对 0.5 / 错 0）':'得分 / '+max,score,'type="number" step="0.01" min="0" max="'+max+'" '+(choice&&!practice?'readonly':''))}</div>
       ${field('note','逐题评语',m?.note,'placeholder="记录采分点或订正建议"')}</section>`;
+  }
+  function totalText(j,sub){
+    const ev=B.evaluation(j,sub);
+    if(ev.practice)return '练习评价：'+(ev.judged?ev.level:'待评');
+    return '已评 '+ev.total+' / '+ev.max+' 分';
+  }
+  function uiSub(j){
+    const marks={};
+    for(const row of $$('.mark')){
+      const q=j.items[row.dataset.mark];
+      if(!q)continue;
+      const v=$('[name=score]',row).value;
+      marks[q.id]={answer:$('[name=answer]',row).value,score:v===''?null:Number(v)};
+    }
+    return {marks};
   }
   function drawPins(sheet,j,sub,index){
     j.items.forEach((q,i)=>{
@@ -304,7 +314,7 @@ window.BioWorkflow = function (ctx) {
       b.style.top=Math.max(3,Math.min(97,pos.y/10))+'%';
       b.dataset.do='jump-mark';b.dataset.val=i;
       b.title='查看第 '+(i+1)+' 题';
-      showScore(b,m.score,q.max);
+      showScore(b,m.score,B.maxOf(q));
       sheet.append(b);
     });
   }
@@ -362,14 +372,14 @@ window.BioWorkflow = function (ctx) {
   views.review=()=>{
     const [,jid,sid]=ctx.route, j=job(jid), sub=j?.subs[sid];
     if(!sub)return;
-    const s=student(j,sid), val=jid+'/'+sid, done=B.reviewed(j,sub);
+    const s=student(j,sid), val=jid+'/'+sid, done=B.reviewed(j,sub), practice=!B.scored(j);
     const pins=Object.values(sub.marks).some(m=>m.position);
     ctx.mounted=()=>showOriginal(sub);
     return head(s.name+' · '+s.number,group(j.cid).name+' / '+j.title,
       link('job/'+jid,'返回作业','back')+button('upload','补交或替换','upload','',val)+button('reassign','更正归属','user','',val)+
       tool('delete-sub','移除本次答卷','trash',val,'danger'))+
       (sub.error&&!ctx.pending(sub)?hint(sub.error,'','warn'):'')+
-      (!B.ready(j)?hint('请先完善参考答案和分值。',link('job/'+jid+'/questions','编辑评分标准','pen','text'),'warn'):'')+
+      (!B.ready(j)?hint(practice?'请先完善参考答案。':'请先完善参考答案和分值。',link('job/'+jid+'/questions','编辑评分标准','pen','text'),'warn'):'')+
       `<div class="review-grid">${panel('学生原卷',
         (sub.files.length?`<details class="review-files"><summary>原件下载 · ${sub.files.length} 个文件</summary><div>
           ${sub.files.map(f=>fileLine(f,tool('download-file','下载原件','download',f.id))).join('')}</div></details>`:'')+
@@ -380,10 +390,10 @@ window.BioWorkflow = function (ctx) {
           button('zoom','100%','','text','0','title="适合宽度" aria-label="适合宽度"')+
           button('zoom','＋','','text','25','aria-label="放大"')+'</div>'+
           (document.fullscreenEnabled?button('full-paper','全屏','scan','text'):''):''),'viewer')}
-      ${panel('逐题复核',j.items.map((q,i)=>markRow(q,i,sub.marks[q.id])).join('')+
+      ${panel('逐题复核',j.items.map((q,i)=>markRow(q,i,sub.marks[q.id],j)).join('')+
         area('comment','教师总评',sub.note,'rows="3"'),ctx.gradeBadge(sub,B.status(j,sub))+
         (!done?button('grade-one','AI 批改','sparkles','outline',val):''),'mark-list')}</div>
-      <div class="commit"><strong id="score-total">已评 ${B.total(j,sub)} / ${B.full(j)} 分</strong><div class="actions">
+      <div class="commit"><strong id="score-total">${totalText(j,sub)}</strong><div class="actions">
         ${button('save-review','暂存评分')}${button('confirm-review','确认复核','check','primary')}${button('confirm-review','确认并下一份','next','outline','next')}</div></div>`;
   };
   actions.zoom=step=>zoomAt(Number(step));
@@ -430,8 +440,8 @@ window.BioWorkflow = function (ctx) {
       $('[name=note]',row).value=m.note;
     }
     const pin=$$('.grade-pin').find(b=>b.dataset.val===row.dataset.mark);
-    if(pin)showScore(pin,$('[name=score]',row).value===''?null:Number($('[name=score]',row).value),q.max);
-    $('#score-total').textContent='已评 '+B.sum($$('.mark [name=score]').map(x=>Number(x.value)))+' / '+B.full(j)+' 分';
+    if(pin)showScore(pin,$('[name=score]',row).value===''?null:Number($('[name=score]',row).value),B.maxOf(q));
+    $('#score-total').textContent=totalText(j,uiSub(j));
   });
   actions['grade-one']=async val=>{
     if(ctx.dirty)throw Error('请先暂存已修改的评分。');
@@ -439,10 +449,10 @@ window.BioWorkflow = function (ctx) {
     if(ctx.pending(job(jid).subs[sid]))return notify('答卷已在队列中。');
     if(!cfg.key)return dialog('连接批改模型',hint('请先设置支持图片的模型和 API Key。保存后可从智能批改返回。',link('settings','去设置','settings','primary')));
     AI.validate(cfg);
-    if(!confirm('将此份答卷、题目和评分标准发送给 '+new URL(cfg.endpoint).host+'。请确认已遮挡个人信息。'))return;
     enqueue(jid,[sid],'ai');
     const label=$('.mark-list .caption .tag');
     if(label)label.outerHTML=tag('批改中','purple');
+    notify('已在后台开始批改，可继续其他操作。');
   };
   function nextReview(id,exclude){
     const j=job(id), ids=j.roster.filter(sid=>sid!==exclude&&j.subs[sid]&&!B.reviewed(j,j.subs[sid]));
@@ -453,7 +463,7 @@ window.BioWorkflow = function (ctx) {
   actions['next-review']=id=>nextReview(id);
   async function saveReview(final,next){
     const j=job(), sid=ctx.route[2], sub=structuredClone(j.subs[sid]);
-    if(!B.ready(j))throw Error('请先完善评分标准。');
+    if(!B.ready(j))throw Error(B.jobMode(j)==='exam'?'请先完善参考答案和分值。':'请先完善参考答案。');
     if(!final&&B.reviewed(j,sub)&&!confirm('暂存将撤回复核，成绩暂时移出报告。继续吗？'))return;
     for(const row of $$('.mark')){
       const q=j.items[row.dataset.mark], score=$('[name=score]',row);

@@ -88,7 +88,7 @@
     const abort = () => controller.abort();
     if (signal?.aborted) throw Error('已取消批改');
     signal?.addEventListener('abort',abort,{once:true});
-    const timer = setTimeout(abort,90000);
+    const timer = setTimeout(abort,120000);
     try {
       const res = await fetch(url(c), {method:'POST', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
         signal:controller.signal, headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.key}, body:JSON.stringify(body)});
@@ -131,8 +131,14 @@
       const content = Media.isText(f) ? await Media.text(await Store.blob(f),f.type) : ranges.get(f.id);
       materials.push({role:f.role === 'key' ? '参考答案与评分标准' : '题目', content});
     }
-    const out = await request(c,'依原题顺序提取题干、知识点、分值和给定的参考答案。不要猜测答案，缺少的字段留空。' +
-      '单选仅限 A 到 D，其他题为 text。criteria 只写用顿号分隔的关键词。返回 {"items":[{"kind":"choice 或 text","prompt":"","topic":"","max":2,"ref":"","criteria":""}]}。\n' +
+    const hasKey = files.some(f => f.role === 'key');
+    const guide = hasKey
+      ? '已提供参考答案资料：题目和参考答案必须以资料内容为准，按原题号对应，不得自行改写或推翻资料中的答案；仅补全资料中缺失的知识点和分值。'
+      : '只提供了试题资料，没有提供参考答案：请根据学科知识逐题写出准确、完整、可直接使用的参考答案，填入 ref；选择题给出唯一正确选项，非选择题给出完整答案或评分要点。';
+    const out = await request(c, guide +
+      '依原题顺序提取题干、补齐参考答案、知识点和分值。知识点 topic 请根据题目内容自动填写（如“细胞的结构”“光合作用”），不要留空。' +
+      '题型 kind：单选仅限 A 到 D，其他题为 text。分值 max 能判断时填写正整数，无法判断可留空或 0。' +
+      '非选择题可另给 criteria（用顿号分隔的关键词）。返回 {"items":[{"kind":"choice 或 text","prompt":"","topic":"","max":2,"ref":"","criteria":""}]}。\n' +
       JSON.stringify(materials),images,signal);
     if (!Array.isArray(out?.items) || !out.items.length || out.items.length > 200) throw Error('未能提取题目，请检查资料或手动录入。');
     return out.items.map(value => {
@@ -146,8 +152,9 @@
 
   async function grade(c, j, sub, signal) {
     if (!B.ready(j) || B.reviewed(j,sub)) return;
+    const practice = !B.scored(j);
     const questions = j.items.map((q,i) => ({n:i+1, type:q.kind, topic:q.topic, prompt:q.prompt, ref:q.ref,
-      criteria:q.criteria, max:q.max, answer:sub.marks[q.id]?.answer || ''}));
+      criteria:q.criteria, max:B.maxOf(q), answer:sub.marks[q.id]?.answer || ''}));
     const pending = questions.filter(({n,type}) => {
       const m = sub.marks[j.items[n-1].id];
       return m?.source !== '教师' && (type === 'text' || !m?.answer);
@@ -156,10 +163,13 @@
     const images = await imagesOf(sub.files);
     if (!images.length && !sub.text && !pending.some(q => q.answer)) throw Error('缺少可供识别的作答内容。');
     const locationHint = images.length ? '若可准确定位，请在对应 mark 中附加 position 对象，含 page（图片从 1 编号）、x、y（学生作答右侧，原点为左上角，宽高各归一为 1000）。不确定时省略 position。忽略纸面已有批改痕迹。' : '';
-    const result = await request(c, '请按原题号识别对应作答，并依据给定答案和满分逐题建议得分，简述采分与失分点。' +
+    const scoring = practice
+      ? '这是不设分值的练习作业，每题满分 1：请判定作答是否正确（1=正确，0.5=部分正确，0=错误），全对为优。'
+      : '请依据给定参考答案和满分逐题建议得分，简述采分与失分点。';
+    const result = await request(c, '请按原题号识别对应作答，' + scoring +
       '关注' + c.dims.join('、') + '。单选只输出 A、B、C、D、空白或多选，明确空白的试题写空白。看不清或缺失的题目必须省略，禁止猜测。' +
       locationHint+'返回 {"marks":[{"n":1,"answer":"原作答","score":数字,"note":"简评"}]}。\n' +
-      JSON.stringify({questions:pending, text:sub.text}),images,signal);
+      JSON.stringify({questions:pending, practice, text:sub.text}),images,signal);
     if (!Array.isArray(result?.marks)) throw Error('AI 返回的评分格式不正确，请重试或手动评分。');
     const seen = new Set(), changes = [];
     for (const m of result.marks) {
@@ -177,8 +187,10 @@
         next.position={page:pos.page,x:pos.x,y:pos.y};
       }
       if (q.kind === 'text') {
-        if (!Number.isFinite(m.score) || m.score < 0 || m.score > q.max) throw Error('AI 返回的分值超出范围，本次建议未采用。');
+        const max = B.maxOf(q);
+        if (!Number.isFinite(m.score) || m.score < 0 || m.score > max) throw Error('AI 返回的分值超出范围，本次建议未采用。');
         next.score = next.answer === '空白' ? 0 : B.round(m.score);
+        if (!B.hasMax(q)) next.score = next.score >= .85 ? 1 : next.score >= .45 ? .5 : 0;
       }
       next.note = B.trim(m.note).slice(0,500);
       if (B.hasScore(q,next)) changes.push([q.id,next]);

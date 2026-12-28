@@ -4,18 +4,28 @@ window.BioEditor = function(ctx) {
   const B=BioBook, AI=BioAI, Media=BioMedia;
   const {actions,views,inputs,changes,go,render,save,editJob,job,group,notify,dialog,close,run,setDirty}=ctx;
   const {$,$$,esc,button,link,tool,field,area,select,option,tag,head,panel,hint,classOptions,size}=BioUI;
-  let draft, editing;
+  let draft, editing, extracting;
   const fresh=cid=>B.job('',group(cid));
   const copyItem=q=>({...q,id:B.id()});
-  const ready=q=>!!q.prompt.trim() && B.ready({items:[q]}) && q.max===B.round(q.max);
+  const ready=q=>!!q && !!q.prompt.trim() && B.ready({mode:draft.mode,items:[q]}) && B.round(q.max)===q.max;
   const existing=()=>ctx.book.draft;
+  const xbar=document.createElement('aside');
+  xbar.id='extract-progress';xbar.hidden=true;
+  ctx.app.before(xbar);
+  function showExtract(text,busy=true){
+    if(!busy){xbar.hidden=true;xbar.replaceChildren();return;}
+    xbar.hidden=false;
+    xbar.innerHTML='<strong role="status">后台提取</strong><progress aria-label="提取进度"></progress><span>'+esc(text)+'</span>'+button('stop-extract','停止','','text');
+  }
+  actions['stop-extract']=()=>{extracting?.abort();};
   actions['new-job']=cid=>go('design'+(cid?'/'+cid:''));
-  actions['copy-job']=id=>start(job(id).items,job(id).title+'（副本）',job(id).cid);
-  function start(items,title,cid) {
+  actions['copy-job']=id=>{const src=job(id);return start(src.items,src.title+'（副本）',src.cid,src.mode||B.jobMode(src));};
+  function start(items,title,cid,mode='practice') {
     if (existing()&&!confirm('已有备题草稿。继续会替换原草稿，确定吗？')) return;
     const data=fresh(cid);
+    data.mode=mode==='exam'?'exam':'practice';
     data.title=title;
-    data.items=items.map(copyItem);
+    data.items=items.map(q=>{const c=copyItem(q);if(data.mode==='practice')c.max=0;return c;});
     return save(b=>{b.draft=data;}).then(()=>go('design'));
   }
   ctx.start=start;
@@ -31,21 +41,26 @@ window.BioEditor = function(ctx) {
     if (group(cid)&&cid!==draft.cid) { draft.cid=cid;setDirty(); }
     if (!group(draft.cid)) draft.cid='';
     editing=false;
+    if(!draft.mode) draft.mode=B.jobMode(draft);
+    if(draft.mode==='practice') draft.items.forEach(q=>{q.max=0;});
     if(!draft.items.length) draft.items=[B.question()];
-    return head('新建作业','先核对题目与答案。创建后，系统会按班级名单生成收卷列表。',
+    return head('新建作业','先核对题目与答案。练习模式按等级评价，考试模式按分值计分。',
       (existing()?button('discard-draft','清空草稿','trash','text danger'):'')+button('save-draft','保存草稿','folder'))+
       '<div class="steps"><b>1　班级与题目</b><span>2　上传答卷</span><span>3　AI 批改与复核</span><span>4　作业分析</span></div>'+
       panel('作业信息',`<div class="basic" id="prepare">${field('title','作业名称',draft.title,'maxlength="90" required placeholder="例如 第一单元 · 细胞的结构"')}
         ${select('cid','班级',classOptions(ctx.book,draft.cid,'选择班级'),'required')}
-        ${button('new-class','新建班级','plus','text')}${field('date','作业日期',draft.date,'type="date" min="1900-01-01" max="9999-12-31" required')}</div><div id="class-note"></div>`)+editor();
+        ${button('new-class','新建班级','plus','text')}${field('date','作业日期',draft.date,'type="date" min="1900-01-01" max="9999-12-31" required')}
+        ${select('mode','模式',option('practice','练习模式 · 等级评价',draft.mode)+option('exam','考试模式 · 按分值计分',draft.mode))}</div><div id="class-note"></div><div id="mode-note">${hint(draft.mode==='practice'?'练习模式：分值不必填写，按“优 / 良 / 合格 / 不合格”四档评价（全对优，≥80% 良，≥60% 合格，<60% 不合格）。':'考试模式：请为每题填写分值，按得分计分。')}</div>`)+editor();
   };
   ctx.questions=j=>{
     draft=structuredClone(j); editing=true;
+    draft.mode=B.jobMode(draft);
+    if(draft.mode==='practice')draft.items.forEach(q=>{q.max=0;});
     return editor();
   };
   function editor(){
     ctx.mounted=summary;
-    return panel('试题与参考答案',`<p class="sub">支持 Word（DOCX）、Excel（XLSX）、TXT、CSV、PDF 和图片。Office 文档提取正文或首张表，含插图请转成 PDF。</p>
+    return panel('试题与参考答案',`<p class="sub">支持 Word（DOCX）、Excel（XLSX）、TXT、CSV、PDF 和图片。Office 文档提取正文或首张表，含插图请转成 PDF。点击「AI 提取」会在后台自动提取题目、生成参考答案和知识点，有答案资料时以资料为准；结果可直接修改。</p>
       <div class="toolbar">${['题目','参考答案'].map((name,i)=>`<label class="btn">＋ 上传${name}<input type="file" hidden multiple accept="${Media.accept}" data-material="${i?'key':'paper'}"></label>`).join('')}
         ${button('extract','AI 提取题目与答案','sparkles','outline')}${link('settings','模型设置','settings','text')}</div>
       <div id="materials">${materials()}</div><div id="questions">${rows()}</div>
@@ -65,24 +80,37 @@ window.BioEditor = function(ctx) {
       <div class="q-fields">${select('kind','题型',option('choice','单选题',q.kind)+option('text','填空 / 解答',q.kind))}
       ${area('prompt','题目',q.prompt,'rows="2" placeholder="题干、选项或原卷题号说明"')}
       ${q.kind==='choice'?select('ref','参考答案',option('','请选择')+[...'ABCD'].map(v=>option(v,v,q.ref)).join('')):area('ref','参考答案',q.ref,'rows="2" placeholder="参考答案或评分要点"')}
-      ${field('max','分值',q.max||'','type="number" min="0.01" step="0.01" required')}
-      ${field('topic','知识点（选填）',q.topic,'placeholder="用于分析"')}</div>
+      ${draft.mode==='exam'?field('max','分值',q.max||'','type="number" min="0.01" step="0.01" required'):''}
+      ${field('topic','知识点（选填）',q.topic,'placeholder="AI 自动填写，可修改"')}</div>
       ${q.kind==='text'?field('criteria','本机评分关键词（选填，按命中比例初评）',q.criteria,'placeholder="多个关键词用顿号分隔"'):''}</section>`).join('');
   }
   function summary(){
     const n=draft.items.filter(ready).length;
     const count=B.active(group(draft.cid)).length;
-    if(!editing)$('#class-note').innerHTML=group(draft.cid)&&!count?hint('这个班还没有学生，可在这里直接导入名单。',button('import','导入名单','users','text',draft.cid),'warn'):'';
-    $('#summary').textContent=(editing?'':count+' 名学生 · ')+n+' / '+draft.items.length+' 题已填写 · 共 '+B.full(draft)+' 分';
+    if(!$('#summary'))return;
+    const note=$('#class-note');
+    if(note&&!editing)note.innerHTML=group(draft.cid)&&!count?hint('这个班还没有学生，可在这里直接导入名单。',button('import','导入名单','users','text',draft.cid),'warn'):'';
+    $('#summary').textContent=(editing?'':count+' 名学生 · ')+n+' / '+draft.items.length+' 题已填写 · '+(draft.mode==='practice'?'练习模式（等级评价）':'共 '+draft.items.reduce((a,q)=>a+(B.hasMax(q)?Number(q.max):0),0)+' 分');
   }
   function redraw(){
-    setDirty(); $('#questions').innerHTML=rows(); summary();
+    setDirty();
+    if($('#questions'))$('#questions').innerHTML=rows();
+    summary();
   }
   inputs.push(el=>{
+    if(!draft)return;
+    if(el.closest('#prepare')&&el.name==='mode'){
+      draft.mode=el.value==='exam'?'exam':'practice';
+      if(draft.mode==='practice')draft.items.forEach(q=>{q.max=0;});
+      redraw();
+      const note=$('#mode-note');
+      if(note)note.innerHTML=hint(draft.mode==='practice'?'练习模式：分值不必填写，按“优 / 良 / 合格 / 不合格”四档评价（全对优，≥80% 良，≥60% 合格，<60% 不合格）。':'考试模式：请为每题填写分值，按得分计分。');
+      return;
+    }
     const row=el.closest('.q-row');
     if(row){
       const q=draft.items[row.dataset.index];
-      q[el.name]=el.name==='max'?Number(el.value):el.value;
+      q[el.name]=el.name==='max'?(el.value===''?0:Number(el.value)):el.value;
       if(el.name==='kind'){q.ref=q.criteria='';redraw();return;}
       $('.tag',row).outerHTML=tag(ready(q)?'已填写':'待完善',ready(q)?'green':'gold');
     } else if(el.closest('#prepare')) draft[el.name]=el.value;
@@ -96,23 +124,31 @@ window.BioEditor = function(ctx) {
   actions['remove-q']=i=>{draft.items.splice(Number(i),1);redraw();};
   function append(items){
     if(draft.items.length===1 && !draft.items[0].prompt && !draft.items[0].ref && !draft.items[0].criteria && !draft.items[0].topic) draft.items=[];
-    draft.items.push(...items.map(copyItem));redraw();
+    draft.items.push(...items.map(q=>{const c=copyItem(q);if(draft.mode==='practice')c.max=0;return c;}));redraw();
   }
   actions.pick=()=>{
     const items=ctx.bank();
-    dialog('从题库添加',`<div class="choices">${items.map((q,i)=>BioUI.check('q',q.prompt+' · '+q.max+' 分',false,'value="'+i+'"')).join('')}</div>`,
+    dialog('从题库添加',`<div class="choices">${items.map((q,i)=>BioUI.check('q',q.prompt+(draft.mode==='practice'?'':' · '+q.max+' 分'),false,'value="'+i+'"')).join('')}</div>`,
       '添加所选试题',d=>{
         if(!d.has('q'))throw Error('请勾选试题。');
         append(d.getAll('q').map(i=>items[i])); close();
       });
   };
-  actions.bulk=()=>dialog('批量录题',hint('每行一题。依次填写题目、答案、分值、知识点（选填），用 | 或表格制表符分隔。单字母 A–D 自动识别为单选。')+
-    area('source','从 Excel 粘贴或直接输入','','rows="8" placeholder="控制遗传的结构是？ | 细胞核 | 3 | 细胞结构"'),'添加试题',d=>{
+  actions.bulk=()=>dialog('批量录题',hint('每行一题。依次填写题目、答案、分值（选填）、知识点（选填），用 | 或表格制表符分隔；练习模式可省略分值。单字母 A–D 自动识别为单选。')+
+    area('source','从 Excel 粘贴或直接输入','','rows="8" placeholder="控制遗传的结构是？ | 细胞核 | 3 | 细胞结构&#10;光合作用的场所是？ | 叶绿体 | | 细胞结构"'),'添加试题',d=>{
       const data=d.get('source').split(/\r?\n/).filter(x=>x.trim()).map((line,i)=>{
-        const parts=line.split(/[\t|｜]/).map(B.trim), [prompt,ref,v,topic='']=parts;
-        if(parts.length>4||!prompt||!ref||!Number.isFinite(+v)||+v<=0||B.round(+v)!==+v)throw Error('请检查第 '+(i+1)+' 行的题目、答案和分值。');
+        const parts=line.split(/[\t|｜]/).map(B.trim), [prompt,ref,v='',topic='']=parts;
+        if(parts.length>4||!prompt||!ref)throw Error('请检查第 '+(i+1)+' 行的题目和答案。');
+        let max=0, note=topic;
+        if(parts.length===4){
+          if(v!==''){const n=Number(v);if(!Number.isFinite(n)||n<=0||B.round(n)!==n)throw Error('请检查第 '+(i+1)+' 行的分值。');max=n;}
+        }else if(parts.length===3&&v!==''){
+          const n=Number(v);
+          if(Number.isFinite(n)){if(n<=0||B.round(n)!==n)throw Error('请检查第 '+(i+1)+' 行的分值。');max=n;}
+          else note=v;
+        }
         const choice=/^[A-D]$/i.test(ref);
-        return B.question({prompt,ref:choice?ref.toUpperCase():ref,max:+v,topic,kind:choice?'choice':'text'});
+        return B.question({prompt,ref:choice?ref.toUpperCase():ref,max:draft.mode==='practice'?0:max,topic:note,kind:choice?'choice':'text'});
       });
       if(!data.length)throw Error('请录入至少一道题。');
       append(data);close();
@@ -121,7 +157,8 @@ window.BioEditor = function(ctx) {
     if(editing) await editJob(draft.id,j=>{j.materials=draft.materials;},files);
     else {
       draft.roster=[];draft.updated=B.now();
-      if(draft.items.some(q=>q.max<0||!Number.isFinite(q.max)))throw Error('请核对分值，不能为负数。');
+      if(draft.mode==='practice')draft.items.forEach(q=>{q.max=0;});
+      if(draft.items.some(q=>!Number.isFinite(Number(q.max))||Number(q.max)<0||B.round(Number(q.max))!==Number(q.max)))throw Error('请核对分值，需为不小于 0 且最多两位小数的数字。');
       if(!/^\d{4}-\d\d-\d\d$/.test(draft.date))throw Error('请先填写作业日期。');
       await save(b=>{b.draft=structuredClone(draft);},files);
       setDirty(false);
@@ -181,13 +218,32 @@ window.BioEditor = function(ctx) {
     $('#materials').innerHTML=materials();
   };
   actions.extract=async()=>{
+    if(extracting)return notify('后台正在提取，请稍候。');
     if(!draft.materials.length)throw Error('请先上传试题或参考答案。');
     const cfg=AI.config();
     if(!cfg.key)throw Error('请先保存草稿，进入模型设置填写接口和本次会话密钥。');
     AI.validate(cfg);
-    if(!confirm('将所列资料发给 '+new URL(cfg.endpoint).host+' 提取题目，结果会追加到下方。请确认已遮挡个人信息。'))return;
-    const items=await run('正在提取试题和答案',signal=>AI.extract(cfg,draft.materials,signal));
-    append(items);notify('已追加 '+items.length+' 题，请核对题目、分值和答案。');
+    const ctrl=new AbortController(), wasEditing=editing, jobId=draft.id, materials=draft.materials;
+    extracting=ctrl;
+    showExtract('正在后台提取题目，并自动生成参考答案和知识点，可继续编辑或切换页面。');
+    try{
+      const items=await AI.extract(cfg,materials,ctrl.signal);
+      if(ctrl.signal.aborted)return;
+      if(draft.mode==='practice')items.forEach(q=>{q.max=0;});
+      append(items);
+      if(!wasEditing){
+        try{await persist();}catch(e){}
+      }else{
+        const current=job(jobId);
+        if(current&&!Object.keys(current.subs).length)await editJob(jobId,j=>{j.items=draft.items;j.mode=draft.mode;});
+      }
+      notify('已追加 '+items.length+' 题，答案和知识点已自动填入，请核对修改。');
+    }catch(e){
+      if(ctrl.signal.aborted)notify('已停止后台提取。');
+      else notify(e.message,true);
+    }finally{
+      if(extracting===ctrl){extracting=null;showExtract('',false);}
+    }
   };
   actions['go-papers']=async()=>{await persist();go('papers');};
   actions['save-draft']=async()=>{await persist();go('design',true);notify('已保存，可从「我的作业」继续备题。');};
@@ -203,23 +259,25 @@ window.BioEditor = function(ctx) {
       if(!B.active(g).length)throw Error('班级还没有学生。请先在作业信息中导入名单。');
     }
     if(!draft.items.length)throw Error('请至少录入一道题。');
+    if(draft.mode==='practice')draft.items.forEach(q=>{q.max=0;});
+    if(draft.items.some(q=>!Number.isFinite(Number(q.max))||Number(q.max)<0||B.round(Number(q.max))!==Number(q.max)))throw Error('请核对分值，需为不小于 0 且最多两位小数的数字。');
     const invalid=draft.items.findIndex(q=>!ready(q));
     if(invalid!==-1){
       $$('.q-row')[invalid].scrollIntoView({block:'center'});
-      throw Error('请补齐第 '+(invalid+1)+' 题的题目、参考答案或评分要点和正分值（最多两位小数）。');
+      throw Error('请补齐第 '+(invalid+1)+' 题的题目、参考答案或评分要点'+(draft.mode==='exam'?'和正分值（最多两位小数）。':'。'));
     }
     if(editing){
       const original=job(draft.id);
-      const changed=JSON.stringify(original.items)!==JSON.stringify(draft.items);
-      if(changed&&Object.keys(original.subs).length&&!confirm('调整评分标准可能使已有成绩需要重新复核。变动题目会重新计分，确定保存吗？'))return;
-      await editJob(draft.id,j=>B.replaceItems(j,draft.items));
+      const changed=JSON.stringify({mode:original.mode||B.jobMode(original),items:original.items})!==JSON.stringify({mode:draft.mode,items:draft.items});
+      if(changed&&Object.keys(original.subs).length&&!confirm('调整题目或评分标准可能使已有成绩需要重新复核。变动题目会重新计分，确定保存吗？'))return;
+      await editJob(draft.id,j=>{j.mode=draft.mode;B.replaceItems(j,draft.items);});
     }else{
-      const j=B.job(draft.title.trim(),g,draft.date);
+      const j=B.job(draft.title.trim(),g,draft.date,draft.mode);
       j.items=draft.items;j.materials=draft.materials;
       await save(b=>{b.jobs.unshift(j);delete b.draft;});
       draft=j;
     }
     setDirty(false);go('job/'+draft.id);
-    notify(editing?'已保存评分标准':'作业已创建，请按学生上传答卷。');
+    notify(editing?'已保存评分标准':(draft.mode==='practice'?'练习作业已创建，请按学生上传答卷。':'考试作业已创建，请按学生上传答卷。'));
   };
 };

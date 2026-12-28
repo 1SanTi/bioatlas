@@ -79,7 +79,7 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:4px;background:w
 .tag{border-radius:7px;padding:3px 9px;font-weight:550;font-size:12px;white-space:nowrap}
 .tile{border-radius:12px;width:43px;height:43px}.tile .ic{width:22px;height:22px}
 .green{background:#e1f6eb;color:#067851}.gold{background:#fff2d9;color:#a46308}.blue{background:#e7f1ff;color:#356fc0}
-.purple{background:#f1ecff;color:#7555c2}.teal{background:#def6f5;color:#137c84}
+.purple{background:#f1ecff;color:#7555c2}.teal{background:#def6f5;color:#137c84}.red{background:#fde8e7;color:#b03a2e}
 .stack,.report,.tasks,.bar-list,.grid-2,.home-grid,.cards,.student-grid,.settings-grid,.review-grid,.quick,.metrics,.basic,.mark-fields,.q-fields,.roster-grid{display:grid;gap:var(--gap);min-width:0}
 .home-grid,.settings-grid,.review-grid,.stack,.report,.grid-2{align-content:start}
 .home-grid,.settings-grid{grid-template-columns:minmax(0,1.7fr) minmax(325px,1fr);align-items:start}
@@ -195,7 +195,7 @@ textarea{resize:vertical;min-height:65px}
 #ai .actions{gap:15px}
 .steps{display:flex;align-items:center;justify-content:space-around;padding:15px;border-radius:13px;background:#e6f4ed;color:#557668;gap:14px}
 .steps b{color:var(--green)}
-.basic{grid-template-columns:1.5fr 1fr auto .86fr;gap:14px;align-items:end}
+.basic{grid-template-columns:1.5fr 1fr auto .86fr 1fr;gap:14px;align-items:end}
 .basic button{margin-bottom:4px}
 #plan-form .toolbar{margin-top:18px}#plan-form .btn{margin-left:auto}#blueprint .notice{margin-top:16px}
 .q-row{border-top:1px solid var(--line);padding:18px 0}
@@ -267,7 +267,7 @@ dialog::backdrop,#mask{background:#102e2566;backdrop-filter:blur(3px)}
  .nav-open #sidebar{transform:none;visibility:visible}
  #mask{position:fixed;inset:0;z-index:11}
  .icon-only.menu{display:inline-flex}
- .basic{grid-template-columns:1fr 1fr auto}.basic .field:first-child{grid-column:1/-1}.basic .field:last-child{grid-area:2/1}
+ .basic{grid-template-columns:1fr auto 1fr 1fr}.basic .field:first-child{grid-column:1/-1}
  .quick{grid-template-columns:repeat(3,1fr)}
  .quick .btn{padding:10px}
  .topbar{gap:10px}
@@ -312,7 +312,7 @@ dialog::backdrop,#mask{background:#102e2566;backdrop-filter:blur(3px)}
  .job-row .tile{display:none}
  .search{width:100%}
  .steps{display:grid;grid-template-columns:1fr 1fr;font-size:12px;gap:9px}
- .basic{grid-template-columns:1fr auto}.basic .field:last-child{grid-area:3/1/4/3}
+ .basic{grid-template-columns:1fr auto}
  .q-fields{gap:10px}
  .commit{padding:12px;gap:9px;bottom:4px;border-radius:12px;font-size:13px}
  .commit .actions{margin-left:auto}
