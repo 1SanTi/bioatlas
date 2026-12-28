@@ -51,6 +51,30 @@
       return cv;
     } finally { image.close(); }
   }
+  async function thumb(file, rotation = 0, size = 160) {
+    const image = await createImageBitmap(file);
+    try {
+      const deg = normRotation(rotation), swap = deg === 90 || deg === 270;
+      const outW = swap ? image.height : image.width, outH = swap ? image.width : image.height;
+      const scale = Math.min(1, size / Math.max(outW, outH));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(outW * scale));
+      cv.height = Math.max(1, Math.round(outH * scale));
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      if (deg) {
+        ctx.save();
+        ctx.translate(cv.width / 2, cv.height / 2);
+        ctx.rotate(deg * Math.PI / 180);
+        ctx.drawImage(image, -image.width * scale / 2, -image.height * scale / 2, image.width * scale, image.height * scale);
+        ctx.restore();
+      } else {
+        ctx.drawImage(image, 0, 0, cv.width, cv.height);
+      }
+      return cv;
+    } finally { image.close(); }
+  }
   async function* pages(file, type, limit = 1, start = 1, rotation = 0) {
     if (type !== 'application/pdf') {
       if (start <= 1) yield {canvas:await imageCanvas(file, rotation), page:1, count:1};
@@ -266,5 +290,5 @@
     if (document.fullscreenElement) { document.exitFullscreen(); return; }
     target.requestFullscreen?.();
   }
-  window.BioMedia = {panCanvas, zoomable, toggleFull, accept, isText, isImage, normRotation, fileInfo, text, pages, recognize, workbook};
+  window.BioMedia = {panCanvas, zoomable, toggleFull, accept, isText, isImage, normRotation, fileInfo, text, thumb, pages, recognize, workbook};
 })(BioBook, BioStore);

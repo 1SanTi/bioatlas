@@ -179,12 +179,13 @@ window.BioWorkflow = function (ctx) {
       catch (err) { fail(err); }
     };
   }
-  function fileLine(meta,actions='') {
-    return `<div class="file-line">${tile(isVisual(meta)?'file':'book','blue')}<div><b>${esc(meta.name)}</b><small>${size(meta.size)}${Media.isImage(meta)&&meta.rotation?' · 已旋转 '+meta.rotation+'°':''}</small></div>${actions}</div>`;
+  function fileLine(meta,actions='',opts={}) {
+    return `<div class="file-line">${opts.lead||tile(isVisual(meta)?'file':'book','blue')}<div><b>${esc(meta.name)}</b><small>${size(meta.size)}${Media.isImage(meta)&&meta.rotation?' · 已旋转 '+meta.rotation+'°':''}</small></div>${actions}</div>`;
   }
   function collect(entries,files,role) {
     const fresh=files.map(f=>({file:f,meta:Media.fileInfo(f,role)}));
-    entries.push(...fresh);
+    // 继续选择照片时让新加入的文件排在列表最上方，不用再滑到最底下找。
+    entries.unshift(...fresh);
     $('#modal-error').hidden=true;
     setModalDirty(true);
     return fresh;
@@ -221,19 +222,86 @@ window.BioWorkflow = function (ctx) {
         const texts=[prev?.text,typed];
         for (const entry of files.filter(f=>!isVisual(f.meta))) texts.push((await Media.text(entry.file,entry.meta.type)).trim());
         const text=texts.filter(Boolean).join('\n');
-        const metas=[...prev?.files||[],...files.map(f=>f.meta)];
+        const metas=prev ? [...files.map(f=>f.meta),...prev.files] : files.map(f=>f.meta);
         if (!text&&!metas.some(isVisual)) throw Error('发现空白文字答卷，请检查文件。');
         subs[key]=B.submission(text,metas);
       }
       await editJob(j.id,target=>Object.assign(target.subs,subs),blobs);
       for(const id of overwrites)cancel(j.subs[id]);
       afterUpload(j.id,Object.keys(subs));
-    },{wide:current?'':'wide'});
+    },{wide:current?'':'wide',cleanup:()=>closeEntryPreview()});
+    let thumbRun=0, previewRun=0, preview=null;
+    function closeEntryPreview(){
+      previewRun++;
+      if(preview){try{preview.close();}catch{}preview.remove();preview=null;}
+    }
+    function thumbLead(i){
+      return `<button type="button" class="file-thumb" data-do="preview-entry" data-val="${i}" aria-label="放大预览 ${esc(entries[i].meta.name)}" title="点击放大预览"><span class="thumb-fit"></span><span class="thumb-zoom">${icon('expand')}</span></button>`;
+    }
+    async function paintThumbs(){
+      const run=++thumbRun, list=$('#upload-list');
+      if(!list)return;
+      for(const [i,e] of entries.entries()){
+        if(!Media.isImage(e.meta))continue;
+        const host=$('.file-thumb[data-val="'+i+'"] .thumb-fit',list);
+        if(!host)continue;
+        try{
+          const cv=await Media.thumb(e.file,e.meta.rotation||0,180);
+          if(run!==thumbRun||!host.isConnected)continue;
+          cv.className='thumb-canvas';
+          host.replaceChildren(cv);
+        }catch{}
+      }
+    }
     function draw() {
-      $('#upload-list').innerHTML=(entries.length?`<p class="fine">${entries.length} 个文件 · 已分配 ${new Set(entries.map(e=>e.sid).filter(Boolean)).size} 人 · ${entries.filter(e=>!e.sid).length} 个待指定</p>`:'')+
+      const list=$('#upload-list');
+      list.innerHTML=(entries.length?`<p class="fine">${entries.length} 个文件 · 已分配 ${new Set(entries.map(e=>e.sid).filter(Boolean)).size} 人 · ${entries.filter(e=>!e.sid).length} 个待指定</p>`:'')+
         entries.map((e,i)=>fileLine(e.meta,(sid?'':`<select data-assign="${i}" aria-label="分配 ${esc(e.meta.name)}" class="${e.sid?'':'unmatched'}">${option('','请指定学生',e.sid)}${options(students,e.sid)}</select>`)+
           (Media.isImage(e.meta)?`<span class="rot-actions">${button('rotate-entry-left','左转','rotate-left','text rot-btn',i)}${button('rotate-entry-right','右转','rotate-right','text rot-btn',i)}</span>`:'')+
-          tool('remove-entry','移除文件','close',i))).join('');
+          tool('remove-entry','移除文件','close',i),Media.isImage(e.meta)?{lead:thumbLead(i)}:undefined)).join('');
+      paintThumbs();
+    }
+    function ensureEntryPreview(){
+      if(preview)return preview;
+      const d=document.createElement('dialog');
+      d.className='entry-preview-dialog';
+      d.setAttribute('aria-label','照片预览');
+      d.addEventListener('cancel',e=>{e.preventDefault();closeEntryPreview();});
+      d.addEventListener('click',e=>{if(e.target===d)closeEntryPreview();});
+      document.body.append(d);
+      preview=d;
+      try{d.showModal();}catch{}
+      return d;
+    }
+    async function showEntryPreview(i){
+      const e=entries[i];
+      if(!e||!Media.isImage(e.meta))return;
+      const d=ensureEntryPreview(), run=++previewRun, deg=Media.normRotation(e.meta.rotation||0);
+      d.dataset.idx=String(i);
+      d.innerHTML=`<div class="entry-preview-card">
+        <div class="entry-preview-head">
+          <div><b>${esc(e.meta.name)}</b><small>${deg?'已旋转 '+deg+'°':'原始方向'} · ${size(e.meta.size)}</small></div>
+          <span class="spacer"></span>
+          <span class="rot-actions">${button('preview-entry-left','左转','rotate-left','text rot-btn',i)}${button('preview-entry-right','右转','rotate-right','text rot-btn',i)}</span>
+          <button type="button" class="btn icon-only" data-do="close-entry-preview" aria-label="关闭预览">${icon('close')}</button>
+        </div>
+        <div class="entry-preview-stage"><p class="preview-loading">正在生成预览…</p></div>
+        <p class="entry-preview-tip">点击空白处或按 Esc 返回上传列表</p>
+      </div>`;
+      try{
+        const cv=await Media.thumb(e.file,deg,1300);
+        if(run!==previewRun||preview!==d||d.dataset.idx!==String(i))return;
+        cv.className='entry-preview-canvas';
+        $('.entry-preview-stage',d)?.replaceChildren(cv);
+      }catch{
+        if(run===previewRun&&preview===d){const stage=$('.entry-preview-stage',d);if(stage)stage.innerHTML='<p class="preview-loading">无法预览这张照片，请检查图片格式。</p>';}
+      }
+    }
+    function rotateEntry(i,delta){
+      const e=entries[i];if(!e||!Media.isImage(e.meta))return;
+      e.meta.rotation=Media.normRotation((e.meta.rotation||0)+delta);
+      setModalDirty(true);draw();
+      if(preview&&preview.dataset.idx===String(i))showEntryPreview(i);
     }
     onFiles(files=>{
       for (const entry of collect(entries,files,'paper')) entry.sid=sid||B.matchFile(entry.meta.name,students);
@@ -243,9 +311,13 @@ window.BioWorkflow = function (ctx) {
       if (e.target.dataset.assign==null) return;
       entries[Number(e.target.dataset.assign)].sid=e.target.value;draw();
     };
+    actions['preview-entry']=i=>showEntryPreview(Number(i));
+    actions['close-entry-preview']=()=>closeEntryPreview();
     actions['remove-entry']=i=>{entries.splice(Number(i),1);draw();};
-    actions['rotate-entry-left']=i=>{const e=entries[Number(i)];if(!e||!Media.isImage(e.meta))return;e.meta.rotation=Media.normRotation((e.meta.rotation||0)-90);setModalDirty(true);draw();};
-    actions['rotate-entry-right']=i=>{const e=entries[Number(i)];if(!e||!Media.isImage(e.meta))return;e.meta.rotation=Media.normRotation((e.meta.rotation||0)+90);setModalDirty(true);draw();};
+    actions['rotate-entry-left']=i=>rotateEntry(Number(i),-90);
+    actions['rotate-entry-right']=i=>rotateEntry(Number(i),90);
+    actions['preview-entry-left']=i=>rotateEntry(Number(i),-90);
+    actions['preview-entry-right']=i=>rotateEntry(Number(i),90);
     actions['switch-batch']=()=>{
       if($('[name=text]',modal)?.value.trim())throw Error('请先提交这名学生的文字作答，再切换为多人上传。');
       for(const entry of entries)entry.sid=B.matchFile(entry.meta.name,students);

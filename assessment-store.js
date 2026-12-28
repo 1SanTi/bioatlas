@@ -1,27 +1,68 @@
 /* 元数据和原件在一个 IndexedDB 事务内写入。旧 localStorage 仅在首次打开时读取。 */
 (function (B) {
   'use strict';
-  let db;
+  let db, opening;
   const records = book => book.draft ? [...book.jobs,book.draft] : book.jobs;
   const filesOf = book => records(book).flatMap(j => j.materials.concat(...Object.values(j.subs).map(s => s.files)));
   const request = r => new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
-  const read = (store, key) => request(db.transaction(store).objectStore(store).get(key));
+  const closingError = () => {
+    const err = Error('本机数据库连接已断开，正在重新连接并保存。');
+    err.name = 'InvalidStateError';
+    return err;
+  };
+  const isClosing = err => !!err && (err.name === 'InvalidStateError' || err.name === 'TransactionInactiveError' ||
+    /connection is closing|database connection is closing/i.test(String(err.message || '')));
+  function resetDb(conn) {
+    if (conn) { try { conn.close(); } catch {} }
+    if (!conn || db === conn) { db = null; opening = null; }
+  }
+  function ensureDb() {
+    if (db) return Promise.resolve(db);
+    if (!opening) {
+      opening = new Promise((resolve, reject) => {
+        let req;
+        try { req = indexedDB.open('bioatlas.teacher', 1); }
+        catch (err) { opening = null; reject(err); return; }
+        req.onupgradeneeded = () => {
+          const conn = req.result;
+          if (!conn.objectStoreNames.contains('books')) conn.createObjectStore('books');
+          if (!conn.objectStoreNames.contains('files')) conn.createObjectStore('files');
+        };
+        req.onerror = () => { opening = null; reject(req.error || Error('无法打开本机数据库。')); };
+        req.onsuccess = () => {
+          const conn = req.result;
+          db = conn; opening = null;
+          conn.onversionchange = () => resetDb(conn);
+          conn.onclose = () => { if (db === conn) { db = null; opening = null; } };
+          resolve(conn);
+        };
+      });
+    }
+    return opening;
+  }
+  // 手机浏览器在文件选择、切后台或标签页争用时可能主动关闭 IndexedDB 连接。
+  // 所有读写都经这里：发现连接已关闭就重建连接，并把被中止的事务安全重试一次。
+  async function withDb(fn) {
+    let conn = await ensureDb();
+    try { return await fn(conn); }
+    catch (err) {
+      if (!isClosing(err)) throw err;
+      resetDb(conn);
+      conn = await ensureDb();
+      return await fn(conn);
+    }
+  }
+  const read = (store, key) => withDb(conn => request(conn.transaction(store).objectStore(store).get(key)));
   async function blob(meta) {
     const value = await read('files', meta.id);
     if (!value || value.size !== meta.size) throw Error('找不到原始文件，请重新上传。');
     return value;
   }
   async function open() {
-    const req = indexedDB.open('bioatlas.teacher', 1);
-    req.onupgradeneeded = () => {
-      req.result.createObjectStore('books');
-      req.result.createObjectStore('files');
-    };
-    db = await request(req);
-    db.onversionchange = () => db.close();
+    await ensureDb();
     const saved = await read('books', 'main');
     if (saved) return saved;
     let old;
@@ -37,8 +78,14 @@
     next.revision = book.revision + 1;
     const ids = new Set(filesOf(next).map(f => f.id));
     const obsolete = filesOf(book).filter(f => !ids.has(f.id));
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(['books','files'], 'readwrite');
+    return withDb(conn => new Promise((resolve, reject) => {
+      let connClosed = false;
+      const onClose = () => { connClosed = true; };
+      conn.addEventListener('close', onClose);
+      const cleanup = () => conn.removeEventListener('close', onClose);
+      let tx;
+      try { tx = conn.transaction(['books','files'], 'readwrite'); }
+      catch (err) { cleanup(); reject(err); return; }
       const books = tx.objectStore('books'), files = tx.objectStore('files');
       const get = books.get('main');
       let reason;
@@ -50,13 +97,17 @@
           for (const f of obsolete) files.delete(f.id);
           for (const [key, value] of blobs) if (ids.has(key)) files.put(value, key);
           books.put(next, 'main');
-        } catch (err) { reason = err; tx.abort(); }
+        } catch (err) { reason = err; try { tx.abort(); } catch {} }
       };
-      tx.oncomplete = () => resolve(next);
-      tx.onabort = () => reject(reason || (tx.error?.name === 'QuotaExceededError'
-        ? Error('本机存储空间不足，本次修改未保存。请先备份并清理空间。')
-        : Error('数据保存失败，原有记录已保留。请检查浏览器存储权限和可用空间。')));
-    });
+      tx.oncomplete = () => { cleanup(); resolve(next); };
+      tx.onabort = () => {
+        cleanup();
+        if (connClosed || isClosing(tx.error) || (!reason && tx.error?.name === 'AbortError')) return reject(closingError());
+        reject(reason || (tx.error?.name === 'QuotaExceededError'
+          ? Error('本机存储空间不足，本次修改未保存。请先备份并清理空间。')
+          : Error('数据保存失败，原有记录已保留。请检查浏览器存储权限和可用空间。')));
+      };
+    }));
   }
 
   // 备份以长度固定的头部和 JSON 清单开头，随后按清单顺序拼接原件，不把照片转为大段 base64。
