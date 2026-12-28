@@ -299,8 +299,11 @@ window.BioWorkflow = function (ctx) {
     const step=scoreStepFor(practice,max), top=practice?1:max;
     return `<div class="field score-field"><span class="field-label">得分 <small>${practice?'满分 1':'满分 '+esc(max)}</small></span>
       <div class="score-box${value===''?' empty':''}">
-        <input name="score" value="${esc(value)}" type="number" inputmode="decimal" class="score-wheel" step="any" data-step="${step}" min="0" max="${esc(max)}" placeholder="选择" aria-label="第 ${i+1} 题得分，可输入或上下滑动选择">
-        <small>/ ${esc(top)}</small>
+        <div class="score-value">
+          <input name="score" value="${esc(value)}" type="number" inputmode="decimal" class="score-wheel" step="any" data-step="${step}" min="0" max="${esc(max)}" placeholder="0" aria-label="第 ${i+1} 题得分，可输入或上下滑动选择">
+          <small>/ ${esc(top)}</small>
+          <small class="score-hint">上下滑动 / 输入</small>
+        </div>
         <span class="score-arrows" aria-hidden="true"><button type="button" class="score-arrow up" data-do="score-step" data-val="${i}|1" tabindex="-1">▲</button><button type="button" class="score-arrow down" data-do="score-step" data-val="${i}|-1" tabindex="-1">▼</button></span>
       </div></div>`;
   }
@@ -432,37 +435,7 @@ window.BioWorkflow = function (ctx) {
     const j=job();
     let index=0;
     const box=$('#original');
-    if(sub.files.some(isVisual)){
-      Media.panCanvas(box);
-      const initial=100;
-      box.dataset.scale=initial;
-      box.style.setProperty('--zoom',initial+'%');
-      $('[data-do=zoom][data-val="0"]').textContent=initial+'%';
-      box.addEventListener('dblclick',e=>{
-        if(e.target.tagName==='CANVAS')zoomTo(Number(box.dataset.scale)>=175?100:200,e);
-      });
-      box.addEventListener('wheel',e=>{
-        if(e.target.tagName!=='CANVAS' || !e.deltaY)return;
-        e.preventDefault();
-        const step=Math.max(6,Math.min(18,Math.abs(e.deltaY)*0.09+5));
-        zoomAt(e.deltaY<0?step:-step,e);
-      },{passive:false});
-      let pinch=null;
-      box.addEventListener('touchstart',e=>{
-        if(e.touches.length!==2){pinch=null;return;}
-        const [a,b]=e.touches;
-        pinch={dist:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,scale:Number(box.dataset.scale||100)};
-      },{passive:true});
-      box.addEventListener('touchmove',e=>{
-        if(!pinch || e.touches.length!==2)return;
-        if(e.cancelable)e.preventDefault();
-        const [a,b]=e.touches, dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1;
-        zoomTo(pinch.scale*dist/pinch.dist,{clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2,target:e.target});
-      },{passive:false});
-      const endPinch=e=>{if(e.touches.length<2)pinch=null;};
-      box.addEventListener('touchend',endPinch,{passive:true});
-      box.addEventListener('touchcancel',()=>{pinch=null;},{passive:true});
-    }
+    if(sub.files.some(isVisual))activeZoom=Media.zoomable(box,{readout:'[data-do=zoom][data-val="0"]'});
     for(const file of sub.files.filter(isVisual)){
       if(!box.isConnected)return;
       const loading=document.createElement('p');
@@ -508,34 +481,8 @@ window.BioWorkflow = function (ctx) {
       <div class="commit"><strong id="score-total">${totalText(j,sub)}</strong><div class="actions">
         ${button('save-review','暂存评分')}${button('confirm-review','确认复核','check','primary')}${button('confirm-review','确认并下一份','next','outline','next')}</div></div>`;
   };
-  actions.zoom=step=>zoomAt(Number(step));
-  function zoomTo(target,event){
-    const box=$('#original');
-    if(!box)return;
-    const previous=Number(box.dataset.scale||100);
-    const scale=Math.max(100,Math.min(400,Math.round(target)));
-    if(scale===previous)return;
-    const rect=box.getBoundingClientRect();
-    const x=event?event.clientX-rect.left:box.clientWidth/2;
-    const y=event?event.clientY-rect.top:box.clientHeight/2;
-    const paper=event?.target||document.elementFromPoint(rect.left+x,rect.top+y);
-    const anchor=paper?.closest?.('.sheet-view');
-    const before=anchor?.getBoundingClientRect();
-    const left=box.scrollLeft,top=box.scrollTop;
-    box.dataset.scale=scale;
-    box.style.setProperty('--zoom',scale+'%');
-    if(anchor && box.contains(anchor) && before.width){
-      const after=anchor.getBoundingClientRect(),ratio=after.width/before.width;
-      box.scrollBy(after.left-before.left+(rect.left+x-before.left)*(ratio-1),
-        after.top-before.top+(rect.top+y-before.top)*(ratio-1));
-    }else box.scrollTo((left+x)*scale/previous-x,(top+y)*scale/previous-y);
-    const read=$('[data-do=zoom][data-val="0"]');
-    if(read)read.textContent=scale+'%';
-  }
-  function zoomAt(step,event){
-    const box=$('#original'),previous=Number(box.dataset.scale||100);
-    zoomTo(step?previous+Number(step):100,event);
-  }
+  let activeZoom=null;
+  actions.zoom=step=>activeZoom?.zoomAt(Number(step));
   actions['full-paper']=()=>document.fullscreenElement?document.exitFullscreen():$('.viewer').requestFullscreen();
   document.addEventListener('fullscreenchange',()=>{
     const btn=$('[data-do=full-paper]');

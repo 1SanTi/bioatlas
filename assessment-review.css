@@ -53,3 +53,24 @@
 #original canvas{user-select:none;-webkit-user-select:none}
 .pan-tip{font-weight:400;font-size:12px;color:var(--muted)}
 @media print{.pan-tip{display:none}}
+
+/* ===== 2026-12 复核原卷连续预览统一风格 ===== */
+@media screen {
+  .viewer #original{
+    display:flex;flex-direction:column;align-items:flex-start;gap:12px;
+    flex:1 1 auto;min-height:0;width:100%;max-height:calc(100dvh - 250px);
+    background:#eef4f1;border-radius:14px;padding:12px;box-sizing:border-box;
+    overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;
+  }
+  .viewer #original .sheet-view{
+    width:calc(min(100%,760px) * var(--zoom-scale,1));max-width:none;
+    margin:0 auto;flex:0 0 auto;position:relative;
+  }
+  .viewer #original canvas{border:0;border-radius:6px;box-shadow:0 6px 22px #0c37261f;margin:0}
+  .viewer:fullscreen #original{max-height:none;flex:1}
+  .viewer #original .preview-loading{margin:auto}
+}
+@media screen and (max-width:800px){
+  .viewer #original{max-height:60dvh}
+  .review-grid .viewer:not(:fullscreen) #original{max-height:52dvh}
+}

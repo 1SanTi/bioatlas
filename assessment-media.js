@@ -177,5 +177,81 @@
       if(moved && e.target.tagName==='CANVAS'){e.stopPropagation();moved=false;}
     },true);
   }
-  window.BioMedia = {panCanvas, accept, isText, fileInfo, text, pages, recognize, workbook};
+  // 原卷 / 资料预览共享缩放：100%–400%，双指捏合、滚轮、双击放大还原。
+  function zoomable(box, opts = {}) {
+    if (!box) return null;
+    if (box.__paperZoom) return box.__paperZoom;
+    const readout = () => {
+      if (opts.readout) {
+        if (typeof opts.readout === 'function') return opts.readout();
+        return document.querySelector(opts.readout);
+      }
+      return box.querySelector('.paper-zoom-readout');
+    };
+    const initial = 100;
+    box.dataset.scale = initial;
+    box.style.setProperty('--zoom', initial + '%');
+    box.style.setProperty('--zoom-scale', '1');
+    const sync = () => { const r = readout(); if (r) r.textContent = Number(box.dataset.scale || 100) + '%'; };
+    sync();
+    function zoomTo(target, event) {
+      const previous = Number(box.dataset.scale || 100);
+      const scale = Math.max(100, Math.min(400, Math.round(target)));
+      if (scale === previous) return;
+      const rect = box.getBoundingClientRect();
+      const x = event ? event.clientX - rect.left : box.clientWidth / 2;
+      const y = event ? event.clientY - rect.top : box.clientHeight / 2;
+      const paper = event?.target || document.elementFromPoint(rect.left + x, rect.top + y);
+      const anchor = paper?.closest?.('.sheet-view,.pdf-sheet,.mat-sheet');
+      const before = anchor?.getBoundingClientRect();
+      const left = box.scrollLeft, top = box.scrollTop;
+      box.dataset.scale = scale;
+      box.style.setProperty('--zoom', scale + '%');
+      box.style.setProperty('--zoom-scale', String(scale / 100));
+      if (anchor && box.contains(anchor) && before.width) {
+        const after = anchor.getBoundingClientRect(), ratio = after.width / before.width;
+        box.scrollBy(after.left - before.left + (rect.left + x - before.left) * (ratio - 1),
+          after.top - before.top + (rect.top + y - before.top) * (ratio - 1));
+      } else box.scrollTo((left + x) * scale / previous - x, (top + y) * scale / previous - y);
+      sync();
+    }
+    function zoomAt(step, event) {
+      const previous = Number(box.dataset.scale || 100);
+      zoomTo(step ? previous + Number(step) : 100, event);
+    }
+    panCanvas(box);
+    box.addEventListener('dblclick', e => {
+      if (e.target.tagName === 'CANVAS') zoomTo(Number(box.dataset.scale) >= 175 ? 100 : 200, e);
+    });
+    box.addEventListener('wheel', e => {
+      if (e.target.tagName !== 'CANVAS' || !e.deltaY) return;
+      e.preventDefault();
+      const step = Math.max(6, Math.min(18, Math.abs(e.deltaY) * 0.09 + 5));
+      zoomAt(e.deltaY < 0 ? step : -step, e);
+    }, {passive: false});
+    let pinch = null;
+    box.addEventListener('touchstart', e => {
+      if (e.touches.length !== 2) { pinch = null; return; }
+      const [a, b] = e.touches;
+      pinch = {dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, scale: Number(box.dataset.scale || 100)};
+    }, {passive: true});
+    box.addEventListener('touchmove', e => {
+      if (!pinch || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      const [a, b] = e.touches, dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+      zoomTo(pinch.scale * dist / pinch.dist, {clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2, target: e.target});
+    }, {passive: false});
+    const endPinch = e => { if (e.touches.length < 2) pinch = null; };
+    box.addEventListener('touchend', endPinch, {passive: true});
+    box.addEventListener('touchcancel', () => { pinch = null; }, {passive: true});
+    box.__paperZoom = {zoomTo, zoomAt, reset: () => zoomTo(100)};
+    return box.__paperZoom;
+  }
+  function toggleFull(host, btn) {
+    const target = typeof host === 'string' ? document.querySelector(host) : host;
+    if (!target) return;
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    target.requestFullscreen?.();
+  }
+  window.BioMedia = {panCanvas, zoomable, toggleFull, accept, isText, fileInfo, text, pages, recognize, workbook};
 })(BioBook, BioStore);

@@ -26,22 +26,25 @@ window.BioEditor = function(ctx) {
     const m=draft.materials.find(f=>f.id===state.id);
     if(!m){host.innerHTML='<p class="preview-error">这份资料已被移除。</p>';return;}
     host.innerHTML='<p class="preview-loading">正在加载资料…</p>';
+    Media.zoomable(host,{readout:()=>$('#mat-zoom')});
     try {
-      let rendered=false, total=state.count||1;
-      for await (const {canvas,page,count} of Media.pages(await BioStore.blob(m),m.type,1,state.page)){
+      let rendered=false, total=0;
+      for await (const {canvas,page,count} of Media.pages(await BioStore.blob(m),m.type,Infinity)){
         if(!matPreview||matPreview.token!==token||!$('#mat-preview'))return;
-        state.count=total=count;
+        total=count;
         canvas.className='mat-canvas';
+        canvas.title='拖动移卷 · 双击放大或还原 · 滚轮或双指缩放';
         canvas.setAttribute('aria-label',m.name+' 第 '+page+' 页');
-        host.replaceChildren(canvas);
+        const sheet=document.createElement('div');
+        sheet.className='mat-sheet';
+        sheet.append(canvas);
+        $('.preview-loading',host)?.remove();
+        host.append(sheet);
         rendered=true;
       }
       if(!rendered)throw Error('empty');
       const info=$('#mat-page-info');
-      if(info)info.textContent=total>1?'第 '+state.page+' / '+total+' 页':'共 1 页';
-      const prev=$('[data-do="mat-page"][data-val="-1"]'), next=$('[data-do="mat-page"][data-val="1"]');
-      if(prev)prev.disabled=state.page<=1;
-      if(next)next.disabled=state.page>=total;
+      if(info)info.textContent=total>1?'共 '+total+' 页':'共 1 页';
     } catch {
       if(matPreview&&matPreview.token===token)host.innerHTML='<p class="preview-error">预览失败，请下载原件核对。</p>';
     }
@@ -50,28 +53,27 @@ window.BioEditor = function(ctx) {
     const m=draft.materials.find(f=>f.id===id);
     if(!m)return;
     const token=++matToken;
-    matPreview={id,page:1,count:1,token};
+    matPreview={id,token};
     dialog(m.name,
       `<div class="mat-viewer">
         <div class="mat-toolbar">
-          ${button('mat-page','上一页','back','text','-1')}
+          <strong>${esc(m.name)}</strong>
           <span id="mat-page-info">正在加载…</span>
-          ${button('mat-page','下一页','next','text','1')}
           <span class="spacer"></span>
-          <small class="pan-tip">预览原件，方便核对题目录入</small>
+          <small class="pan-tip">双指 / 滚轮缩放</small>
+          ${button('mat-zoom','100%','','zoom-readout','0','title="还原为 100%" aria-label="当前缩放比例，点击还原"')}
+          ${document.fullscreenEnabled?button('mat-full','全屏','scan','text'):''}
         </div>
-        <div id="mat-preview" class="mat-preview" aria-label="资料预览"><p class="preview-loading">正在加载资料…</p></div>
-      </div>`,'',null,{wide:true,cleanup:()=>{if(matPreview?.token===token)matPreview=null;}});
+        <div id="mat-preview" class="mat-preview" tabindex="0" aria-label="资料预览"><p class="preview-loading">正在加载资料…</p></div>
+      </div>`,'',null,{wide:'wide preview-dialog',cleanup:()=>{if(matPreview?.token===token)matPreview=null;}});
     renderMat(token);
   };
-  actions['mat-page']=val=>{
-    if(!matPreview)return;
-    const total=matPreview.count||1;
-    const next=Math.max(1,Math.min(total,matPreview.page+Number(val)));
-    if(next===matPreview.page)return;
-    matPreview.page=next;
-    renderMat(matPreview.token);
-  };
+  actions['mat-zoom']=step=>$('#mat-preview')?.__paperZoom?.zoomAt(Number(step));
+  actions['mat-full']=()=>Media.toggleFull('.mat-viewer');
+  document.addEventListener('fullscreenchange',()=>{
+    const btn=$('[data-do=mat-full]');
+    if(btn)btn.textContent=document.fullscreenElement?'退出全屏':'全屏';
+  });
   actions['new-job']=cid=>go('design'+(cid?'/'+cid:''));
   actions['copy-job']=id=>{const src=job(id);return start(src.items,src.title+'（副本）',src.cid,src.mode||B.jobMode(src));};
   function start(items,title,cid,mode='practice') {
@@ -157,7 +159,7 @@ window.BioEditor = function(ctx) {
     return draft.items.map((q,i)=>`<section class="q-row" data-index="${i}">
       <div class="split"><strong>第 ${i+1} 题${q.guide?' · '+esc(q.guide):''}</strong><div class="actions">${tag(ready(q)?'已填写':'待完善',ready(q)?'green':'gold')}${tool('remove-q','删除本题','trash',i)}</div></div>
       ${q.paper?ctx.sourceLink(q):''}
-      <div class="q-fields">${select('kind','题型',['choice','multi','judge','fill','short','material','experiment','text'].map(k=>option(k,B.KINDS[k],q.kind)).join(''))}
+      <div class="q-fields${draft.mode==='exam'?' has-max':''}${!B.isObjective(q)?' has-criteria':''}">${select('kind','题型',['choice','multi','judge','fill','short','material','experiment','text'].map(k=>option(k,B.KINDS[k],q.kind)).join(''))}
       ${area('prompt','题目',q.prompt,'rows="2" placeholder="题干、选项或原卷题号说明"')}
       ${refControl(q)}
       ${draft.mode==='exam'?field('max','分值',q.max||'','type="number" min="0.01" step="0.01" required'):''}
