@@ -288,66 +288,88 @@ window.BioWorkflow = function (ctx) {
     }
     return out;
   };
-  function scoreChoices(practice,max,objective){
-    if(practice)return objective?[1,0]:[1,.5,0];
-    if(objective)return [max,0];
-    const set=new Set([0,max]);
-    if(Number.isInteger(max)&&max<=5){for(let i=1;i<max;i++)set.add(i);}
-    else {[.25,.5,.75].forEach(f=>{const v=Math.round(max*f*2)/2;if(v>0&&v<max)set.add(v);});}
-    return [...set].sort((a,b)=>b-a);
+  function scoreStepFor(practice,max){
+    if(practice)return .5;
+    if(max<=5)return Number.isInteger(max)?1:.5;
+    return Math.max(1,Math.round(max/10));
   }
   function scoreField(q,i,m,practice,max){
     const raw=m?.score??'';
     const value=raw===''?'':String(Number(raw));
-    const choices=scoreChoices(practice,max,B.isObjective(q));
-    const matched=value!==''&&choices.some(v=>Number(v)===Number(value));
-    const chips=choices.map(v=>{
-      const on=matched&&Number(v)===Number(value);
-      return '<button type="button" class="score-chip'+(on?' selected':'')+'" data-do="pick-score" data-val="'+i+'|'+v+'" aria-pressed="'+(on?'true':'false')+'">'+esc(String(v))+'</button>';
-    }).join('');
+    const step=scoreStepFor(practice,max), top=practice?1:max;
     return `<div class="field score-field"><span class="field-label">得分 <small>${practice?'满分 1':'满分 '+esc(max)}</small></span>
-      <div class="score-picker">
-        <div class="score-chips">${chips}<button type="button" class="score-chip score-other${value!==''&&!matched?' selected':''}" data-do="other-score" data-val="${i}" aria-pressed="${value!==''&&!matched?'true':'false'}">其他</button></div>
-        <span class="score-custom${value!==''&&!matched?' show':''}">
-          <input name="score" value="${esc(raw)}" type="number" inputmode="decimal" step="0.01" min="0" max="${max}" placeholder="输入分数" aria-label="第 ${i+1} 题得分">
-          <small>${practice?'/ 1':'/ '+esc(max)}</small>
-        </span>
+      <div class="score-box${value===''?' empty':''}">
+        <input name="score" value="${esc(value)}" type="number" inputmode="decimal" class="score-wheel" step="any" data-step="${step}" min="0" max="${esc(max)}" placeholder="选择" aria-label="第 ${i+1} 题得分，可输入或上下滑动选择">
+        <small>/ ${esc(top)}</small>
+        <span class="score-arrows" aria-hidden="true"><button type="button" class="score-arrow up" data-do="score-step" data-val="${i}|1" tabindex="-1">▲</button><button type="button" class="score-arrow down" data-do="score-step" data-val="${i}|-1" tabindex="-1">▼</button></span>
       </div></div>`;
   }
   function syncScore(row){
     const input=$('[name=score]',row); if(!input)return;
-    const value=input.value.trim(), chips=$$('.score-chip[data-do="pick-score"]',row);
-    let matched=false;
-    chips.forEach(b=>{
-      const v=Number(String(b.dataset.val||'').split('|')[1]);
-      const on=value!==''&&Number.isFinite(v)&&v===Number(value);
-      if(on)matched=true;
-      b.classList.toggle('selected',on);
-      b.setAttribute('aria-pressed',on?'true':'false');
-    });
-    const other=$('.score-other',row), custom=$('.score-custom',row);
-    const open=(value!==''&&!matched)||row.dataset.customOpen==='1'||document.activeElement===input;
-    custom?.classList.toggle('show',open);
-    if(other){other.classList.toggle('selected',open&&!matched);other.setAttribute('aria-pressed',open&&!matched?'true':'false');}
+    const box=$('.score-box',row), value=input.value.trim();
+    const high=value!==''&&(Number(value)<0||Number(value)>Number(input.max));
+    box?.classList.toggle('empty',value==='');
+    box?.classList.toggle('over',high);
   }
-  actions['pick-score']=val=>{
+  function stepScore(row,dir,startValue,steps=1){
+    const input=$('[name=score]',row); if(!input)return;
+    const max=Number(input.max)||1, step=Number(input.dataset.step)||1;
+    let cur;
+    if(startValue!==undefined){
+      const start=startValue===''?null:Number(startValue);
+      const base=start==null?(dir>0?max:0):start;
+      cur=base+dir*steps*step;
+    }else if(input.value.trim()==='')cur=dir>0?max:0;
+    else cur=Number(input.value)+dir*step;
+    if(!Number.isFinite(cur))cur=0;
+    cur=Math.max(0,Math.min(max,Math.round(cur*100)/100));
+    if(input.value===String(cur))return;
+    input.value=String(cur);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  actions['score-step']=val=>{
     const [i,s]=String(val).split('|'), row=$$('.mark')[Number(i)];
-    if(!row)return;
-    delete row.dataset.customOpen;
-    const input=$('[name=score]',row);
-    input.value=s;
-    input.dispatchEvent(new Event('input',{bubbles:true}));
+    if(row)stepScore(row,Number(s));
   };
-  actions['other-score']=val=>{
-    const row=$$('.mark')[Number(val)];
-    if(!row)return;
-    row.dataset.customOpen='1';
-    const input=$('[name=score]',row);
-    input.value='';
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-    syncScore(row);
-    input.focus({preventScroll:true});
-  };
+  // 分数单框：上下滑动 / 滚轮 / ▲▼ 步进，也可直接输入精确分值。
+  if(!window.__scoreWheelBound){
+    window.__scoreWheelBound=true;
+    let touch=null;
+    document.addEventListener('touchstart',e=>{
+      const input=e.target.closest?.('.score-wheel');
+      if(!input||e.touches.length!==1){touch=null;return;}
+      touch={input,y:e.touches[0].clientY,start:input.value,active:false};
+    },{passive:true});
+    document.addEventListener('touchmove',e=>{
+      if(!touch||e.touches.length!==1)return;
+      const dy=touch.y-e.touches[0].clientY;
+      if(!touch.active&&Math.abs(dy)<7)return;
+      touch.active=true;
+      if(e.cancelable)e.preventDefault();
+      const input=touch.input, row=input.closest('.mark'); if(!row)return;
+      const step=Number(input.dataset.step)||1, max=Number(input.max)||1;
+      const start=touch.start===''?null:Number(touch.start);
+      const dir=dy>=0?1:-1, steps=Math.max(0,Math.round(Math.abs(dy)/26));
+      const base=start==null?(dir>0?max:0):start;
+      const value=Math.max(0,Math.min(max,Math.round((base+dir*steps*step)*100)/100));
+      if(input.value!==String(value)){
+        input.value=String(value);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+    },{passive:false});
+    const endTouch=()=>{const was=touch;touch=null;if(was?.active)was.input.blur?.();};
+    document.addEventListener('touchend',endTouch,{passive:true});
+    document.addEventListener('touchcancel',endTouch,{passive:true});
+    document.addEventListener('wheel',e=>{
+      const input=e.target.closest?.('.score-wheel');
+      if(!input||!e.deltaY)return;
+      e.preventDefault();
+      const now=Date.now();
+      if(input._wheelAt&&now-input._wheelAt<80)return;
+      input._wheelAt=now;
+      const row=input.closest('.mark'); if(row)stepScore(row,e.deltaY<0?1:-1);
+    },{passive:false});
+  }
   function markRow(q,i,m,j){
     const value=m?.answer||'', kind=B.kindOf(q), practice=!B.scored(j), max=B.maxOf(q);
     let answer;
@@ -491,7 +513,7 @@ window.BioWorkflow = function (ctx) {
     const box=$('#original');
     if(!box)return;
     const previous=Number(box.dataset.scale||100);
-    const scale=Math.max(25,Math.min(400,Math.round(target)));
+    const scale=Math.max(100,Math.min(400,Math.round(target)));
     if(scale===previous)return;
     const rect=box.getBoundingClientRect();
     const x=event?event.clientX-rect.left:box.clientWidth/2;
@@ -534,7 +556,6 @@ window.BioWorkflow = function (ctx) {
     row.dataset.edited='1';
     if(el.name==='answer'){
       const m=B.mark(q,el.value);
-      delete row.dataset.customOpen;
       $('[name=score]',row).value=m.score??'';
       $('[name=note]',row).value=m.note;
     }

@@ -572,3 +572,38 @@ dialog::backdrop{animation:bgIn .2s ease}
 }
 .mat-preview canvas{max-width:100%;height:auto;border-radius:6px;box-shadow:0 10px 30px #0c37261f;background:#fff}
 .mat-preview .preview-loading,.mat-preview .preview-error{padding:28px;color:var(--muted);font-size:13px;text-align:center}
+
+
+/* 得分选择：一个框，支持上下滑动 / 滚轮 / ▲▼ 步进与直接输入 */
+.mark-fields{grid-template-columns:minmax(0,1fr) minmax(132px,158px);gap:14px;align-items:end}
+.score-field{min-width:0}
+.score-field .field-label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);font-weight:550}
+.score-field .field-label small{font-size:11px;font-weight:500;color:var(--muted)}
+.score-box{
+  display:flex;align-items:center;gap:4px;height:40px;padding:0 4px 0 10px;
+  border:1px solid #d5e1dc;border-radius:10px;background:linear-gradient(180deg,#fff,#fcfffd);
+  transition:border-color .18s,box-shadow .18s,background .18s;overflow:hidden;
+}
+.score-box:focus-within{border-color:#28996f;box-shadow:0 0 0 3px #27ad801b;background:#fff}
+.score-box.over{border-color:#d2554c;box-shadow:0 0 0 3px #d2554c1f}
+.score-box input.score-wheel{
+  flex:1;width:100%;min-width:0;height:100%;min-height:0;padding:0;border:0 !important;border-radius:0;background:transparent !important;
+  box-shadow:none !important;text-align:right;font-weight:650;font-size:15px;color:var(--ink);appearance:textfield;
+  touch-action:none;
+}
+.score-box input.score-wheel::placeholder{color:#9db1a7;font-weight:500;font-size:13px}
+.score-box input.score-wheel::-webkit-outer-spin-button,.score-box input.score-wheel::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.score-box input.score-wheel:focus{outline:0;box-shadow:none}
+.score-box small{font-size:11.5px;color:var(--muted);white-space:nowrap;line-height:1}
+.score-arrows{display:flex;flex-direction:column;flex:0 0 20px;width:20px;height:100%}
+.score-arrow{
+  appearance:none;border:0;background:transparent;padding:0;margin:0;flex:1;height:50%;width:100%;
+  display:grid;place-items:center;font-size:7px;line-height:1;color:#8aa59a;cursor:pointer;
+  touch-action:manipulation;transition:color .16s,background .16s,transform .1s;
+}
+.score-arrow:hover{color:var(--green);background:#f0faf5}
+.score-arrow:active{transform:scale(.82)}
+@media(max-width:520px){
+  .mark-fields{grid-template-columns:minmax(0,1fr);gap:10px}
+  .score-box{height:42px}
+}

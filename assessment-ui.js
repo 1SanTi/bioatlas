@@ -69,7 +69,7 @@
     };
     download(name+'.csv','\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   }
-  window.BioUI = {$,$,esc,icon,button,tool,link,field,area,select,check,search,option,tag,tile,head,caption,panel,empty,hint,
+  window.BioUI = {$,$$,esc,icon,button,tool,link,field,area,select,check,search,option,tag,tile,head,caption,panel,empty,hint,
     table,td,meter,pct,number,date,size,person,classOptions,statusMap,badge,metrics,jobStatus,updated,jobRow,chips,download,csv,
     enhance,closePop};
 
