@@ -17,7 +17,7 @@
   const search = (label,id='filter') => `<label class="search">${icon('search')}<input id="${id}" type="search" aria-label="${esc(label)}" placeholder="${esc(label)}" autocomplete="off"></label>`;
   const tag = (label,tone='gray') => `<span class="tag ${tone}">${esc(label)}</span>`;
   const tile = (ic,tone='green') => `<span class="tile ${tone}">${icon(ic)}</span>`;
-  const head = (title,sub='',actions='') => `<div class="page-head"><div><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:''}</div><div class="actions">${actions}</div></div>`;
+  const head = (title,sub='',actions='',extra='') => `<div class="page-head"><div><h1>${esc(title)}${extra||''}</h1>${sub?`<p>${esc(sub)}</p>`:''}</div><div class="actions">${actions}</div></div>`;
   const caption = (title,actions='') => `<div class="caption"><h2>${esc(title)}</h2><div class="actions">${actions}</div></div>`;
   const panel = (title,body,actions='',style='') => `<section class="panel ${style}">${caption(title,actions)}${body}</section>`;
   const empty = (ic,title,desc='',actions='') => `<div class="empty">${tile(ic)}<h3>${esc(title)}</h3>${desc?`<p>${esc(desc)}</p>`:''}${actions?`<div class="actions">${actions}</div>`:''}</div>`;
@@ -39,11 +39,34 @@
     c.done === c.all ? tag('全部复核','green') : !B.ready(j) ? tag('待补答案','gold') :
     c.review ? tag(c.review+' 份待复核','gold') : c.grade ? tag('待批改','blue') : tag('收卷中','blue');
   const updated = list => [...list].sort((a,b)=>b.updated.localeCompare(a.updated));
+  function evalSummary(j) {
+    const s = B.stats(j);
+    if (!s.ids.length) return null;
+    const practice = !B.scored(j), lvl = B.level(s.avg, s.max);
+    return {n:s.ids.length, practice, level:lvl.label, tone:lvl.tone, rate:Math.round(B.rate(s.avg, s.max)), avg:B.round(s.avg), max:s.max};
+  }
+  function jobEvalTag(j) {
+    const e = evalSummary(j);
+    if (!e) return '';
+    return `<span class="title-eval" title="按 ${e.n} 份已复核答卷统计">${e.practice ? `平均等级 <b class="tone-${e.tone}">${esc(e.level)}</b> · 正确率 ${e.rate}%` : `平均 <b>${esc(e.avg)}</b> / ${esc(e.max)} 分`}<small>${e.n} 人已复核</small></span>`;
+  }
+  function jobEvalShort(j) {
+    const e = evalSummary(j);
+    if (!e) return '';
+    return `<span class="title-eval mini">${e.practice ? `平均 <b class="tone-${e.tone}">${esc(e.level)}</b> · ${e.rate}%` : `平均 <b>${esc(e.avg)}</b> / ${esc(e.max)} 分`}</span>`;
+  }
+  function subEvalTag(j, sub, id='title-eval') {
+    const ev = B.evaluation(j, sub), attr = id ? ` id="${esc(id)}"` : '';
+    const judgedAll = j.items.length && j.items.every(q => B.hasScore(q, sub?.marks?.[q.id]));
+    if (judgedAll) return `<span class="title-eval"${attr}>${ev.practice ? `练习评价 <b class="tone-${ev.tone}">${esc(ev.level)}</b><small>正确率 ${Math.round(ev.rate)}%</small>` : `得分 <b>${esc(ev.total)}</b> / ${esc(ev.max)} 分`}</span>`;
+    if (ev.judged) return `<span class="title-eval"${attr}>已评 <b>${ev.judged}</b> / ${j.items.length} 题</span>`;
+    return `<span class="title-eval muted"${attr}>${ev.practice ? '待评等级' : '待评分'}</span>`;
+  }
   function jobRow(book,j) {
     const c = B.counts(j), group = B.findClass(book,j.cid);
     return `<a class="job-row" href="#/job/${j.id}">
       ${tile('file',c.done && c.done === c.all?'green':'blue')}
-      <div class="row-title"><b>${esc(j.title)}</b><small>${esc(group?.name || '未关联班级')} · ${esc(j.date)}</small></div>
+      <div class="row-title"><b>${esc(j.title)}</b><small>${esc(group?.name || '未关联班级')} · ${esc(j.date)} ${jobEvalShort(j)}</small></div>
       <div class="row-progress"><small>提交 ${c.sent}/${c.all}　复核 ${c.done}/${c.all}</small>${meter(B.rate(c.sent,c.all))}</div>
       ${jobStatus(j,c)}${icon('next')}</a>`;
   }
@@ -70,7 +93,7 @@
     download(name+'.csv','\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   }
   window.BioUI = {$,$$,esc,icon,button,tool,link,field,area,select,check,search,option,tag,tile,head,caption,panel,empty,hint,
-    table,td,meter,pct,number,date,size,person,classOptions,statusMap,badge,metrics,jobStatus,updated,jobRow,chips,download,csv,
+    table,td,meter,pct,number,date,size,person,classOptions,statusMap,badge,metrics,jobStatus,updated,jobRow,jobEvalTag,jobEvalShort,subEvalTag,chips,download,csv,
     enhance,closePop};
 
   // ---- 自定义下拉与日期选择：替换系统简陋弹层，统一样式与动效 ----

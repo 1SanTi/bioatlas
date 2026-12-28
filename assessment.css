@@ -710,3 +710,28 @@ dialog.paper-dialog,dialog.preview-dialog{width:min(1240px,96vw);max-width:none}
   .mat-toolbar{gap:6px}
   .mat-toolbar .pan-tip,.viewer-tools .pan-tip{display:none}
 }
+
+/* 2026-12-28 · 作业标题等级/分数 + 每份答卷批改痕迹兜底 */
+.page-head h1{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap}
+.title-eval{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;font-weight:550;line-height:1.2;color:#285f4e;background:#edf7f1;border:1px solid #cbe6da;border-radius:999px;padding:5px 11px;letter-spacing:0;white-space:nowrap}
+.title-eval b{font-size:15px;font-weight:750;line-height:1}
+.title-eval small{font-size:11px;color:#6b8379;font-weight:450}
+.title-eval.muted{color:#7a8f86;background:#f2f7f4;border-color:#dce9e2}
+.title-eval b.tone-green{color:#067851}
+.title-eval b.tone-blue{color:#2b66b8}
+.title-eval b.tone-gold{color:#9a5c05}
+.title-eval b.tone-red{color:#b03a2e}
+.title-eval.mini{font-size:11px;padding:2px 7px;border:0;background:#f1f7f4;color:#4a665a;gap:3px}
+.title-eval.mini b{font-size:11.5px}
+.job-card p .title-eval.mini,.job-row small .title-eval.mini{margin-left:4px;vertical-align:1px}
+.grade-pin{z-index:3;cursor:pointer;border-radius:6px}
+.grade-pin.fallback{font-size:12px;font-weight:750;line-height:1;letter-spacing:0;white-space:nowrap;padding:3px 5px;color:#b52b2f;background:rgba(255,250,244,.94);border:1px solid #e7b3a8;border-radius:7px;box-shadow:0 1px 4px rgba(120,40,30,.14);transform:translate(-50%,-50%) rotate(-5deg);text-shadow:0 1px 0 #fff}
+.grade-pin.fallback:hover{background:#ffe9df;border-color:#d99a8d}
+@media(max-width:600px){
+  .page-head h1{font-size:22px;gap:6px 8px}
+  .title-eval{font-size:11.5px;padding:4px 9px}
+  .title-eval b{font-size:13px}
+  .title-eval small{font-size:10.5px}
+  .grade-pin.fallback{font-size:11px;padding:2px 4px}
+}
+@media print{.title-eval{display:none}}

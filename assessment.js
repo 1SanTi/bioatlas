@@ -2,7 +2,7 @@
 (function (B, Store, U, Reports) {
   'use strict';
   const {$,$$,esc,icon,button,tool,link,field,area,select,check,search,option,tag,tile,head,caption,panel,empty,hint,
-    table,td,meter,pct,number,date,person,classOptions,statusMap,badge,metrics,jobStatus,updated,jobRow,chips,csv} = U;
+    table,td,meter,pct,number,date,person,classOptions,statusMap,badge,metrics,jobStatus,updated,jobRow,jobEvalTag,jobEvalShort,chips,csv} = U;
   const app = $('#app'), modal = $('#modal'), busy = $('#busy');
   const actions = Object.create(null), views = Object.create(null), switches = Object.create(null);
   const inputs = [], changes = [];
@@ -428,7 +428,7 @@
       const c=B.counts(j);
       return `<section class="panel job-card"><div class="split">${jobStatus(j,c)}<div class="actions">
         ${tool('copy-job','复制作业','copy',j.id)}${tool('edit-job','编辑作业','pen',j.id)}</div></div>
-        <h2><a href="#/job/${j.id}">${esc(j.title)}</a></h2><p>${esc(group(j.cid)?.name||'未关联班级')} · ${esc(j.date)}</p>
+        <h2><a href="#/job/${j.id}">${esc(j.title)}</a></h2><p>${esc(group(j.cid)?.name||'未关联班级')} · ${esc(j.date)} ${jobEvalShort(j)}</p>
         <div class="row-label"><span>已提交</span><b>${c.sent} / ${c.all}</b></div>${meter(B.rate(c.sent,c.all))}
         <div class="row-label"><span>已复核</span><b>${c.done} / ${c.all}</b></div>${meter(B.rate(c.done,c.all),'blue')}
         <div class="split">${link('job/'+j.id,'进入作业','arrow','outline')}${link('job/'+j.id+'/analysis','作业分析','chart','text')}</div>
@@ -484,7 +484,7 @@
     const c=B.counts(j), g=group(j.cid), tab=route[2]||'students';
     const tabs = [['students','学生答卷','users'],['questions','题目与答案','file'],['analysis','作业分析','chart']];
     return head(j.title,(g?.name||'未关联班级')+' · '+j.date+' · '+(B.ready(j)?(B.scored(j)?j.items.length+' 题，满分 '+B.full(j)+' 分':j.items.length+' 题 · 练习模式（等级评价）'):'评分标准待完善'),
-      button('edit-job','编辑作业','pen','',j.id)+button('copy-job','复制作业','copy','',j.id)+button('archive',j.archived?'恢复作业':'归档','folder','',j.id))+
+      button('edit-job','编辑作业','pen','',j.id)+button('copy-job','复制作业','copy','',j.id)+button('archive',j.archived?'恢复作业':'归档','folder','',j.id),jobEvalTag(j))+
       (j.legacy?hint('来自旧版的真实记录。原系统未保存自定义答案键，请核对参考答案和原成绩后再确认。','','warn'):'')+
       (j.archived?hint('这份作业已归档，首页和待办不再显示，已复核成绩继续计入报告。'):'')+
       `<div class="job-summary"><div>${jobStatus(j,c)}</div><div><span>已提交</span><b>${c.sent} / ${c.all}</b>${meter(B.rate(c.sent,c.all))}</div>

@@ -3,7 +3,7 @@ window.BioWorkflow = function (ctx) {
   'use strict';
   const B=BioBook, Store=BioStore, Media=BioMedia, AI=BioAI;
   const {$,$$,esc,icon,button,link,tool,field,area,select,check,option,tag,tile,head,caption,panel,empty,hint,
-    table,td,meter,person,badge,size,updated,download}=BioUI;
+    table,td,meter,person,badge,size,updated,download,subEvalTag}=BioUI;
   const {actions,views,inputs,job,student,group,notify,fail,editJob,dialog,close,modal,
     render,go,setDirty,setModalDirty}=ctx;
   const configReady = c=>!!(c.endpoint && c.model && c.key);
@@ -408,10 +408,12 @@ window.BioWorkflow = function (ctx) {
     }
     return {marks};
   }
+  const validPos = pos => pos && Number.isFinite(pos.page) && pos.page >= 1 &&
+    [pos.x,pos.y].every(v=>Number.isFinite(v));
   function drawPins(sheet,j,sub,index){
     j.items.forEach((q,i)=>{
-      const m=sub.marks[q.id], pos=m?.position;
-      if(pos?.page!==index||![pos.x,pos.y].every(Number.isFinite))return;
+      const m=sub.marks?.[q.id], pos=m?.position;
+      if(!validPos(pos)||Math.round(pos.page)!==index)return;
       const b=document.createElement('button');
       b.className='grade-pin';
       b.style.left=Math.max(2,Math.min(98,pos.x/10))+'%';
@@ -423,7 +425,47 @@ window.BioWorkflow = function (ctx) {
     });
   }
   function showScore(b,score,max){
-    b.textContent=score==null?'?':score===max?'✓':score===0?'×':'+'+score;
+    const mark=score==null?'?':score===max?'✓':score===0?'×':'+'+score;
+    b.textContent=(b.dataset.n?b.dataset.n+' ':'')+mark;
+  }
+  function fallbackPosition(slot,onlySheet){
+    const col=Math.floor(slot/10), row=slot%10;
+    return {left:Math.max(64,94-col*7), top:Math.min(88,10+row*7.2)};
+  }
+  function fallbackPin(j,index,score){
+    const q=j.items[index], b=document.createElement('button');
+    b.className='grade-pin fallback';
+    b.dataset.do='jump-mark';b.dataset.val=index;b.dataset.n=String(index+1);
+    b.title='第 '+(index+1)+' 题 · 批改痕迹，点击跳到对应试题';
+    showScore(b,score,B.maxOf(q));
+    return b;
+  }
+  // 兜底：AI/本地/人工评分没有可用原卷坐标时，把批改痕迹集中标在首页右侧，保证每份已评答卷都有可见标记。
+  function drawFallbackPins(box,j,sub){
+    const sheets=[...box.querySelectorAll('.sheet-view')];
+    if(!sheets.length)return;
+    const placed=new Set([...box.querySelectorAll('.grade-pin')].map(b=>String(b.dataset.val)));
+    const missing=j.items.map((q,i)=>({q,i,m:sub.marks?.[q.id]})).filter(({q,i,m})=>!placed.has(String(i))&&m&&B.hasScore(q,m));
+    if(!missing.length)return;
+    const sheet=sheets[0];
+    missing.forEach(({q,i,m},slot)=>{
+      const b=fallbackPin(j,i,m.score), p=fallbackPosition(slot);
+      b.style.left=p.left+'%';b.style.top=p.top+'%';
+      sheet.append(b);
+    });
+  }
+  function updatePin(j,index,score){
+    const box=$('#original');if(!box)return;
+    const q=j.items[index];if(!q)return;
+    const pin=$$('.grade-pin',box).find(b=>b.dataset.val===String(index));
+    if(pin){showScore(pin,score,B.maxOf(q));return;}
+    if(score==null)return;
+    const sheet=box.querySelector('.sheet-view');if(!sheet)return;
+    const count=$$('.grade-pin.fallback',sheet).length;
+    const p=fallbackPosition(count);
+    const b=fallbackPin(j,index,score);
+    b.style.left=p.left+'%';b.style.top=p.top+'%';
+    sheet.append(b);
   }
   actions['jump-mark']=async i=>{
     if(document.fullscreenElement===$('.viewer'))await document.exitFullscreen();
@@ -458,6 +500,7 @@ window.BioWorkflow = function (ctx) {
       } catch {box.append('预览失败，请下载原件核对。');}
       finally { loading.remove(); }
     }
+    if(box.isConnected)drawFallbackPins(box,j,sub);
   }
   async function rotateSubImages(delta,onlyId=null){
     const j=job(), sid=ctx.route[2], sub=j?.subs?.[sid];
@@ -489,17 +532,18 @@ window.BioWorkflow = function (ctx) {
     const [,jid,sid]=ctx.route, j=job(jid), sub=j?.subs[sid];
     if(!sub)return;
     const s=student(j,sid), val=jid+'/'+sid, done=B.reviewed(j,sub), practice=!B.scored(j);
-    const pins=Object.values(sub.marks).some(m=>m.position);
+    const pins=j.items.some(q=>{const m=sub.marks?.[q.id];return m&&B.hasScore(q,m);});
+    const located=j.items.some(q=>validPos(sub.marks?.[q.id]?.position));
     ctx.mounted=()=>showOriginal(sub);
     return head(s.name+' · '+s.number,group(j.cid).name+' / '+j.title,
       link('job/'+jid,'返回作业','back')+button('upload','补交或替换','upload','',val)+button('reassign','更正归属','user','',val)+
-      tool('delete-sub','移除本次答卷','trash',val,'danger'))+
+      tool('delete-sub','移除本次答卷','trash',val,'danger'),subEvalTag(j,sub))+
       (sub.error&&!ctx.pending(sub)?hint(sub.error,'','warn'):'')+
       (!B.ready(j)?hint(practice?'请先完善参考答案。':'请先完善参考答案和分值。',link('job/'+jid+'/questions','编辑评分标准','pen','text'),'warn'):'')+
       `<div class="review-grid">${panel('学生原卷',
         (sub.files.length?`<details class="review-files"><summary>原件下载 · ${sub.files.length} 个文件</summary><div>
           ${sub.files.map(f=>fileLine(f,(Media.isImage(f)?`<span class="rot-actions">${button('rotate-file-left','左转','rotate-left','text rot-btn',f.id)}${button('rotate-file-right','右转','rotate-right','text rot-btn',f.id)}</span>`:'')+tool('download-file','下载原件','download',f.id))).join('')}</div></details>`:'')+
-        (pins?'<small>标记位置由模型估计，点击可跳到对应试题。</small>':'')+
+        (pins?`<small>${located?'标记位置由模型估计，点击可跳到对应试题。':'未取得原卷坐标，批改痕迹已标在原卷右侧，点击可跳到对应试题。'}</small>`:'')+
         '<div id="original" tabindex="0" aria-label="学生原卷预览">'+(sub.text?'<p class="preserve">'+esc(sub.text)+'</p>':'')+'</div>',
         (pins?button('toggle-marks','隐藏标记','','text'):'')+(sub.files.some(isVisual)?
           '<span class="viewer-tools">'+
@@ -539,9 +583,10 @@ window.BioWorkflow = function (ctx) {
       $('[name=note]',row).value=m.note;
     }
     syncScore(row);
-    const pin=$$('.grade-pin').find(b=>b.dataset.val===row.dataset.mark);
-    if(pin)showScore(pin,$('[name=score]',row).value===''?null:Number($('[name=score]',row).value),B.maxOf(q));
+    updatePin(j,Number(row.dataset.mark),$('[name=score]',row).value===''?null:Number($('[name=score]',row).value));
     $('#score-total').textContent=totalText(j,uiSub(j));
+    const ev=$$('#title-eval')[0];
+    if(ev)ev.outerHTML=subEvalTag(j,uiSub(j));
   });
   actions['grade-one']=async (val,btn)=>{
     if(ctx.dirty)throw Error('请先暂存已修改的评分。');
