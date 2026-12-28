@@ -922,3 +922,24 @@ dialog.entry-preview-dialog{width:min(1100px,96vw);max-width:96vw;max-height:94d
 .memory-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 .memory-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;line-height:1.45}
 .memory-list li span{min-width:0;overflow-wrap:anywhere}
+
+/* 2026-12-28 · 真实作业红笔风格：符号大小随试卷显示宽度自适应，选择题贴近括号，大题/整题给分更大 */
+.sheet-view{container-type:inline-size}
+.grade-pin,.grade-pin.fallback{font-size:clamp(10px,2.6cqw,28px)!important;padding:0!important;min-width:0;transform:translate(-50%,-50%) rotate(-8deg)}
+.grade-pin[data-kind="choice"]{font-size:clamp(11px,3.1cqw,34px)!important}
+.grade-pin[data-kind="small"]{font-size:clamp(11px,2.7cqw,26px)!important}
+.grade-pin[data-kind="big"]{font-size:clamp(18px,7.3cqw,68px)!important}
+.grade-pin[data-symbol="check"],.grade-pin[data-symbol="cross"]{color:transparent!important;text-shadow:none!important;width:1.15em;height:1em}
+.grade-pin[data-symbol="check"]::before,.grade-pin[data-symbol="cross"]::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-2deg);background-repeat:no-repeat;background-position:center;background-size:contain;pointer-events:none}
+.grade-pin[data-symbol="check"]::before{width:1.42em;height:1.1em;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 76'%3E%3Cpath d='M7 41 C22 48 34 58 45 70 C58 45 75 18 95 5' fill='none' stroke='%23b91c24' stroke-width='6.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.grade-pin[data-symbol="cross"]::before{width:1.05em;height:1.08em;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 76'%3E%3Cpath d='M13 10 C29 24 45 45 66 68 M66 9 C50 22 30 46 12 65' fill='none' stroke='%23b91c24' stroke-width='6.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.grade-pin[data-symbol="score"],.grade-pin[data-symbol="pending"]{color:#b91c24!important;letter-spacing:-.04em}
+.grade-pin[data-kind="big"][data-symbol="score"]{letter-spacing:-.06em}
+@media(max-width:600px){
+  .grade-pin[data-kind="choice"]{font-size:clamp(11px,3.1cqw,28px)!important}
+  .grade-pin[data-kind="small"]{font-size:clamp(11px,2.7cqw,20px)!important}
+  .grade-pin[data-kind="big"]{font-size:clamp(18px,7.3cqw,48px)!important}
+}
+
+/* 触控命中区大于可见符号，避免卷面小符号在手机上难以按住/点击 */
+.grade-pin::after{content:"";position:absolute;inset:calc(-1 * max(17px,.9em));border-radius:50%}

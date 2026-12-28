@@ -145,7 +145,7 @@
     } catch { return null; }
   }
   async function imagesOf(files, ranges = new Map()) {
-    const images = [], grids = [], entries = [];
+    const images = [], grids = [], canvases = [], entries = [];
     for (const f of files) {
       if (Media.isText(f)) continue;
       const start = entries.length + 1;
@@ -154,12 +154,12 @@
         let gridUrl = url;
         const gc = gridCanvas(canvas);
         if (gc) { try { gridUrl = gc.toDataURL('image/jpeg', .82); } catch {} }
-        images.push(url); grids.push(gridUrl);
+        images.push(url); grids.push(gridUrl); canvases.push(canvas);
         entries.push({file:f, page, count, url});
       }
       ranges.set(f.id, '所附第 '+start+' 至 '+entries.length+' 张图片');
     }
-    return {images, grids, entries};
+    return {images, grids, canvases, entries};
   }
   function mapExtracted(out, batches) {
     if (!Array.isArray(out?.items)) throw Error('未能提取题目，请检查资料或手动录入。');
@@ -272,8 +272,9 @@
       [pos.x, pos.y].every(v => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1000);
   }
   // 兼容模型常见的几种坐标写法：position/pos/location、x/y 或 bbox、0-1 / 0-100 / 0-1000 归一范围。
-  const sameSpot = (a, b) => !!(a && b) && Number(a.page) === Number(b.page) &&
-    Math.abs(Number(a.x) - Number(b.x)) < 18 && Math.abs(Number(a.y) - Number(b.y)) < 18;
+  const sameSpot = (a, b, gapX = 18, gapY = 18) => !!(a && b) && Number(a.page) === Number(b.page) &&
+    Math.abs(Number(a.x) - Number(b.x)) < gapX && Math.abs(Number(a.y) - Number(b.y)) < gapY;
+  const spotGap = kind => SMALL_KINDS.has(String(kind || '')) ? 24 : String(kind || '') === 'fill' ? 20 : 46;
   function normalizeBox(vals, percent = false) {
     const n = vals.map(readCoord);
     if (n.length !== 4 || n.some(v => v == null)) return null;
@@ -292,13 +293,79 @@
     return {x1, y1, x2, y2};
   }
   // 批改符号按人的习惯放在作答区域的外侧：作答在右半边放左侧，否则放右侧，避免覆盖学生字迹。
-  function markerFromBox(box) {
-    let x = box.x1 >= 550 ? box.x1 - 26 : box.x2 + 26;
+  // 选择题/判断题的作答是括号，符号要贴近括号右侧（gap 更小），与真实老师在小括号旁打勾的习惯一致。
+  const SMALL_KINDS = new Set(['choice', 'multi', 'judge']);
+  function markerFromBox(box, question) {
+    const close = SMALL_KINDS.has(String(question?.kind || question?.type || ''));
+    const gap = close ? 18 : 26;
+    let x = box.x1 >= 550 ? box.x1 - gap : box.x2 + gap;
     let y = (box.y1 + box.y2) / 2;
-    x = Math.max(18, Math.min(982, x));
+    x = Math.max(close ? 12 : 18, Math.min(close ? 988 : 982, x));
     y = Math.max(12, Math.min(988, y));
     return {x: Math.round(x), y: Math.round(y),
       bbox: [box.x1, box.y1, box.x2, box.y2].map(Math.round)};
+  }
+  // 本地落点：拿到作答框后，在纸上挑一个不压学生字迹、不压旧红/绿批改痕、不出页边的空白位置。
+  // 模型只负责框出作答；具体把勾/叉/分数放在框的哪一侧由这里按卷面像素决定。
+  function refineAnchor(pos, image, question) {
+    if (!pos || !pos.bbox || !image || !(image.width > 80) || typeof image.getContext !== 'function') return pos;
+    let ctx;
+    try { ctx = image.getContext('2d', {willReadFrequently: true}); } catch (e) { return pos; }
+    if (!ctx) return pos;
+    const W = image.width, H = image.height;
+    const kind = String(question?.kind || question?.type || '');
+    const close = SMALL_KINDS.has(kind);
+    const small = kind === 'fill' || kind === 'grid';
+    const pct = close ? 0.03 : small ? 0.0175 : 0.08;
+    const gw = Math.max(7, W * pct * 1.25), gh = Math.max(7, W * pct * 0.95);
+    const halfW = gw / 2, halfH = gh / 2;
+    const [bx1, by1, bx2, by2] = pos.bbox;
+    const X1 = bx1 / 1000 * W, Y1 = by1 / 1000 * H, X2 = bx2 / 1000 * W, Y2 = by2 / 1000 * H;
+    const pad = Math.max(1, W * 0.004);
+    const cy = (Y1 + Y2) / 2;
+    const rawCands = close ? [
+      [X2 + pad + halfW, cy],
+      [X2 + pad + halfW, Y1 - pad - halfH],
+      [X2 + pad + halfW, Y2 + pad + halfH],
+      [X1 - pad - halfW, cy],
+      [X1 - pad - halfW, Y1 - pad - halfH]
+    ] : [
+      [X2 + pad + halfW, Math.min(cy, Y1 + gh / 2)],
+      [X2 + pad + halfW, cy],
+      [X2 + pad + halfW, Math.max(cy, Y2 - gh / 2)],
+      [X1 - pad - halfW, cy],
+      [X1 - pad - halfW, Y1 + halfH],
+      [X1 - pad - halfW, Y2 - halfH],
+      [X2 + pad + halfW, Y1 - pad - halfH],
+      [X2 + pad + halfW, Y2 + pad + halfH]
+    ];
+    const mx = W * 0.012 + halfW, my = H * 0.012 + halfH;
+    let best = null, bestCost = Infinity;
+    for (const cand of rawCands) {
+      let cx = cand[0], cyy = cand[1], edge = 0;
+      if (cx < mx) { edge += mx - cx; cx = mx; }
+      if (cx > W - mx) { edge += cx - (W - mx); cx = W - mx; }
+      if (cyy < my) { edge += (my - cyy) * (W / H); cyy = my; }
+      if (cyy > H - my) { edge += (cyy - (H - my)) * (W / H); cyy = H - my; }
+      const lx = Math.max(0, Math.floor(cx - halfW)), rx = Math.min(W - 1, Math.ceil(cx + halfW));
+      const ty = Math.max(0, Math.floor(cyy - halfH)), by = Math.min(H - 1, Math.ceil(cyy + halfH));
+      let cost = (edge / W) * 800;
+      let data = null;
+      try { data = ctx.getImageData(lx, ty, Math.max(1, rx - lx), Math.max(1, by - ty)).data; } catch (e) { return pos; }
+      const step = Math.max(2, Math.round(Math.min(gw, gh) / 12));
+      const bw = rx - lx + 1;
+      for (let i = 0; i < data.length; i += 4 * step) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const sum = r + g + b, mx2 = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (r > 105 && r - g > 26 && r - b > 20) cost += 2.4; // 旧红批改痕
+        else if (g > 88 && g - r > 22 && g - b > 12) cost += 1.2; // 旧绿勾/圈
+        else if (sum < 420 || (b > r + 16 && b > g + 6 && sum < 600)) cost += 1.0; // 学生/印刷深色墨迹
+        else if (mx2 - mn < 20 && sum < 570) cost += 0.4; // 浅灰铅笔
+      }
+      // 越靠右上/右侧的空白点略优先，符合老师打勾在括号旁的习惯
+      if (best === null || cost < bestCost - 0.0001) { bestCost = cost; best = {x: Math.round(cx / W * 1000), y: Math.round(cyy / H * 1000)}; }
+    }
+    return best ? {x: Math.max(8, Math.min(992, best.x)), y: Math.max(8, Math.min(992, best.y)), bbox: pos.bbox} : pos;
   }
   function parseBox(raw, pageRaw, percent = false) {
     let vals = null, page = pageRaw;
@@ -319,7 +386,7 @@
     const box = vals ? normalizeBox(vals, percent) : null;
     return box ? {box, page} : null;
   }
-  function normalizePosition(mark, batch, totalImages) {
+  function normalizePosition(mark, batch, totalImages, question) {
     if (!mark || typeof mark !== 'object') return null;
     let raw = mark.position ?? mark.pos ?? mark.location ?? mark.coord ?? mark.coords ?? mark.point;
     if (raw == null && mark.bbox != null) raw = {page: mark.page ?? mark.p, bbox: mark.bbox};
@@ -374,13 +441,15 @@
       }
     } else return null;
     let pos = null;
-    if (box) pos = markerFromBox(box);
+    if (box) pos = markerFromBox(box, question);
     else if (point) {
       let {x, y} = point;
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       if (Math.abs(x) <= 1 && Math.abs(y) <= 1) { x *= 1000; y *= 1000; }
       else if (percent && x >= 0 && x <= 100 && y >= 0 && y <= 100) { x *= 10; y *= 10; }
       if (x < 0 || x > 1000 || y < 0 || y > 1000) return null;
+      // 点定位若落在选择题括号上，向右挪一点到括号旁，不盖住学生写的字母。
+      if (SMALL_KINDS.has(String(question?.kind || question?.type || ''))) x = Math.min(988, x + 18);
       pos = {x: Math.round(x), y: Math.round(y)};
     } else return null;
     let p = Number(pageRaw);
@@ -391,7 +460,13 @@
     else if (batch.offset > 0 && p >= 1 && p <= totalImages) page = p;
     else return null;
     if (page < 1 || page > totalImages) return null;
-    if (pos.bbox) return {page, x: pos.x, y: pos.y, bbox: pos.bbox};
+    if (pos.bbox) {
+      let out = {page, x: pos.x, y: pos.y, bbox: pos.bbox};
+      const off = Number(batch.offset) || 0;
+      const img = Array.isArray(batch.sources) ? batch.sources[page - 1 - off] : null;
+      if (img) out = Object.assign(out, refineAnchor(out, img, question));
+      return out;
+    }
     return {page, x: pos.x, y: pos.y};
   }
   function positionPrompt(batch, batchIndex, batchTotal, retry = false) {
@@ -399,7 +474,7 @@
     const gridNote = batch.grids && batch.grids.length ? '每张图上叠加了 0-1000 的淡色坐标网格（每 100 一格，图边有数字），请借助网格读数。' : '';
     return '这次只做位置定位，不要重新评分。请在所附原卷图片中找出下列每道题学生实际作答处（手写答案或空白作答横线），并用 bbox 框出该作答区域：' +
       'page 为本批第几张图片（从 1 开始，本批共 ' + batch.images.length + ' 张）；bbox 为 [x1,y1,x2,y2] 四个 0 到 1000 的整数（左上、右下），原点在图片左上角，x 向右、y 向下。' +
-      gridNote + note + 'bbox 要紧贴学生手写答案或空白作答横线本身，不要框住印刷题干、题号、页边或已有批改痕迹；如果只能给出一个点，可用 {"page":1,"x":500,"y":300} 代替 bbox。纸面已有的批改痕迹请忽略。' +
+      gridNote + note + '按题型定位：选择题/多选题/判断题只框题末括号及括号里的学生字母/勾叉本身（例如“（ C ）”），不要框整道题干或 A-D 选项行，批改符号会画在括号旁；填空题/分小题按每个小题各自的横线或学生写下的词/数字分开框，不要合并到同一处；简答/材料/实验/解答等整题给分的题目框住整块手写作答区域。只认学生本人的黑/蓝/铅笔手写墨迹，旧红/绿勾圈、日期、批注不要当作作答或定位依据；尽量框小、不要框住印刷题干、题号、页边。空白题也要框出应作答的括号/横线/空白位置（不要用整页或题号行代替）。如果确实无法给 bbox，可用 {"page":1,"x":500,"y":300} 指向作答处。' +
       (retry ? '注意：上一次返回的位置与其他题目重叠或无效，本次必须根据每道题真实不同的作答位置分别给出 bbox，不得复用其他题目的坐标。' : '') +
       '只返回在本批图片中看得到的题目；必须为每道看到的题目给出位置。返回 {"positions":[{"n":1,"page":1,"bbox":[120,340,470,395]}]}。\n' +
       JSON.stringify({ questions: batch.questions });
@@ -415,7 +490,7 @@
       const imgs = batch.grids && batch.grids.length ? batch.grids : batch.images;
       let result;
       try {
-        result = await request(c, positionPrompt({ images: imgs, grids: batch.grids, questions: remaining.map(q => ({ n: q.n, topic: q.topic, prompt: q.prompt, answer: q.answer })) }, bi, batches.length, !!opts.retry), imgs, signal);
+        result = await request(c, positionPrompt({ images: imgs, grids: batch.grids, questions: remaining.map(q => ({ n: q.n, topic: q.topic, type: q.type, prompt: q.prompt, answer: q.answer })) }, bi, batches.length, !!opts.retry), imgs, signal);
       } catch (e) {
         if (signal?.aborted) throw e;
         failure = e;
@@ -427,7 +502,7 @@
         if (!Number.isInteger(n)) continue;
         const target = remaining.find(q => q.n === n);
         if (!target) continue;
-        const pos = normalizePosition(row, batch, totalImages);
+        const pos = normalizePosition(row, batch, totalImages, {kind: target.type});
         if (pos) { located.set(n, pos); remaining = remaining.filter(q => q.n !== n); }
       }
     }
@@ -440,23 +515,24 @@
     for (const q of questions) {
       const m = sub.marks?.[j.items[q.n-1].id];
       if (!m || !m.positionManual || !validStoredPosition(m.position, totalImages)) continue;
-      keep.push(m.position);
+      keep.push({ pos: m.position, kind: q.type });
     }
     const cleared = [];
     for (const q of questions) {
       const m = sub.marks?.[j.items[q.n-1].id];
       if (!m || m.positionManual) continue;
       if (!B.hasScore(j.items[q.n-1], m) || !validStoredPosition(m.position, totalImages)) continue;
-      if (keep.some(p => sameSpot(p, m.position))) { m.position = null; cleared.push(q); }
-      else keep.push(m.position);
+      if (keep.some(k => sameSpot(k.pos, m.position, spotGap(k.kind), spotGap(k.kind)))) { m.position = null; cleared.push(q); }
+      else keep.push({ pos: m.position, kind: q.type });
     }
     if (!cleared.length || !batches.some(b => b.images.length)) return;
     try {
       const found = await locatePositions(c, cleared.map(q => ({ ...q, answer: sub.marks?.[j.items[q.n-1].id]?.answer || q.answer || '' })), batches, totalImages, signal, { retry: true });
       for (const [n, pos] of found) {
         const m = sub.marks?.[j.items[n-1].id];
-        if (!m || keep.some(p => sameSpot(p, pos))) continue;
-        keep.push(pos); m.position = pos;
+        const kq = cleared.find(q => q.n === n);
+        if (!m || keep.some(k => sameSpot(k.pos, pos, spotGap(k.kind), spotGap(k.kind)))) continue;
+        keep.push({ pos, kind: kq?.type || 'short' }); m.position = pos;
       }
     } catch (e) { if (signal?.aborted) throw e; }
   }
@@ -464,12 +540,12 @@
     if (!B.ready(j)) throw Error('请先补齐题目、参考答案和分值。');
     const questions = j.items.map((q, i) => ({ n: i + 1, type: q.kind, topic: q.topic, prompt: q.prompt, ref: q.ref,
       criteria: q.criteria, max: B.maxOf(q), answer: sub.marks?.[q.id]?.answer || '' }));
-    const { images, grids } = await imagesOf(sub.files);
+    const { images, grids, canvases } = await imagesOf(sub.files);
     const totalImages = images.length;
     if (!totalImages) throw Error('没有可用于定位的原卷图片。');
     const CHUNK = 8, batches = [];
     for (let i = 0; i < images.length; i += CHUNK) {
-      batches.push({ images: images.slice(i, i + CHUNK), grids: grids.slice(i, i + CHUNK), offset: i });
+      batches.push({ images: images.slice(i, i + CHUNK), grids: grids.slice(i, i + CHUNK), sources: canvases.slice(i, i + CHUNK), offset: i });
     }
     const targets = [], backup = new Map();
     for (const q of questions) {
@@ -517,7 +593,7 @@
       const m = sub.marks?.[j.items[n-1].id], q=j.items[n-1];
       return m?.source !== '教师' && (!B.isObjective(q) || !m?.answer);
     });
-    const {images, grids} = await imagesOf(sub.files);
+    const {images, grids, canvases} = await imagesOf(sub.files);
     const totalImages = images.length;
     const missingBefore = questions.filter(({n}) => {
       const q = j.items[n-1], m = sub.marks?.[q.id];
@@ -527,10 +603,10 @@
     if (!images.length && !sub.text && !pending.some(q => q.answer)) throw Error('缺少可供识别的作答内容。');
     const CHUNK = 8;
     const batches = [];
-    if (images.length) for (let i = 0; i < images.length; i += CHUNK) batches.push({images:images.slice(i, i + CHUNK), grids:grids.slice(i, i + CHUNK), offset:i});
+    if (images.length) for (let i = 0; i < images.length; i += CHUNK) batches.push({images:images.slice(i, i + CHUNK), grids:grids.slice(i, i + CHUNK), sources:canvases.slice(i, i + CHUNK), offset:i});
     else batches.push({images:[], offset:0});
     const locationHint = images.length
-      ? '定位要求（必须执行）：每道成功返回的 mark 都必须附带 position 对象，优先用 bbox 标出学生作答区域，格式为 {"page":本批第几张图片(从 1 开始),"bbox":[x1,y1,x2,y2]}；四个数为 0-1000 整数且 x2>x1、y2>y1，原点在图片左上角，x 向右、y 向下；bbox 紧贴学生手写答案或空白作答横线本身，不要框住印刷题干、题号、页边或已有批改痕迹。本批每张图片都叠加了 0-1000 的淡色坐标网格（每 100 一格，边缘有数字），仅用于辅助读取坐标；判断答案正确与否仍以原图内容为准。不同题目的 position 必须落在各自不同的作答位置，严禁多道题返回相同或几乎相同的坐标；每道题单独核对后再输出。也可以改用 {"page":1,"x":500,"y":300} 指向作答处右侧的空白位置。不得省略 position，也不要因为字迹模糊而省略；无法精确判断时给出最接近的估计。'
+      ? '定位要求（必须执行）：每道成功返回的 mark 都必须附带 position 对象，优先用 bbox 标出学生作答区域，格式为 {"page":本批第几张图片(从 1 开始),"bbox":[x1,y1,x2,y2]}；四个数为 0-1000 整数且 x2>x1、y2>y1，原点在图片左上角，x 向右、y 向下。按题型落位：选择题/多选题/判断题的 bbox 必须紧贴学生写的括号作答（例如“（ C ）”）本身，批改符号会画在括号右侧紧邻处，不要框成整道题干，也不要定到页边；填空题/分小题的 bbox 紧贴该小题对应的那一条手写答案或横线，必须逐小题分开定位，不能把同一大题下多个小题写在同一个位置；简答/材料/实验/解答等整题给分的题目，bbox 框住整块作答区域（符号会按整题给分画大些）。只框学生本人的黑/蓝/铅笔手写墨迹；不要把纸面旧红/绿勾圈或日期当作作答或定位依据，尽量框小、不要框住印刷题干、题号、页边；空白题框应作答的括号/横线/空白位置（不要框整页或题号行）。本批每张图片都叠加了 0-1000 的淡色坐标网格（每 100 一格，边缘有数字），仅用于辅助读取坐标；判断答案正确与否仍以原图内容为准。不同题目的 position 必须落在各自不同的作答位置，严禁多道题返回相同或几乎相同的坐标；每道题单独核对后再输出。也可以改用 {"page":1,"x":500,"y":300} 指向作答处右侧的空白位置。不得省略 position，也不要因为字迹模糊而省略；无法精确判断时给出最接近的估计。'
       : '';
     const scoring = practice
       ? '这是不设分值的练习作业，每题满分 1：请判定作答是否正确（1=正确，0.5=部分正确，0=错误），全对为优。'
@@ -556,7 +632,8 @@
           } catch (e) { memBlock = ''; }
         }
         const result = await request(c, '请按原题号识别对应作答，' + scoring + batchNote + memBlock +
-          '关注' + c.dims.join('、') + '。单选题作答只输出 A、B、C、D、空白或多选；多选题输出选项字母连写（如 ABD）或空白；判断题只输出 对 或 错；明确空白的试题写空白。看不清或缺失的题目必须省略，禁止猜测。' +
+          '关注' + c.dims.join('、') + '。单选题作答只输出 A、B、C、D、空白或多选；多选题输出选项字母连写（如 ABD）或空白；判断题只输出 对 或 错；明确空白的试题写空白。' +
+          '空白判定（必须严格执行）：先仔细看该题学生是否留下手写字迹。整题没有手写作答（只有印刷题干、空白横线或括号）时，answer 必须写 空白，score 必须为 0，严禁根据题干、参考答案或上下文推测学生答案，也严禁给空白题任何分数；包含 (1)(2)(3) 等小问的大题，只要整题没有任何手写作答，整题 answer 写 空白、score 为 0；如果只有部分小问作答，只按实际作答部分给分，并在 note 说明未作答的小问。看不清或缺失的题目必须省略，禁止猜测。' +
           locationHint + '返回 {"marks":[{"n":1,"answer":"原作答","score":数字,"note":"简评"' + (images.length ? ',"position":{"page":1,"bbox":[120,340,470,395]}' : '') + '}]}。\n' +
           JSON.stringify({questions:batchPending, practice, text:sub.text}), (batch.grids && batch.grids.length === batch.images.length && batch.grids.every(Boolean) ? batch.grids : batch.images), signal);
         if (!Array.isArray(result?.marks)) throw Error('AI 返回的评分格式不正确，请重试或手动评分。');
@@ -567,23 +644,27 @@
           seen.add(m.n);
           const q = j.items[m.n-1];
           const previous = sub.marks?.[q.id];
-          const answer = previous?.source==='本地' && previous.answer ? previous.answer : m.answer;
+          let answer = previous?.source==='本地' && previous.answer ? previous.answer : m.answer;
+          if (B.canonicalAnswer) answer = B.canonicalAnswer(answer);
           if (!B.trim(answer)) continue;
           const next = B.mark(q, answer, 'AI');
+          const blank = B.isBlankAnswer ? B.isBlankAnswer(next.answer) : next.answer === '空白';
+          if (blank) { next.answer = '空白'; next.score = 0; }
           if (previous?.positionManual && validStoredPosition(previous.position, totalImages)) {
             next.position = previous.position;
             next.positionManual = true;
           } else {
-            const pos = normalizePosition(m, batch, totalImages);
+            const pos = normalizePosition(m, batch, totalImages, q);
             if (pos) next.position = pos;
           }
-          if (!B.isObjective(q)) {
+          if (!B.isObjective(q) && !blank) {
             const max = B.maxOf(q);
             if (!Number.isFinite(m.score) || m.score < 0 || m.score > max) throw Error('AI 返回的分值超出范围，本次建议未采用。');
-            next.score = next.answer === '空白' ? 0 : B.round(m.score);
+            next.score = B.round(m.score);
             if (!B.hasMax(q)) next.score = next.score >= .85 ? 1 : next.score >= .45 ? .5 : 0;
           }
-          next.note = B.trim(m.note).slice(0,500);
+          if (blank) next.score = 0;
+          next.note = B.trim(m.note).slice(0,500) || (blank ? '未作答，得 0 分。' : '');
           if (B.hasScore(q, next)) { changes.set(q.id, next); remaining.delete(m.n); }
         }
       }

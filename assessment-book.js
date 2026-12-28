@@ -17,7 +17,7 @@
     id:id(), title, date, cid:group?.id || '', mode:mode === 'exam' ? 'exam' : 'practice',
     roster:active(group).map(s => s.id), created:now(), updated:now(), items:[], materials:[], subs:{}
   });
-  const question = data => ({id:id(), kind:'choice', topic:'', prompt:'', ref:'', criteria:'', max:0, ...data});
+  const question = data => ({id:id(), kind:'choice', topic:'', prompt:'', ref:'', criteria:'', max:0, scope:'', anchor:'', ...data});
   const submission = (text, files = []) => ({
     id:id(), submittedAt:now(), text, files, marks:{}, reviewedAt:'', note:'', noteSource:'', error:''
   });
@@ -92,6 +92,18 @@
   const OBJECTIVE = new Set(['choice','multi','judge']);
   const kindOf = q => KINDS[q?.kind] ? q.kind : 'text';
   const kindLabel = q => KINDS[kindOf(q)];
+  // 识别模型/老师常见的空白表述（含标点、零宽字符、全角括号等变体），统一成“空白”，确保空白题只能得 0 分。
+  const BLANK_WORDS = /^(?:(?:学生|考生|该题|本题)?(?:空白|空白未答|未作答|未答题|未答|未写|没有作答|没有写|未填写|无作答)(?:没有写|未写|空|无|没有作答|未作答|答案|字迹)?|none|null|blank|n\/a|[-—–_/\\]+)$/i;
+  function isBlankAnswer (value) {
+    const raw = trim(value).replace(/[\u200b-\u200d\ufeff]/g, '');
+    if (!raw) return false;
+    const clean = raw.normalize('NFKC').replace(/[\s。.,，、;；:：!！?？"'“”‘’()\[\]{}【】]/g, '');
+    return BLANK_WORDS.test(clean);
+  }
+  function canonicalAnswer (value) {
+    const raw = trim(value).replace(/[\u200b-\u200d\ufeff]/g, '');
+    return isBlankAnswer(raw) ? '空白' : raw;
+  }
   const isObjective = q => OBJECTIVE.has(kindOf(q));
   const normJudge = v => {
     const t = trim(v).normalize('NFKC').replace(/\s+/g,'').toUpperCase();
@@ -128,6 +140,7 @@
     const max = maxOf(q), kind = kindOf(q), value = trim(m?.answer);
     const inRange = Number.isFinite(m?.score) && m.score >= 0 && m.score <= max;
     if (!inRange) return false;
+    if (isBlankAnswer(value) && m.score > 0) return false;
     if (kind === 'choice') return ['A','B','C','D','空白','多选'].includes(value.toUpperCase());
     if (kind === 'multi') {
       const answer = value === '空白' ? '空白' : normMulti(value);
@@ -229,7 +242,7 @@
     return out;
   }
   function mark(q, answer, source = '本地', confidence = null) {
-    let value = trim(answer), score = null, note = '';
+    let value = canonicalAnswer(answer), score = null, note = '';
     const max = maxOf(q), kind = kindOf(q);
     if (kind === 'choice') {
       value = value.normalize('NFKC').toUpperCase();
@@ -265,6 +278,7 @@
         }
       }
     }
+    if (value === '空白') { score = 0; note = '未作答，得 0 分。'; }
     return {answer:value, score, note, source, confidence};
   }
   function localGrade(j, sub) {
@@ -334,6 +348,32 @@
           ({j, q, n:i+1, earned:sub.marks[q.id].score, possible:maxOf(q), mark:sub.marks[q.id]}))};
       });
   }
+  // 修订历史数据：空白作答却带有分数的记录统一改为 0 分，避免旧答卷继续显示错误得分。
+  function sanitizeBlankMarks(book) {
+    let fixed = 0;
+    const jobs = book?.draft ? [...book.jobs, book.draft] : book?.jobs || [];
+    for (const j of jobs) {
+      const byId = new Map((j.items || []).map(q => [q.id, q]));
+      for (const sub of Object.values(j.subs || {})) {
+        for (const [qid, m] of Object.entries(sub.marks || {})) {
+          const q = byId.get(qid);
+          if (!q || !m) continue;
+          if (!isBlankAnswer(m.answer)) continue;
+          if (m.answer !== '空白' || m.score !== 0) {
+            fixed++;
+            m.answer = '空白';
+            m.score = 0;
+            if (m.ai && typeof m.ai === 'object') {
+              if (isBlankAnswer(m.ai.answer)) m.ai.answer = '空白';
+              if (Number(m.ai.score) !== 0) m.ai.score = 0;
+            }
+          }
+        }
+        if (sub.noteSource === 'auto') sub.note = autoComment(j, sub);
+      }
+    }
+    return fixed;
+  }
   function migrate(records, sampleItems) {
     const book = empty();
     const legacy = Array.isArray(records) ? records.filter(s => s?.id && !s.demo &&
@@ -364,7 +404,7 @@
     return book;
   }
   const api = {id, now, day, round, sum, mean, rate, trim, norm, empty, classroom, active, job, question, submission,
-    KINDS, kindOf, kindLabel, isObjective, normJudge, normMulti, cleanRef,
+    KINDS, kindOf, kindLabel, isObjective, isBlankAnswer, canonicalAnswer, sanitizeBlankMarks, normJudge, normMulti, cleanRef,
     findClass, findJob, roster, addStudents, parseRoster, matchFile, hasMax, maxOf, jobMode, scored, full, ready, hasScore, complete,
     reviewed, total, level, evaluation, autoComment, commentFor, results, status, counts, parseAnswers, mark, localGrade, replaceItems, stats, topics,
     history, migrate};

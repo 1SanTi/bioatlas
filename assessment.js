@@ -782,6 +782,10 @@
     bindFullscreen();
     try {
       book=await Store.open();
+      // 数据修订：空白作答的历史记录统一改为 0 分（含 AI 误给分的旧答卷），不删除任何作答或评语。
+      if (B.sanitizeBlankMarks(structuredClone(book))) {
+        await save(b=>{ B.sanitizeBlankMarks(b); });
+      }
       if (book.classes.some(needsNumberCompact)) {
         await save(b=>{ for (const c of b.classes) compactNumbers(c); });
       }

@@ -703,6 +703,23 @@ window.BioWorkflow = function (ctx) {
     pin.addEventListener('pointerup',e=>endDrag(e,false));
     pin.addEventListener('pointercancel',e=>endDrag(e,true));
   }
+  // 批改符号的样式分型：选择/判断题用小符号贴近括号；填空题按小题用小符号贴近横线；其余大题用大符号/大分数。
+  function pinKind(q){
+    // 显式 scope/anchor 优先（可表达“整题给分的大题”或“同一大题下按小题给分”），否则按题型推断。
+    const scope=String(q?.scope||'').trim(), anchor=String(q?.anchor||'').trim();
+    if(scope==='part'||scope==='blank')return 'small';
+    if(scope==='question')return 'big';
+    if(anchor==='bracket')return 'choice';
+    if(anchor==='blankLine')return 'small';
+    if(anchor==='answerBox')return 'big';
+    const kind=String(q?.kind||'');
+    if(['choice','multi','judge'].includes(kind))return 'choice';
+    if(kind==='fill')return 'small';
+    return 'big';
+  }
+  function applyPinKind(b,q){
+    b.dataset.kind=pinKind(q);
+  }
   function drawPins(sheet,j,sub,index){
     j.items.forEach((q,i)=>{
       const m=sub.marks?.[q.id], pos=m?.position;
@@ -712,6 +729,7 @@ window.BioWorkflow = function (ctx) {
       b.style.left=Math.max(2,Math.min(98,pos.x/10))+'%';
       b.style.top=Math.max(3,Math.min(97,pos.y/10))+'%';
       b.dataset.do='jump-mark';b.dataset.val=i;b.dataset.manual=m.positionManual?'1':'0';
+      applyPinKind(b,q);
       b.title='第 '+(i+1)+' 题 · 点击跳到题目，拖动调整标记位置'+(m.positionManual?'（教师已校准）':'');
       showScore(b,m.score,B.maxOf(q));
       sheet.append(b);
@@ -720,6 +738,7 @@ window.BioWorkflow = function (ctx) {
   }
   function showScore(b,score,max){
     const mark=score==null?'?':score===max?'✓':score===0?'×':'+'+score;
+    b.dataset.symbol=score==null?'pending':score===max?'check':score===0?'cross':'score';
     b.textContent=mark;
     b.setAttribute('aria-label','第 '+(Number(b.dataset.val)+1)+' 题批改标记 '+mark);
   }
@@ -731,6 +750,7 @@ window.BioWorkflow = function (ctx) {
     const q=j.items[index], b=document.createElement('button');
     b.className='grade-pin fallback';
     b.dataset.do='jump-mark';b.dataset.val=index;
+    applyPinKind(b,q);
     b.title='第 '+(index+1)+' 题 · 批改痕迹，点击跳到对应试题，拖动调整位置';
     showScore(b,score,B.maxOf(q));
     return b;
@@ -754,7 +774,7 @@ window.BioWorkflow = function (ctx) {
     const box=$('#original');if(!box)return;
     const q=j.items[index];if(!q)return;
     const pin=$$('.grade-pin',box).find(b=>b.dataset.val===String(index));
-    if(pin){showScore(pin,score,B.maxOf(q));return;}
+    if(pin){applyPinKind(pin,q);showScore(pin,score,B.maxOf(q));return;}
     if(score==null)return;
     const sheet=box.querySelector('.sheet-view');if(!sheet)return;
     const count=$$('.grade-pin.fallback',sheet).length;
