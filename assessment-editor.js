@@ -4,7 +4,7 @@ window.BioEditor = function(ctx) {
   const B=BioBook, AI=BioAI, Media=BioMedia;
   const {actions,views,inputs,changes,go,render,save,editJob,job,group,notify,dialog,close,run,setDirty}=ctx;
   const {$,$$,esc,button,link,tool,field,area,select,option,tag,head,panel,hint,classOptions,size}=BioUI;
-  let draft, editing, extracting;
+  let draft, editing, extracting, matPreview, matToken=0;
   const fresh=cid=>B.job('',group(cid));
   const copyItem=q=>({...q,id:B.id()});
   const ready=q=>!!q && !!q.prompt.trim() && B.ready({mode:draft.mode,items:[q]}) && B.round(q.max)===q.max;
@@ -20,6 +20,58 @@ window.BioEditor = function(ctx) {
     xbar.innerHTML='<strong role="status">后台提取</strong><progress aria-label="提取进度"></progress><span>'+esc(text)+'</span>'+button('stop-extract','停止','','text');
   }
   actions['stop-extract']=()=>{extracting?.abort();};
+  async function renderMat(token){
+    const state=matPreview, host=$('#mat-preview');
+    if(!state||state.token!==token||!host)return;
+    const m=draft.materials.find(f=>f.id===state.id);
+    if(!m){host.innerHTML='<p class="preview-error">这份资料已被移除。</p>';return;}
+    host.innerHTML='<p class="preview-loading">正在加载资料…</p>';
+    try {
+      let rendered=false, total=state.count||1;
+      for await (const {canvas,page,count} of Media.pages(await BioStore.blob(m),m.type,1,state.page)){
+        if(!matPreview||matPreview.token!==token||!$('#mat-preview'))return;
+        state.count=total=count;
+        canvas.className='mat-canvas';
+        canvas.setAttribute('aria-label',m.name+' 第 '+page+' 页');
+        host.replaceChildren(canvas);
+        rendered=true;
+      }
+      if(!rendered)throw Error('empty');
+      const info=$('#mat-page-info');
+      if(info)info.textContent=total>1?'第 '+state.page+' / '+total+' 页':'共 1 页';
+      const prev=$('[data-do="mat-page"][data-val="-1"]'), next=$('[data-do="mat-page"][data-val="1"]');
+      if(prev)prev.disabled=state.page<=1;
+      if(next)next.disabled=state.page>=total;
+    } catch {
+      if(matPreview&&matPreview.token===token)host.innerHTML='<p class="preview-error">预览失败，请下载原件核对。</p>';
+    }
+  }
+  actions['preview-mat']=id=>{
+    const m=draft.materials.find(f=>f.id===id);
+    if(!m)return;
+    const token=++matToken;
+    matPreview={id,page:1,count:1,token};
+    dialog(m.name,
+      `<div class="mat-viewer">
+        <div class="mat-toolbar">
+          ${button('mat-page','上一页','back','text','-1')}
+          <span id="mat-page-info">正在加载…</span>
+          ${button('mat-page','下一页','next','text','1')}
+          <span class="spacer"></span>
+          <small class="pan-tip">预览原件，方便核对题目录入</small>
+        </div>
+        <div id="mat-preview" class="mat-preview" aria-label="资料预览"><p class="preview-loading">正在加载资料…</p></div>
+      </div>`,'',null,{wide:true,cleanup:()=>{if(matPreview?.token===token)matPreview=null;}});
+    renderMat(token);
+  };
+  actions['mat-page']=val=>{
+    if(!matPreview)return;
+    const total=matPreview.count||1;
+    const next=Math.max(1,Math.min(total,matPreview.page+Number(val)));
+    if(next===matPreview.page)return;
+    matPreview.page=next;
+    renderMat(matPreview.token);
+  };
   actions['new-job']=cid=>go('design'+(cid?'/'+cid:''));
   actions['copy-job']=id=>{const src=job(id);return start(src.items,src.title+'（副本）',src.cid,src.mode||B.jobMode(src));};
   function start(items,title,cid,mode='practice') {
@@ -97,7 +149,8 @@ window.BioEditor = function(ctx) {
   }
   function materials(){
     return draft.materials.map(m=>`<div class="file-line">${tag(m.role==='key'?'参考答案':'题目','green')}<div>${esc(m.name)} · ${size(m.size)}</div>
-      ${Media.isText(m)?button('read-doc',m.role==='key'?'预览并填入答案':'查看文字','book','text',m.id):''}
+      ${Media.isText(m)?button('read-doc',m.role==='key'?'预览并填入答案':'查看文字','book','text',m.id):
+        button('preview-mat',m.role==='key'?'预览参考答案':'预览题目','book','text',m.id)}
       ${tool('download-file','下载原件','download',m.id)}${tool('remove-mat','移除','close',m.id)}</div>`).join('');
   }
   function rows(){
@@ -218,7 +271,7 @@ window.BioEditor = function(ctx) {
           if(!match||!match[2].trim()||answers.has(+match[1])||+match[1]<1)throw Error('请每行填写一个不重复的正整数题号和答案。');
           answers.set(+match[1],match[2].trim());
         }
-        if(!answers.size||answers.size>200)throw Error('请一次录入 1 到 200 道题。');
+        if(!answers.size)throw Error('请至少录入一道题的答案。');
         const blank=!draft.items.length||draft.items.length===1&&!['prompt','ref','criteria','topic'].some(k=>draft.items[0][k]);
         if(blank){
           append([...answers].map(([n,ref])=>{
@@ -260,7 +313,10 @@ window.BioEditor = function(ctx) {
     extracting=ctrl;
     showExtract('正在后台提取题目，并自动生成参考答案和知识点，可继续编辑或切换页面。');
     try{
-      const items=await AI.extract(cfg,materials,ctrl.signal);
+      const items=await AI.extract(cfg,materials,ctrl.signal,p=>{
+        if(extracting!==ctrl)return;
+        showExtract(p.done<p.total?'正在提取第 '+(p.done+1)+' / '+p.total+' 批（共 '+p.pages+' 页），请稍候…':'正在整理提取结果（共 '+p.pages+' 页）…');
+      });
       if(ctrl.signal.aborted)return;
       if(draft.mode==='practice')items.forEach(q=>{q.max=0;});
       append(items);

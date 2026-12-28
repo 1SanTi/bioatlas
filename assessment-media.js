@@ -38,9 +38,9 @@
       return cv;
     } finally { image.close(); }
   }
-  async function* pages(file, type, limit = 1) {
+  async function* pages(file, type, limit = 1, start = 1) {
     if (type !== 'application/pdf') {
-      yield {canvas:await imageCanvas(file), page:1, count:1};
+      if (start <= 1) yield {canvas:await imageCanvas(file), page:1, count:1};
       return;
     }
     const pdf = await import('./vendor/pdfjs/pdf.min.mjs');
@@ -48,7 +48,8 @@
     const loader = pdf.getDocument({data:await file.arrayBuffer(), isEvalSupported:false, useSystemFonts:true});
     try {
       const doc = await loader.promise;
-      for (let i = 1; i <= Math.min(limit, doc.numPages); i++) {
+      const end = Number.isFinite(limit) ? Math.min(start + limit - 1, doc.numPages) : doc.numPages;
+      for (let i = Math.max(1, start); i <= end; i++) {
         const page = await doc.getPage(i);
         const box = page.getViewport({scale:1});
         const viewport = page.getViewport({scale:Math.min(1600/box.width, 2200/box.height)});

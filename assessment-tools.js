@@ -22,7 +22,7 @@ window.BioTools=function(ctx){
         <div class="actions">${button('test-ai','测试连接','sparkles')}${button('test-grade','样题批改','pen')}${button('test-vision','图片测试','scan')}${button('save-ai','保存设置','check','primary')}${button('forget','清除密钥','','text')}</div><div id="ai-result" role="status" hidden></div></form>`,
         tag(c.auto?'自动批改已开启':c.key?'手动调用':'仅本机',c.auto?'green':'gray'))}
       <div class="stack">${panel('连接说明',`<p>填写兼容服务的版本地址或完整端点。浏览器直接请求接口，服务需允许跨域访问。仅本机服务可使用 HTTP。</p>
-        <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，样题批改只发虚拟题目与作答，图片测试只发随机数字图。手写试卷需要通过图片识别，每次最多 12 页。选择题按参考答案计分，解答题允许部分得分。</p>
+        <p>中科云星请先填密钥，读取当前分组的模型 ID。DeepSeek 1214 分组使用 Chat Completions。测试连接只发文字，样题批改只发虚拟题目与作答，图片测试只发随机数字图。手写试卷需要通过图片识别，多页试卷会自动分批提取与批改，不再限制页数。选择题按参考答案计分，解答题允许部分得分。</p>
         <p>接口地址、模型名、关注点和密钥只保存在当前浏览器本机，不会上传到网站仓库，也不随备份导出。关闭浏览器后无需重新填写；换设备时在该设备重新填写即可。请勿在公共设备填写长期密钥，可随时点击「清除密钥」。</p>`)}
       ${panel('本机数据与备份',`<p>${ctx.book.classes.length} 个班级 · ${ctx.book.jobs.length} 份作业 · ${Store.filesOf(ctx.book).length} 份原件</p>
         <p>数据只保存在当前网站和浏览器，清理网站数据前请备份。备份包含名单、原件和成绩，请妥善保管。</p>
