@@ -491,7 +491,7 @@ window.BioWorkflow = function (ctx) {
     const box=$('#original');
     if(!box)return;
     const previous=Number(box.dataset.scale||100);
-    const scale=Math.max(100,Math.min(400,Math.round(target)));
+    const scale=Math.max(25,Math.min(400,Math.round(target)));
     if(scale===previous)return;
     const rect=box.getBoundingClientRect();
     const x=event?event.clientX-rect.left:box.clientWidth/2;
