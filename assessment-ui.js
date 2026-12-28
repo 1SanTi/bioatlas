@@ -167,9 +167,10 @@
       if(valueNode.textContent!==text)valueNode.textContent=text;
       btn.classList.toggle('placeholder',!el.value&&!opt?.textContent?.trim());
       btn.disabled=el.disabled;
-      btn.classList.toggle('invalid',el.dataset.required==='1'&&!el.value);
+      if(el.value)btn.classList.remove('invalid','shake');
     }
     el.addEventListener('change',sync);
+    el.addEventListener('input',sync);
     sync();
     btn.addEventListener('click',e=>{
       e.preventDefault();e.stopPropagation();
@@ -244,7 +245,7 @@
       if(valueNode.textContent!==text)valueNode.textContent=text;
       btn.classList.toggle('placeholder',!d);
       btn.disabled=el.disabled;
-      btn.classList.toggle('invalid',el.dataset.required==='1'&&!d);
+      if(d)btn.classList.remove('invalid','shake');
     }
     el.addEventListener('change',sync);
     el.addEventListener('input',sync);
@@ -329,7 +330,7 @@
       if(node&&node.textContent!==text)node.textContent=text;
       btn.classList.toggle('placeholder',!el.value&&!opt?.textContent?.trim());
       btn.disabled=el.disabled;
-      btn.classList.toggle('invalid',el.dataset.required==='1'&&!el.value);
+      if(el.value)btn.classList.remove('invalid','shake');
     });
     root.querySelectorAll('input[type=date][data-custom]').forEach(el=>{
       const btn=el.nextElementSibling;
@@ -338,7 +339,7 @@
       if(node&&node.textContent!==text)node.textContent=text;
       btn.classList.toggle('placeholder',!d);
       btn.disabled=el.disabled;
-      btn.classList.toggle('invalid',el.dataset.required==='1'&&!d);
+      if(d)btn.classList.remove('invalid','shake');
     });
   }
   function startEnhancer(){
