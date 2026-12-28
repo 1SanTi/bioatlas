@@ -1384,9 +1384,8 @@ api.panel = function (on) {
     visible = false;
     wrap.style.display = 'none';
   }
-  /* 3D 书桌面板 = 纯净模式：由 3D 就绪本身驱动，避免脚本加载竞态导致导航没隐藏 */
-  var deskActive = document.body.dataset.panel == null || document.body.dataset.panel === '0';
-  document.body.classList.toggle('gl-clean', !!on && deskActive);
+  /* 顶栏标签常驻白色，不再自动进入隐藏顶栏的 gl-clean 模式；仅用户点击「全屏」时隐藏无关界面 */
+  document.body.classList.remove('gl-clean');
   if (!on) document.body.classList.remove('nav-open');
   if (on) { layout(); resize(); refreshClosedCovers(); }
 };

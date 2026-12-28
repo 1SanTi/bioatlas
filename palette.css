@@ -141,3 +141,60 @@ body:has(#sidebar) .notice:not(.warn){color:#18573f;background:#e7f4eb}
  .panel-exam .doc-card{padding:7px}
  .panel-exam #examWrap h2{font-size:23px}
 }
+
+/* ============================================================
+   2026-12-28 · 顶栏统一白色常驻 + 标签切换动效 + 3D 书桌/阅读器布局
+   ============================================================ */
+/* 顶部标签栏始终白色（不再因 gl-clean / nav-open 变成深色玻璃），只有手动全屏才隐藏 */
+body.room:not(.fs) #top{
+  height:60px!important;background:rgba(255,255,255,.97)!important;color:var(--atlas-text)!important;
+  border-bottom:1px solid var(--atlas-rule)!important;box-shadow:0 2px 12px rgba(20,45,32,.06)!important;
+  transform:none!important;opacity:1!important;pointer-events:auto!important;
+  backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important;
+  z-index:110!important;
+}
+body.room:not(.fs) .track{top:60px!important}
+body.room #top .brand-text,body.room #top .brand-text b{color:var(--atlas-text)!important}
+body.room #top .brand-text small{color:var(--atlas-sub)!important}
+body.room #top .nav{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+body.room #top .nav-btn{
+  color:var(--atlas-sub)!important;background:transparent!important;box-shadow:none!important;border:0!important;
+  font-weight:500;transition:color .22s ease,background .24s ease,transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s ease;
+}
+body.room #top .nav-btn:hover{color:var(--atlas-action)!important;background:rgba(22,105,71,.07)!important}
+body.room #top .nav-btn.on{color:#115836!important;background:var(--atlas-wash)!important;box-shadow:inset 0 0 0 1px #c6e1cd!important;font-weight:700}
+body.room #top .nav-btn-assessment{color:var(--atlas-action)!important}
+body.room #top :is(.back-link,.fs-btn-top,.search input){background:#fff!important;color:var(--atlas-text)!important;border-color:var(--atlas-rule)!important}
+body.room #top .search input{background:#f3f7f1!important}
+body.room #top .search input::placeholder{color:var(--atlas-sub)!important}
+body.room #top .search-pop{background:#fff!important;color:var(--atlas-text)!important;border-color:var(--atlas-rule)!important}
+body.room #top .sp-item:hover{background:var(--atlas-wash)!important}
+body.room #top .sp-item small{color:var(--atlas-sub)!important}
+
+@keyframes navPop{0%{transform:scale(.9) translateY(3px)}55%{transform:scale(1.09) translateY(-2px)}100%{transform:scale(1) translateY(0)}}
+body.room #top .nav-btn.nav-pop{animation:navPop .44s cubic-bezier(.2,.9,.25,1.15);z-index:1}
+body.room .track:not(.drag){transition:transform .46s cubic-bezier(.22,.72,.15,1)}
+@keyframes panelIn{from{opacity:.2}to{opacity:1}}
+body.room .panel.panel-in{animation:panelIn .42s ease-out}
+@media (prefers-reduced-motion:reduce){body.room #top .nav-btn.nav-pop,body.room .panel.panel-in{animation:none}body.room .track{transition:none}}
+
+/* 阅读器打开时不再隐藏站点顶栏：阅读器从白色顶栏下方开始 */
+body.room.reading:not(.fs) .reader{top:60px!important}
+body.room.reading:not(.fs) #reader{padding-top:0!important}
+body.room #reader .rd-top{
+  background:rgba(255,255,255,.97)!important;border-bottom:1px solid #dfeae2!important;color:#0f1f16!important;
+  box-shadow:0 2px 10px rgba(15,31,22,.06)!important;
+}
+body.room #reader .rd-title b{color:#0f1f16!important}
+body.room #reader .rd-title small{color:#5c7667!important}
+body.room #reader .rd-actions button{background:#fff!important;border-color:#d5e4d8!important;color:#0f1f16!important}
+body.room #reader .rd-actions button:hover{background:#f3f8f3!important;border-color:#15803d!important;color:#146c37!important}
+body.room #reader .rd-actions button.on,body.room #reader .rd-actions button[aria-pressed="true"]{background:#e7f6ec!important;border-color:#15803d!important;color:#146c37!important}
+body.room #reader .rd-modes{background:#f3f8f3!important;border-color:#d5e4d8!important}
+body.room #reader .rd-modes button{background:transparent!important;color:#2b4234!important}
+body.room #reader .rd-modes button+button{border-left-color:#d5e4d8!important}
+body.room #reader .rd-modes button.on{background:#e7f6ec!important;color:#146c37!important}
+
+/* 3D 书桌：手动全屏时隐藏无关控件，退出按钮保留在右上角 */
+body.room.fs .gl-zones,body.room.fs .gl-zonebar,body.room.fs .gl-stdbar.on{display:none!important}
+body.room.fs .gl-fs{display:inline-flex!important;opacity:1!important;pointer-events:auto!important}

@@ -3349,10 +3349,10 @@ body:not(.gl-clean):not(.reading) .gl-zonebar,
 body:not(.gl-clean):not(.reading) .gl-zoneempty{opacity:1;pointer-events:auto}
 body:not(.gl-clean):not(.reading) .gl-stdbar.on{display:flex}
 body:not(.gl-clean):not(.reading):not(.hint-fade) .gl-hintbar{opacity:1}
-body:not(.gl-clean) .gl-home,body:not(.gl-clean) .gl-menu,body:not(.gl-clean) .gl-fs{opacity:0;pointer-events:none}
+body:not(.gl-clean):not(.fs) .gl-home,body:not(.gl-clean):not(.fs) .gl-menu,body:not(.gl-clean):not(.fs) .gl-fs{opacity:0;pointer-events:none}
 
-/* 阅读器打开时隐藏站点顶栏：3D 阅读只保留书名与操作按钮（对齐 89f787 阅读器顶栏效果），关闭阅读器即恢复 */
-body.reading .top{transform:translateY(-110%);opacity:0;pointer-events:none}
+/* 顶栏常驻：手动全屏时用右上角 gl-fs 退出 */
+body.room.fs .gl-fs{display:inline-flex!important;opacity:1!important;pointer-events:auto!important}
 
 /* 3D 阅读器顶栏改为白色，与站点顶栏统一 */
 .reader.is-gl .rd-top{
@@ -3374,14 +3374,14 @@ body.reading .top{transform:translateY(-110%);opacity:0;pointer-events:none}
 .reader.is-gl .rd-btn:hover{background:#f3f8f3;border-color:#15803d;color:#146c37}
 .reader.is-gl .rd-btn[aria-pressed="true"]{background:#e7f6ec;border-color:#15803d;color:#146c37}
 
-/* 3D 书桌顶栏常驻后，把学段切换（初中区/高中区/大学区）与课标入口移到顶栏下方，避免被顶栏遮住 */
-body:not(.gl-clean):not(.reading) .gl-zones{top:74px}
-body:not(.gl-clean):not(.reading) .gl-zonebar{top:128px}
-body:not(.gl-clean):not(.reading) .gl-stdbar{top:174px}
+/* 3D 书桌搬到常驻白色顶栏下方：学段切换 → 学段说明 → 课标条目，三行紧凑排布不重叠 */
+body:not(.gl-clean):not(.reading) .gl-zones{top:70px}
+body:not(.gl-clean):not(.reading) .gl-zonebar{top:118px}
+body:not(.gl-clean):not(.reading) .gl-stdbar{top:142px}
 @media (max-width:640px){
-  body:not(.gl-clean):not(.reading) .gl-zones{top:66px}
-  body:not(.gl-clean):not(.reading) .gl-zonebar{top:116px}
-  body:not(.gl-clean):not(.reading) .gl-stdbar{top:160px}
+  body:not(.gl-clean):not(.reading) .gl-zones{top:68px}
+  body:not(.gl-clean):not(.reading) .gl-zonebar{top:112px}
+  body:not(.gl-clean):not(.reading) .gl-stdbar{top:136px}
 }
 
 /* 2026-12-28 修复：reader-polish.css 的 #reader 选择器优先级更高，白色顶栏需用 #reader.is-gl 覆盖；左侧翻页按钮去掉底框 */

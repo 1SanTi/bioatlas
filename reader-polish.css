@@ -1,8 +1,8 @@
-/* 教材书桌。学段、版本与课标分行排布，课标保留在学段旁。 */
-#glZoneBar {top:72px;display:block;white-space:nowrap}
-#glZoneBar b {font-size:13px;letter-spacing:.04em}
+/* 教材书桌。学段、版本与课标分行排布，课标保留在学段旁；位置由 style.css 统一在白色顶栏下方排布，避免重叠 */
+#glZoneBar {white-space:nowrap}
+#glZoneBar b {font-size:12.5px;letter-spacing:.04em}
 #glZoneBar span {display:none}
-#glStdBar {top:102px;max-width:96vw}
+#glStdBar {max-width:96vw}
 #glStdBar .gl-stdbtn {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #glWrap:has(#glBusy.on) {background:radial-gradient(ellipse at center,#213e37,#0c1e1c 76%)}
 #glBusy {top:48%;display:flex;align-items:center;gap:11px;padding:13px 20px;font-size:14px;background:#112c26ed;color:#ebfff2;z-index:42}
@@ -64,8 +64,6 @@
 }
 #rdStatus:disabled {pointer-events:none}
 @media(max-width:760px) {
-  #glZoneBar {display:none}
-  #glStdBar {top:109px}
   #reader .rd-top {justify-content:center;min-height:52px;padding:8px 6px}
   #reader .rd-title {display:none}
   #reader .rd-actions {gap:4px}
@@ -87,8 +85,6 @@
   #reader .rd-top {min-height:40px;padding:3px 12px}
   #reader .rd-ctl {margin-bottom:3px;padding:2px 6px}
   #reader .rd-body {margin:3px 0}
-  #glZoneBar {display:none}
-  #glStdBar {top:auto;bottom:6px}
   #glHint {display:none}
 }
 @media(prefers-reduced-motion:reduce) {

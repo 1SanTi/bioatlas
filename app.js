@@ -1185,7 +1185,7 @@
   /* ---------------- 3D 模块按需加载与就绪等待 ---------------- */
   /* 首屏只加载当前面板所需场景；three.js 走 CDN（失败回退本地 vendor），避免阻塞页面主体 UI */
   var MOD3D = {
-    0: { file: 'scene3d.js?v=42', name: '3D 书桌' },
+    0: { file: 'scene3d.js?v=43', name: '3D 书桌' },
     1: { file: 'lab3d.js?v=13', name: '3D 实验室' },
     2: { file: 'models3d.js?v=22', name: '3D 模型库' }
   };
@@ -1929,10 +1929,18 @@
       tabs.scrollLeft += offset + (tab.offsetWidth - tabs.clientWidth) / 2;
     }
 
+    function popTab(tab) {
+      if (!tab) return;
+      tab.classList.remove('nav-pop');
+      void tab.offsetWidth;
+      tab.classList.add('nav-pop');
+    }
+
     function go(k, silent) {
       if (!track) return;
       k = Math.max(0, Math.min(n - 1, k));
-      if (!silent && i !== k && hashes[k] !== location.hash) {
+      var changed = i !== k;
+      if (!silent && changed && hashes[k] !== location.hash) {
         history.pushState(null, '', hashes[k]);
       }
       i = k;
@@ -1968,6 +1976,7 @@
         if (current) b.setAttribute('aria-current', 'page');
         else b.removeAttribute('aria-current');
       });
+      if (changed && !silent && tabs) popTab($('.nav-btn.on', tabs));
       revealTab();
       if (!silent) { try { localStorage.setItem('bioatlas.panel', String(k)); } catch (e) {} }
     }
@@ -1986,13 +1995,7 @@
           location.href = 'assessment.html';
           return;
         }
-        b.classList.remove('nav-pop');
-        void b.offsetWidth;
-        b.classList.add('nav-pop');
-        b.addEventListener('animationend', function clear() {
-          b.classList.remove('nav-pop');
-          b.removeEventListener('animationend', clear);
-        });
+        if (b.classList.contains('on')) popTab(b);
         go(+b.getAttribute('data-panel'));
       });
 
