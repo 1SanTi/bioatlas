@@ -10,7 +10,7 @@ window.BIO_EXAM = {
     "done": 139,
     "batch": 10,
     "batches": 10,
-    "schedule": "试卷、命题配套材料、绘图技能与每日素材已上架；新增 2026-12-29 每日命题素材与病毒免疫专题模拟卷系列（选择题选项入框版答题卡）"
+    "schedule": "试卷、命题配套材料、绘图技能与每日素材已上架；新增 2026-12-29 每日命题素材与病毒免疫专题模拟卷系列（文件名与目录名均以日期开头，选择题选项入框版答题卡）"
   },
   "folders": [
     {
@@ -150,6 +150,150 @@ window.BIO_EXAM = {
     }
   ],
   "files": [
+    {
+      "id": "daily-2026-12-29",
+      "folder": "dailyfiles",
+      "code": "0401-04",
+      "builtin": true,
+      "name": "2026-12-29 命题素材：病毒与宿主的免疫博弈.docx",
+      "type": "docx",
+      "size": 1366011,
+      "pages": 0,
+      "url": "assets/papers/daily/2026-12-29.docx",
+      "note": "每日命题素材 · 已审核 · 权威可溯源"
+    },
+    {
+      "id": "exam-2026-hn-0102-11",
+      "folder": "mn",
+      "code": "0102-11",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物模拟卷（病毒免疫专题）.pdf",
+      "type": "pdf",
+      "size": 5808451,
+      "pages": 10,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-试卷.pdf",
+      "note": "湖南中考生物命题样卷 · 病毒免疫专题 · 10 页 · 6 幅黑白线稿"
+    },
+    {
+      "id": "exam-2026-hn-0102-12",
+      "folder": "mn",
+      "code": "0102-12",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物模拟卷（病毒免疫专题）.docx",
+      "type": "docx",
+      "size": 906693,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-试卷.docx",
+      "note": "病毒免疫专题 · Word 可编辑版 · 含 6 图"
+    },
+    {
+      "id": "exam-2026-hn-0102-13",
+      "folder": "mn",
+      "code": "0102-13",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物模拟卷答题卡（病毒免疫专题）.pdf",
+      "type": "pdf",
+      "size": 232254,
+      "pages": 2,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-答题卡.pdf",
+      "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · 2 页"
+    },
+    {
+      "id": "exam-2026-hn-0102-14",
+      "folder": "mn",
+      "code": "0102-14",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物模拟卷答题卡（病毒免疫专题）.docx",
+      "type": "docx",
+      "size": 5305,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-答题卡.docx",
+      "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0102-15",
+      "folder": "mn",
+      "code": "0102-15",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物模拟卷合集版（病毒免疫专题）.docx",
+      "type": "docx",
+      "size": 925061,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-合集版.docx",
+      "note": "试题＋答案＋细目表＋规范一站式合集 · 病毒免疫专题"
+    },
+    {
+      "id": "exam-2026-hn-0104-18",
+      "folder": "mt",
+      "code": "0104-18",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物命题设计与排版规范（病毒免疫专题）.pdf",
+      "type": "pdf",
+      "size": 762134,
+      "pages": 1,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-规范.pdf",
+      "note": "命题设计与排版规范 · 病毒免疫专题 · 含 8 条权威溯源"
+    },
+    {
+      "id": "exam-2026-hn-0104-19",
+      "folder": "mt",
+      "code": "0104-19",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物命题设计与排版规范（病毒免疫专题）.docx",
+      "type": "docx",
+      "size": 6671,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-规范.docx",
+      "note": "命题设计与排版规范 · 病毒免疫专题 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-20",
+      "folder": "mt",
+      "code": "0104-20",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物参考答案及评分标准（病毒免疫专题）.pdf",
+      "type": "pdf",
+      "size": 2221617,
+      "pages": 3,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-参考答案.pdf",
+      "note": "病毒免疫专题参考答案 · 评分细则 · 解析 · 3 页"
+    },
+    {
+      "id": "exam-2026-hn-0104-21",
+      "folder": "mt",
+      "code": "0104-21",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物参考答案及评分标准（病毒免疫专题）.docx",
+      "type": "docx",
+      "size": 10431,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-参考答案.docx",
+      "note": "病毒免疫专题参考答案 · Word 版"
+    },
+    {
+      "id": "exam-2026-hn-0104-22",
+      "folder": "mt",
+      "code": "0104-22",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物命题多维度细目表（病毒免疫专题）.pdf",
+      "type": "pdf",
+      "size": 1488976,
+      "pages": 2,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-细目表.pdf",
+      "note": "31 题多维度细目表 · 病毒免疫专题 · 2 页"
+    },
+    {
+      "id": "exam-2026-hn-0104-23",
+      "folder": "mt",
+      "code": "0104-23",
+      "builtin": true,
+      "name": "2026-12-29 湖南中考生物命题多维度细目表（病毒免疫专题）.docx",
+      "type": "docx",
+      "size": 7968,
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-29-病毒免疫专题-细目表.docx",
+      "note": "31 题多维度细目表 · 病毒免疫专题 · Word 版"
+    },
     {
       "id": "builtin-zk-2025-hunan",
       "folder": "zk",
@@ -1662,150 +1806,6 @@ window.BIO_EXAM = {
       "pages": 0,
       "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学命题设计与排版规范（2026-12-26 修订版）.docx",
       "note": "命题设计与排版规范 · 2026-12-26 修订版 · Word 版"
-    },
-    {
-      "id": "daily-2026-12-29",
-      "folder": "dailyfiles",
-      "code": "0401-04",
-      "builtin": true,
-      "name": "2026-12-29 命题素材：病毒与宿主的免疫博弈.docx",
-      "type": "docx",
-      "size": 1366011,
-      "pages": 0,
-      "url": "assets/papers/daily/2026-12-29.docx",
-      "note": "每日命题素材 · 已审核 · 权威可溯源"
-    },
-    {
-      "id": "exam-2026-hn-0102-11",
-      "folder": "mn",
-      "code": "0102-11",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷（2026-12-29 病毒免疫专题）.pdf",
-      "type": "pdf",
-      "size": 5808451,
-      "pages": 10,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷-2026-12-29.pdf",
-      "note": "湖南中考生物命题样卷 · 病毒免疫专题 · 10 页 · 6 幅黑白线稿"
-    },
-    {
-      "id": "exam-2026-hn-0102-12",
-      "folder": "mn",
-      "code": "0102-12",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷（2026-12-29 病毒免疫专题）.docx",
-      "type": "docx",
-      "size": 906693,
-      "pages": 0,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷-2026-12-29.docx",
-      "note": "病毒免疫专题 · Word 可编辑版 · 含 6 图"
-    },
-    {
-      "id": "exam-2026-hn-0102-13",
-      "folder": "mn",
-      "code": "0102-13",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷答题卡（2026-12-29 病毒免疫专题）.pdf",
-      "type": "pdf",
-      "size": 232254,
-      "pages": 2,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷答题卡（2026-12-29 病毒免疫专题）.pdf",
-      "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · 2 页"
-    },
-    {
-      "id": "exam-2026-hn-0102-14",
-      "folder": "mn",
-      "code": "0102-14",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷答题卡（2026-12-29 病毒免疫专题）.docx",
-      "type": "docx",
-      "size": 5305,
-      "pages": 0,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷答题卡（2026-12-29 病毒免疫专题）.docx",
-      "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · Word 版"
-    },
-    {
-      "id": "exam-2026-hn-0102-15",
-      "folder": "mn",
-      "code": "0102-15",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷（知识库合集版·2026-12-29 病毒免疫专题）.docx",
-      "type": "docx",
-      "size": 925061,
-      "pages": 0,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷（知识库合集版）-2026-12-29.docx",
-      "note": "试题＋答案＋细目表＋规范一站式合集 · 病毒免疫专题"
-    },
-    {
-      "id": "exam-2026-hn-0104-18",
-      "folder": "mt",
-      "code": "0104-18",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学命题设计与排版规范（2026-12-29 病毒免疫专题）.pdf",
-      "type": "pdf",
-      "size": 762134,
-      "pages": 1,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学命题设计与排版规范-2026-12-29.pdf",
-      "note": "命题设计与排版规范 · 病毒免疫专题 · 含 8 条权威溯源"
-    },
-    {
-      "id": "exam-2026-hn-0104-19",
-      "folder": "mt",
-      "code": "0104-19",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学命题设计与排版规范（2026-12-29 病毒免疫专题）.docx",
-      "type": "docx",
-      "size": 6671,
-      "pages": 0,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学命题设计与排版规范-2026-12-29.docx",
-      "note": "命题设计与排版规范 · 病毒免疫专题 · Word 版"
-    },
-    {
-      "id": "exam-2026-hn-0104-20",
-      "folder": "mt",
-      "code": "0104-20",
-      "builtin": true,
-      "name": "参考答案及评分标准（2026-12-29 病毒免疫专题）.pdf",
-      "type": "pdf",
-      "size": 2221617,
-      "pages": 3,
-      "url": "assets/papers/exam/参考答案及评分标准-2026-12-29.pdf",
-      "note": "病毒免疫专题参考答案 · 评分细则 · 解析 · 3 页"
-    },
-    {
-      "id": "exam-2026-hn-0104-21",
-      "folder": "mt",
-      "code": "0104-21",
-      "builtin": true,
-      "name": "参考答案及评分标准（2026-12-29 病毒免疫专题）.docx",
-      "type": "docx",
-      "size": 10431,
-      "pages": 0,
-      "url": "assets/papers/exam/参考答案及评分标准-2026-12-29.docx",
-      "note": "病毒免疫专题参考答案 · Word 版"
-    },
-    {
-      "id": "exam-2026-hn-0104-22",
-      "folder": "mt",
-      "code": "0104-22",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表（2026-12-29 病毒免疫专题）.pdf",
-      "type": "pdf",
-      "size": 1488976,
-      "pages": 2,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表-2026-12-29.pdf",
-      "note": "31 题多维度细目表 · 病毒免疫专题 · 2 页"
-    },
-    {
-      "id": "exam-2026-hn-0104-23",
-      "folder": "mt",
-      "code": "0104-23",
-      "builtin": true,
-      "name": "2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表（2026-12-29 病毒免疫专题）.docx",
-      "type": "docx",
-      "size": 7968,
-      "pages": 0,
-      "url": "assets/papers/exam/2026年湖南省初中学业水平考试生物学模拟试卷命题多维度细目表-2026-12-29.docx",
-      "note": "31 题多维度细目表 · 病毒免疫专题 · Word 版"
     }
   ]
 };
