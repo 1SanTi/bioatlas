@@ -20,6 +20,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const canvas = document.getElementById('modelCanvas');
 const labelsBox = document.getElementById('modelLabels');
 const infoBox = document.getElementById('modelPartInfo');
+const AGENT_SCORES = {"animal-cell":{"s":6.9,"d":{"accuracy":7,"aesthetic":6.2,"clarity":7.1,"teaching":7},"sp":1.1},"plant-cell":{"s":6.3,"d":{"accuracy":6.6,"aesthetic":5.9,"clarity":6.2,"teaching":6.4},"sp":0.6},"leaf":{"s":8.4,"d":{"accuracy":8.4,"aesthetic":8.1,"clarity":8.5,"teaching":8.4},"sp":0.9},"flower":{"s":7.9,"d":{"accuracy":7.8,"aesthetic":7.9,"clarity":8.1,"teaching":8.1},"sp":1},"digestive":{"s":8.2,"d":{"accuracy":8.1,"aesthetic":8.1,"clarity":8,"teaching":8.5},"sp":1},"circulation":{"s":7.5,"d":{"accuracy":7.5,"aesthetic":7.2,"clarity":7.6,"teaching":7.9},"sp":1},"neuron":{"s":5.9,"d":{"accuracy":6.2,"aesthetic":6,"clarity":5.5,"teaching":6},"sp":0.9},"bacterium":{"s":8.2,"d":{"accuracy":8.1,"aesthetic":7.9,"clarity":8.1,"teaching":8.1},"sp":0.8},"paramecium":{"s":7.7,"d":{"accuracy":7.8,"aesthetic":7.8,"clarity":7.5,"teaching":7.9},"sp":2},"chlamydomonas":{"s":8.1,"d":{"accuracy":8.1,"aesthetic":7.9,"clarity":8.1,"teaching":8.1},"sp":1.2},"yeast":{"s":7.5,"d":{"accuracy":7.5,"aesthetic":7.4,"clarity":7.4,"teaching":7.6},"sp":0.8},"spirogyra":{"s":6.8,"d":{"accuracy":7,"aesthetic":6.9,"clarity":6.6,"teaching":7},"sp":1.8},"amoeba":{"s":6.8,"d":{"accuracy":6.8,"aesthetic":6.5,"clarity":7,"teaching":6.9},"sp":2.2},"virus":{"s":8.1,"d":{"accuracy":8,"aesthetic":8.1,"clarity":8.2,"teaching":8.2},"sp":1.1},"dna":{"s":7.7,"d":{"accuracy":7.8,"aesthetic":7.6,"clarity":7.8,"teaching":7.5},"sp":1.2},"seed":{"s":7.3,"d":{"accuracy":7.4,"aesthetic":7.1,"clarity":7.2,"teaching":7.4},"sp":1.2},"root-tip":{"s":8.2,"d":{"accuracy":8.2,"aesthetic":8.1,"clarity":8.2,"teaching":8.2},"sp":0.8},"bud":{"s":7.4,"d":{"accuracy":7.4,"aesthetic":7.2,"clarity":7.4,"teaching":7.5},"sp":0.9},"heart":{"s":8.3,"d":{"accuracy":8.2,"aesthetic":8.6,"clarity":8.1,"teaching":8.2},"sp":0.8},"respiratory":{"s":7.4,"d":{"accuracy":7.5,"aesthetic":7.2,"clarity":7.4,"teaching":7.6},"sp":1.6},"alveoli":{"s":7.4,"d":{"accuracy":7.5,"aesthetic":7.5,"clarity":7.1,"teaching":7.6},"sp":0.8},"nephron":{"s":6.9,"d":{"accuracy":7.2,"aesthetic":7.2,"clarity":6.5,"teaching":6.9},"sp":3.3},"urinary":{"s":7.9,"d":{"accuracy":7.9,"aesthetic":7.6,"clarity":8,"teaching":7.9},"sp":1.3},"eye":{"s":7.8,"d":{"accuracy":7.6,"aesthetic":7.8,"clarity":7.9,"teaching":7.6},"sp":1.4},"ear":{"s":7.3,"d":{"accuracy":7.2,"aesthetic":7.1,"clarity":7.4,"teaching":7.2},"sp":1.4},"reflex-arc":{"s":6.5,"d":{"accuracy":6.6,"aesthetic":6,"clarity":6.6,"teaching":6.9},"sp":2},"chromosome":{"s":7.9,"d":{"accuracy":7.6,"aesthetic":8.1,"clarity":7.9,"teaching":7.8},"sp":0.6}}; /* injected by tmp/score_embed.js */
 const api = (window.BioModels3D = { ok: false, models: [], current: -1 });
 
 if (canvas) boot();
@@ -1860,25 +1861,25 @@ function boot() {
     { id: 'digestive', name: '人体消化系统', cat: '人体', icon: '🍽️', book: '七下 · 第二章 人体的营养', desc: '教材图（第82页 图4-18）：消化道包括口腔、咽、食管、胃、小肠、大肠、肛门；消化腺有唾液腺、肝、胰及胃腺、肠腺。小肠是消化和吸收的主要场所。' },
     { id: 'circulation', name: '血液循环', cat: '人体', icon: '🫀', book: '七下 · 第四章 人体内物质的运输', desc: '教材示意图（第119页）：心脏四腔（右心房、右心室、左心房、左心室）是血液循环的动力器官；体循环和肺循环同时进行，在心脏处连通，肺循环使静脉血变成动脉血。' },
     { id: 'neuron', name: '神经元', cat: '人体', icon: '🧠', book: '八上 · 第六章 人体生命活动的调节', desc: '教材图（第14页 图4-10）：神经元是神经系统结构和功能的基本单位，由胞体（内有细胞核）和突起（短的树突、长的轴突）组成；长突起外套髓鞘组成神经纤维，末端为神经末梢。' },
-    { id: 'bacterium', name: '细菌', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第三章 微生物', desc: '教材图（第108页）：细菌是单细胞生物，基本结构有细胞壁、细胞膜、细胞质和 DNA 集中的区域（无成形细胞核）；有些还有荚膜（保护）和鞭毛（运动），菌毛帮助附着。' },
-    { id: 'paramecium', name: '草履虫', cat: '微生物', icon: '🦠', book: '七上 · 第一单元 第三章 从细胞到生物体', desc: '教材图（第49页 图1-22）：草履虫是单细胞动物，前端钝圆、后端稍尖，靠纤毛摆动旋转前进；口沟摄食形成食物泡，前端和后端各有一个伸缩泡，大核肾形、小核紧贴大核。' },
+    { id: 'bacterium', name: '细菌', cat: '微生物', icon: '🦠', book: '七上 · 第二单元 第三章 微生物', desc: '教材图（第104页）：细菌是单细胞生物，基本结构有细胞壁、细胞膜、细胞质和 DNA 集中的区域（无成形细胞核）；有些还有荚膜（保护）和鞭毛（运动），菌毛帮助附着。' },
+    { id: 'paramecium', name: '草履虫', cat: '微生物', icon: '🦠', book: '七上 · 第一单元 第三章 从细胞到生物体', desc: '教材图（第46页 图1-21）：草履虫是单细胞动物，前端钝圆、后端稍尖，靠纤毛摆动旋转前进；口沟摄食形成食物泡，前端和后端各有一个伸缩泡，大核肾形、小核紧贴大核。' },
     { id: 'chlamydomonas', name: '衣藻', cat: '微生物', icon: '🟢', book: '七上 · 第二单元 第一章 藻类、苔藓植物和蕨类植物', desc: '教材图（第46页 图1-21）：衣藻是单细胞绿藻，卵形/梨形，前端有两条等长鞭毛，杯状叶绿体占细胞大部，基部有淀粉核，前端侧面有红色眼点，中央有细胞核。' },
     { id: 'yeast', name: '酵母菌', cat: '微生物', icon: '🍞', book: '七上 · 第二单元 第三章 微生物', desc: '教材内容（第111页 正文、第46页 图1-21）：酵母菌是单细胞真菌，有细胞壁、细胞膜、细胞质、细胞核、液泡和线粒体；环境适宜时从母细胞长出芽体进行出芽生殖。' },
     { id: 'spirogyra', name: '水绵', cat: '微生物', icon: '🌿', book: '七上 · 第二单元 第一章 藻类、苔藓植物和蕨类植物', desc: '教材图（第59页 图2-1）：水绵是多细胞丝状绿藻，细胞长圆柱形、首尾相连；每个细胞内有呈螺旋带状盘绕的叶绿体，叶绿体上有淀粉粒，细胞中央有细胞核。' },
     { id: 'amoeba', name: '变形虫', cat: '微生物', icon: '🦠', book: '七上 · 第一单元 第三章 从细胞到生物体', desc: '教材图（第46页 图1-21）：变形虫是单细胞动物，没有固定形状，靠伸出伪足运动并摄食；体内有细胞核、多个食物泡和一个较大的伸缩泡。' },
     { id: 'virus', name: '病毒', cat: '微生物', icon: '🧬', book: '七上 · 第二单元 第三章 微生物', desc: '教材图（第115页 图2-40）：病毒没有细胞结构，由蛋白质外壳和内部的遗传物质组成；图示烟草花叶病毒（RNA）、腺病毒（DNA）和大肠杆菌噬菌体（DNA）三类。' },
-    { id: 'dna', name: 'DNA 双螺旋', cat: '遗传', icon: '🧬', book: '八下 · 第二章 生物的遗传与变异', desc: '教材图（第27页）：DNA 分子由两条长链盘旋成规则的双螺旋，外侧是交替连接的脱氧核糖和磷酸，内侧碱基按 A—T、G—C 互补配对；基因是 DNA 上有遗传效应的片段。' }    ,{ id: 'seed', name: '种子的结构', cat: '植物', icon: '🌱', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第10页）：菜豆种子由种皮和胚组成，胚包括胚芽、胚轴、胚根和两片肥厚的子叶；玉米种子还有胚乳，储存营养物质。' }
-    ,{ id: 'root-tip', name: '根尖的结构', cat: '植物', icon: '🌿', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第26页）：根尖从下到上分为根冠、分生区、伸长区和成熟区；成熟区生有大量根毛，是根吸收水和无机盐的主要部位。' }
-    ,{ id: 'bud', name: '叶芽的结构', cat: '植物', icon: '🌱', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第26—27页）：叶芽由生长点、叶原基、幼叶、芽轴和芽原基组成；生长点使芽轴伸长，幼叶发育成叶，芽轴发育成茎，芽原基发育成新芽。' }
+    { id: 'dna', name: 'DNA 双螺旋', cat: '遗传', icon: '🧬', book: '八下 · 第二章 生物的遗传与变异', desc: '教材图（第27页）：DNA 分子由两条长链盘旋成规则的双螺旋，外侧是交替连接的脱氧核糖和磷酸，内侧碱基按 A—T、G—C 互补配对；基因是 DNA 上有遗传效应的片段。' }    ,{ id: 'seed', name: '种子的结构', cat: '植物', icon: '🌱', book: '七下 · 第一章 被子植物的一生', desc: '教材图（参照人教版经典图式）：菜豆种子由种皮和胚组成，胚包括胚芽、胚轴、胚根和两片肥厚的子叶；玉米种子还有胚乳，储存营养物质。' }
+    ,{ id: 'root-tip', name: '根尖的结构', cat: '植物', icon: '🌿', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第9页 图3-3）：根尖从下到上分为根冠、分生区、伸长区和成熟区；成熟区生有大量根毛，是根吸收水和无机盐的主要部位。' }
+    ,{ id: 'bud', name: '叶芽的结构', cat: '植物', icon: '🌱', book: '七下 · 第一章 被子植物的一生', desc: '教材图（第10页 图3-4）：叶芽由生长点、叶原基、幼叶、芽轴和芽原基组成；生长点使芽轴伸长，幼叶发育成叶，芽轴发育成茎，芽原基发育成新芽。' }
     ,{ id: 'heart', name: '心脏的结构', cat: '人体', icon: '🫀', book: '七下 · 第四章 人体内物质的运输', desc: '教材图（第117页）：心脏主要由肌肉组织构成，分为左心房、左心室、右心房、右心室四个腔；同侧心房与心室相通，心室与动脉相连，房室瓣防止血液倒流。' }
     ,{ id: 'respiratory', name: '呼吸系统的组成', cat: '人体', icon: '🫁', book: '七下 · 第三章 人体的呼吸', desc: '教材图（第93页）：呼吸系统由呼吸道（鼻、咽、喉、气管、支气管）和肺组成；膈是呼吸肌，位于胸腔底部，收缩时膈顶下降帮助吸气。' }
-    ,{ id: 'alveoli', name: '肺泡与气体交换', cat: '人体', icon: '🫧', book: '七下 · 第三章 人体的呼吸', desc: '教材图（第94、99页）：肺泡数量多、壁很薄，外面缠绕着丰富的毛细血管；肺泡内的氧气扩散进入血液，血液中的二氧化碳扩散进入肺泡，随呼气排出。' }
+    ,{ id: 'alveoli', name: '肺泡与气体交换', cat: '人体', icon: '🫧', book: '七下 · 第三章 人体的呼吸', desc: '教材图（第100页 图4-27）：肺泡数量多、壁很薄，外面缠绕着丰富的毛细血管；肺泡内的氧气扩散进入血液，血液中的二氧化碳扩散进入肺泡，随呼气排出。' }
     ,{ id: 'nephron', name: '肾单位', cat: '人体', icon: '💧', book: '七下 · 第五章 人体内废物的排出', desc: '教材图（第126页 图4-37）：肾单位由肾小球、肾小囊和肾小管组成，是肾脏形成尿液的基本单位；肾小球和肾小囊内壁起过滤作用，肾小管起重吸收作用。' }
     ,{ id: 'urinary', name: '泌尿系统', cat: '人体', icon: '🫘', book: '七下 · 第五章 人体内废物的排出', desc: '教材图（第125页 图4-36）：泌尿系统由肾脏、输尿管、膀胱和尿道组成；肾脏形成尿液，输尿管输送尿液，膀胱暂时贮存尿液，尿道排出尿液。' }
-    ,{ id: 'eye', name: '眼球的结构', cat: '人体', icon: '👁️', book: '八上 · 第六章 人体生命活动的调节', desc: '教材图（第4页 图4-1）：眼球由眼球壁和内容物组成；眼球壁包括角膜、巩膜、虹膜、脉络膜和视网膜，内容物主要有晶状体和玻璃体。' }
+    ,{ id: 'eye', name: '眼球的结构', cat: '人体', icon: '👁️', book: '八上 · 第六章 人体生命活动的调节', desc: '教材图（第3页 图4-1）：眼球由眼球壁和内容物组成；眼球壁包括角膜、巩膜、虹膜、脉络膜和视网膜，内容物主要有晶状体和玻璃体。' }
     ,{ id: 'ear', name: '耳的结构', cat: '人体', icon: '👂', book: '八上 · 第六章 人体生命活动的调节', desc: '教材图（第8页）：耳由外耳（耳郭、外耳道）、中耳（鼓膜、听小骨）和内耳（耳蜗、半规管）组成；声波经外耳道传到鼓膜，通过听小骨传到内耳。' }
     ,{ id: 'reflex-arc', name: '反射弧', cat: '人体', icon: '⚡', book: '八上 · 第六章 人体生命活动的调节', desc: '教材图（第15—16页 图4-11 膝跳反射）：反射弧包括感受器、传入神经、神经中枢、传出神经和效应器五部分；神经中枢位于脊髓，大脑皮层可控制低级反射。' }
-    ,{ id: 'chromosome', name: '染色体与 DNA', cat: '遗传', icon: '🧬', book: '八下 · 第二章 生物的遗传与变异', desc: '教材图（第25—26页）：染色体主要由 DNA 和蛋白质组成，DNA 是主要的遗传物质；基因是有遗传效应的 DNA 片段，染色体在体细胞中成对存在。' }
+    ,{ id: 'chromosome', name: '染色体与 DNA', cat: '遗传', icon: '🧬', book: '八下 · 第二章 生物的遗传与变异', desc: '教材图（第26—27页）：染色体主要由 DNA 和蛋白质组成，DNA 是主要的遗传物质；基因是有遗传效应的 DNA 片段，染色体在体细胞中成对存在。' }
 
   ];
 
@@ -1985,11 +1986,35 @@ function boot() {
       '细胞核': [.47, .39, -.50], '液泡': [-.38, .43, .04],
       '叶绿体': [-.63, .17, .71], '线粒体': [.86, .11, .24],
       '细胞质': [.48, .01, .40], '细胞膜': [-1.48, -.015, 0], '细胞壁': [.80, -.23, 1.19]
-    }
+    },
+    'alveoli': { '细支气管': [-0.982, 0.919, 0.078], '肺泡': [0.416, 0.434, 0.499], '毛细血管': [0.854, 0.353, 0.129], '红细胞': [0.781, 0.463, 0.276], '气体交换': [0.213, -0.036, 0.598] },
+    'amoeba': { '细胞膜': [0.14, 0.06, 0.418], '细胞质': [0.2, 0.46, 0.332], '细胞核': [-0.03, 0.25, 0.365], '食物泡': [0.47, 0.32, 0.322], '伸缩泡': [0.24, -0.26, 0.363], '伪足': [0.978, 0.262, -0.023] },
+    'bacterium': { '荚膜': [-0.42, 0.46, 0.43], '细胞壁': [-0.72, 0.3, 0.0], '细胞膜': [-0.56, 0.27, 0.07], '细胞质': [0.52, -0.2, 0.15], 'DNA': [-0.24, 0.12, 0.2], '菌毛': [-0.3, 0.66, 0.34], '鞭毛': [1.56, 0.86, 0.1] },
+    'bud': { '生长点': [0.02, 0.6, 0.13], '叶原基': [0.232, 0.395, 0.062], '幼叶': [0.475, 0.02, 0.062], '芽轴': [0.0, -0.48, 0.045], '芽原基': [0.395, -0.68, 0.12] },
+    'chlamydomonas': { '细胞壁': [-0.21, 0.22, 0.455], '细胞膜': [0.555, 0.05, 0.095], '细胞质': [0.13, 0.62, 0.04], '叶绿体': [0.46, -0.04, 0.235], '淀粉核': [0.1, -0.315, 0.125], '细胞核': [0.17, 0.44, 0.185], '眼点': [-0.3, 0.44, 0.36], '鞭毛': [-0.52, 1.37, 0.08] },
+    'chromosome': { '染色体': [-1.195, 0.7, 0.15], '姐妹染色单体': [-0.605, 0.7, 0.15], '着丝点': [-0.9, 0.0, 0.212], '蛋白质': [0.476, -0.444, 0.15], 'DNA': [0.856, 0.56, 0.28], '基因': [0.915, -0.46, 0.303] },
+    'circulation': { '身体上部的毛细血管': [-0.1, 1.3, 0.092], '肺部的毛细血管': [0.745, 1.06, 0.2], '主动脉': [0.455, 0.775, 0.09], '肺静脉': [0.35, 0.74, 0.118], '上腔静脉': [-0.385, 0.66, 0.065], '肺动脉': [-0.17, 0.5, 0.105], '左心房': [0.272, 0.345, 0.145], '右心房': [-0.242, 0.345, 0.146], '左心室': [0.26, 0.035, 0.152], '右心室': [-0.235, 0.075, 0.145], '下腔静脉': [-0.585, -0.32, 0.075], '腹腔内器官的毛细血管': [0.3, -0.56, 0.112], '身体下部的毛细血管': [-0.12, -1.28, 0.092] },
+    'digestive': { '口腔': [-0.19, 1.245, 0.096], '咽': [0.06, 1.16, 0.105], '食管': [0.048, 0.8, 0.158], '唾液腺': [0.205, 1.225, 0.132], '胃': [0.672, 0.44, 0.236], '胃腺': [0.405, 0.43, 0.332], '肝': [-0.46, 0.8, 0.315], '胆囊': [-0.205, 0.535, 0.398], '胰': [0.585, 0.145, 0.245], '十二指肠': [0.472, 0.19, 0.262], '小肠': [-0.305, -0.455, 0.302], '肠腺': [-0.16, -0.635, 0.325], '大肠': [0.618, -0.49, 0.205], '盲肠': [-0.572, -0.895, 0.218], '阑尾': [-0.352, -1.145, 0.158], '肛门': [0.052, -1.418, 0.232] },
+    'dna': { 'DNA': [0.0, -1.056, 0.605], '碱基对': [0.029, 0.781, 0.169], '基因': [0.0, 0.0, 0.634] },
+    'ear': { '外耳道': [0.35, 0.262, 0.165], '鼓膜': [-0.205, 0.4, 0.095], '听小骨': [-0.392, 0.555, 0.06], '耳蜗': [-1.16, 0.02, 0.12], '半规管': [-0.56, 0.925, 0.085], '听觉神经': [-1.32, 0.18, 0.022], '咽鼓管': [-0.79, -0.215, 0.125] },
+    'eye': { '角膜': [-1.109, 0.47, 0.03], '瞳孔': [-0.8, 0.0, 0.03], '晶状体': [-0.642, 0.181, 0.233], '玻璃体': [0.027, -0.194, 0.57], '视网膜': [0.76, 0.49, 0.04], '脉络膜': [0.9, 0.31, 0.045], '巩膜': [0.61, 0.8, 0.045], '视神经': [1.25, -0.1, 0.15] },
+    'flower': { '花瓣': [-0.23, -0.18, 0.87], '花药': [-0.298, 0.182, 0.59], '花丝': [-0.248, 0.041, 0.49], '柱头': [0.02, 0.95, 0.06], '花柱': [0.025, 0.67, 0.035], '子房': [-0.218, -0.082, 0.157], '胚珠': [0.035, -0.066, 0.112], '花萼': [0.279, -0.485, 0.772], '花托': [0.05, -0.35, 0.33], '花柄': [0.03, -0.89, 0.1] },
+    'heart': { '右心房': [-0.665, 0.455, 0.045], '右心室': [-0.2, -0.4, 0.02], '左心房': [0.485, 0.445, 0.02], '左心室': [0.375, -0.615, -0.02], '主动脉': [0.315, 0.995, -0.01], '肺动脉': [-0.035, 0.72, 0.185], '上腔静脉': [-0.455, 0.98, 0.062], '下腔静脉': [-0.625, -0.3, -0.03], '房室瓣': [0.3, 0.1, 0.16] },
+    'leaf': { '上表皮': [1.02, 0.96, 0.1], '栅栏组织': [0.42, 0.44, 0.27], '海绵组织': [-0.95, -0.3, 0.26], '叶脉': [0.86, -0.1, 0.66], '下表皮': [-0.25, -0.74, 0.26], '气孔': [0.92, -0.74, 0.31] },
+    'nephron': { '肾小球': [-0.34, 0.9, 0.36], '肾小囊': [-0.04, 0.76, 0.14], '肾小管': [-0.86, 0.1, 0.28], '集合管': [0.82, 0.72, 0.15], '入球小动脉': [-0.9, 1.16, 0.09], '出球小动脉': [-0.02, 0.92, 0.17], '毛细血管': [0.42, -0.26, 0.29] },
+    'paramecium': { '前端': [-1.335, 0.045, 0.045], '后端': [1.335, 0.02, 0.03], '表膜': [-0.55, 0.505, 0.235], '纤毛': [-0.88, 0.47, 0.2], '口沟': [-0.18, 0.42, 0.44], '食物泡': [-0.58, 0.34, 0.34], '胞肛': [1.02, 0.175, 0.195], '细胞质': [-0.34, -0.32, 0.29], '大核': [0.3, 0.1, 0.2], '小核': [0.105, 0.175, 0.222], '伸缩泡': [-0.86, -0.12, 0.205], '收集管': [-0.935, 0.265, 0.115] },
+    'reflex-arc': { '感受器': [-1.16, 0.5, 0.205], '传入神经': [-0.42, 0.475, 0.128], '神经中枢': [1.014, 0.05, 0.207], '传出神经': [-0.48, -0.5, 0.125], '效应器': [-1.12, -0.4, 0.205], '大脑': [0.58, 1.13, 0.335] },
+    'respiratory': { '鼻': [-0.252, 0.836, 0.085], '咽': [0.135, 0.775, 0.082], '喉': [0.095, 0.6, 0.086], '气管': [0.085, 0.3, 0.086], '支气管': [-0.225, 0.036, 0.07], '肺': [-0.755, -0.18, 0.175], '膈': [0.0, -0.8, 0.33] },
+    'root-tip': { '根冠': [0.13, -1.12, 0.13], '分生区': [0.14, -0.74, 0.134], '伸长区': [-0.2, -0.06, 0.134], '成熟区': [0.34, 0.86, 0.132], '根毛': [0.928, 0.665, -0.046], '导管': [0.035, 1.02, 0.165] },
+    'seed': { '种皮': [-1.255, 0.38, 0.104], '子叶': [-0.98, -0.4, 0.138], '胚芽': [-0.388, 0.295, 0.222], '胚轴': [-0.355, 0.02, 0.228], '胚根': [-0.388, -0.225, 0.226], '胚乳': [0.93, 0.32, 0.144], '玉米的胚': [0.37, -0.225, 0.17] },
+    'spirogyra': { '细胞壁': [0.5, 0.055, 0.206], '细胞膜': [0.0, 0.03, 0.204], '细胞质': [0.392, 0.036, 0.132], '细胞核': [-0.352, 0.016, 0.056], '叶绿体': [0.132, 0.008, 0.186], '淀粉粒': [-0.236, 0.154, 0.158] },
+    'urinary': { '肾脏': [-0.74, 0.64, 0.16], '肾动脉': [0.2, 0.705, 0.06], '肾静脉': [0.22, 0.525, 0.06], '输尿管': [0.425, 0.06, 0.135], '膀胱': [0.155, -0.625, 0.185], '尿道': [0.0, -1.14, 0.085] },
+    'virus': { '烟草花叶病毒 · 蛋白质外壳': [-1.02, 0.145, 0.192], '烟草花叶病毒 · 遗传物质（RNA）': [-1.023, 0.952, 0.104], '腺病毒 · 蛋白质外壳': [0.02, 0.47, 0.149], '腺病毒 · 遗传物质（DNA）': [-0.025, 0.193, 0.168], '大肠杆菌噬菌体 · 蛋白质外壳': [0.799, 0.969, 0.0], '大肠杆菌噬菌体 · 遗传物质（DNA）': [0.999, 0.76, 0.113] },
+    'yeast': { '细胞壁': [-0.64, 0.26, 0.43], '细胞膜': [-0.83, -0.33, 0.084], '细胞质': [0.12, -0.34, 0.52], '细胞核': [-0.2, -0.26, 0.5], '液泡': [0.05, 0.32, 0.59], '线粒体': [0.43, -0.16, 0.455], '芽体': [0.79, 0.75, 0.74] }
   };
   function loadGLB(id,retry=false) {
     if (pendingGLB.has(id)) return pendingGLB.get(id);
-    const path='assets/models/'+id+'.glb?v=4';
+    const path='assets/models/'+id+'.glb?v=5';
     const controller=new AbortController();
     let timer;
     const timeout=new Promise((_,reject)=>{
@@ -2080,6 +2105,7 @@ function boot() {
     const center = box.getCenter(new THREE.Vector3());
     g.position.set(-center.x, -box.min.y + 0.16, -center.z);
     stage.add(g); currentGroup = g;
+    if (modelStyle === 'paint') applyStyleToGroup(currentGroup);
     canvas.dataset.model = meta.id;
     canvas.dataset.asset = g.userData.cachedGLB ? 'glb' : 'procedural';
     canvas.setAttribute('aria-label',meta.name+(g.userData.cachedGLB?' · Blender 精细模型':' · 简版示意'));
@@ -2175,6 +2201,140 @@ function boot() {
     goal.dist = clamp(goal.dist * (e.deltaY > 0 ? 1.09 : 0.92), 1.8, Math.max(15, fitDist * 1.25));
   }, { passive: false });
 
+  /* ---------- 画风：精细 / 手绘彩铅水彩 ---------- */
+  let modelStyle = (function () { try { return localStorage.getItem('bioatlas.modelStyle') === 'paint' ? 'paint' : 'refined'; } catch (e) { return 'refined'; } })();
+  let toonGrad = null, paintCv = null, paintCtx = null, paintSrc = null, paintSrcCtx = null, paperTex = null, paperKey = '';
+  const matToon = new WeakMap(), matOrig = new WeakMap();
+  function toonGradient() {
+    if (toonGrad) return toonGrad;
+    const d = new Uint8Array([92, 150, 200, 236, 255]);
+    const t = new THREE.DataTexture(d, d.length, 1, THREE.RedFormat);
+    t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+    return (toonGrad = t);
+  }
+  function applyStyleToGroup(g) {
+    if (!g) return;
+    g.traverse(function (o) {
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+      const src = o.material;
+      if (modelStyle === 'paint') {
+        if (!matToon.has(src)) {
+          const t = new THREE.MeshToonMaterial({
+            color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
+            map: src.map || null, gradientMap: toonGradient(),
+            transparent: !!src.transparent, opacity: src.opacity != null ? src.opacity : 1,
+            side: src.side, depthWrite: src.depthWrite, alphaTest: src.alphaTest || 0
+          });
+          matToon.set(src, t); matOrig.set(t, src);
+        }
+        o.material = matToon.get(src);
+      } else {
+        const orig = matOrig.get(src);
+        if (orig) o.material = orig;
+      }
+    });
+  }
+  function syncStyle() {
+    const paint = modelStyle === 'paint';
+    pedestal.visible = rimRing.visible = innerRing.visible = !paint;
+    renderer.toneMapping = paint ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    if (stageWrap) stageWrap.classList.toggle('style-paint', paint);
+    if (paint && !paintCv && stageWrap) {
+      paintCv = document.createElement('canvas');
+      paintCv.className = 'model-paint-layer';
+      paintCv.setAttribute('aria-hidden', 'true');
+      stageWrap.appendChild(paintCv);
+      paintCtx = paintCv.getContext('2d');
+    }
+    if (paintCv) paintCv.style.display = paint ? 'block' : 'none';
+    applyStyleToGroup(currentGroup);
+    redraw = true;
+  }
+  function setStyle(s) {
+    modelStyle = s === 'paint' ? 'paint' : 'refined';
+    try { localStorage.setItem('bioatlas.modelStyle', modelStyle); } catch (e) {}
+    syncStyle();
+  }
+  api.setStyle = setStyle;
+  api.style = function () { return modelStyle; };
+  /* 评审智能体综合分（由 tmp/score_embed.js 注入 AGENT_SCORES） */
+  api.score = function (id) { try { return (typeof AGENT_SCORES !== 'undefined' && AGENT_SCORES[id]) || null; } catch (e) { return null; } };
+  function phash(x, y) { let n = (x * 374761393 + y * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177 | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967295; }
+  function paperFor(pw, ph) {
+    const key = pw + 'x' + ph;
+    if (paperKey === key && paperTex) return paperTex;
+    paperKey = key;
+    const buf = new Float32Array(pw * ph * 3);
+    for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+      const i = (y * pw + x) * 3;
+      const blot = phash(x >> 4, y >> 4) * 6 + phash(x >> 2, y >> 2) * 4;
+      const grain = (phash(x, y) - 0.5) * 10;
+      const vx = (x / pw - 0.5), vy = (y / ph - 0.5), vig = 1 - (vx * vx + vy * vy) * 0.16;
+      buf[i] = (247 - blot * .55 + grain) * vig;
+      buf[i + 1] = (240 - blot * .7 + grain) * vig;
+      buf[i + 2] = (224 - blot * .9 + grain) * vig;
+    }
+    return (paperTex = buf);
+  }
+  function paintFrame() {
+    if (!paintCv || !paintCtx) return;
+    const cw = canvas.clientWidth || W, ch = canvas.clientHeight || H;
+    if (!cw || !ch) return;
+    paintCv.style.left = canvas.offsetLeft + 'px';
+    paintCv.style.top = canvas.offsetTop + 'px';
+    paintCv.style.width = cw + 'px';
+    paintCv.style.height = ch + 'px';
+    const pw = Math.max(120, Math.min(560, Math.round(cw))), ph = Math.max(90, Math.round(pw * ch / cw));
+    if (paintCv.width !== pw || paintCv.height !== ph) { paintCv.width = pw; paintCv.height = ph; }
+    if (!paintSrc) { paintSrc = document.createElement('canvas'); paintSrcCtx = paintSrc.getContext('2d', { willReadFrequently: true }); }
+    if (paintSrc.width !== pw || paintSrc.height !== ph) { paintSrc.width = pw; paintSrc.height = ph; }
+    paintSrcCtx.clearRect(0, 0, pw, ph);
+    paintSrcCtx.drawImage(canvas, 0, 0, pw, ph);
+    const sd = paintSrcCtx.getImageData(0, 0, pw, ph).data;
+    const od = paintCtx.createImageData(pw, ph), out = od.data;
+    const paper = paperFor(pw, ph);
+    const n = pw * ph, lum = new Float32Array(n), alp = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      lum[i] = (sd[i * 4] * 0.299 + sd[i * 4 + 1] * 0.587 + sd[i * 4 + 2] * 0.114) / 255;
+      alp[i] = sd[i * 4 + 3] / 255;
+    }
+    const inkBuf = new Float32Array(n);
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        const i = y * pw + x;
+        const xm = x > 0 ? i - 1 : i, xp = x < pw - 1 ? i + 1 : i, ym = y > 0 ? i - pw : i, yp = y < ph - 1 ? i + pw : i;
+        const gx = (lum[xp] + alp[xp] * 0.9) - (lum[xm] + alp[xm] * 0.9);
+        const gy = (lum[yp] + alp[yp] * 0.9) - (lum[ym] + alp[ym] * 0.9);
+        const e = Math.sqrt(gx * gx + gy * gy);
+        inkBuf[i] = Math.max(0, Math.min(1, (e - 0.032) * 4.8));
+      }
+    }
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        const i = y * pw + x, o = i * 4, a = alp[i];
+        let ink = inkBuf[i], inkN = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && xx < pw && yy >= 0 && yy < ph) { const v2 = inkBuf[yy * pw + xx]; if (v2 > inkN) inkN = v2; }
+        }
+        ink = Math.max(ink, inkN * 0.62);
+        let R = paper[i * 3], G = paper[i * 3 + 1], B = paper[i * 3 + 2];
+        if (a > 0.04) {
+          const jn = (phash(x + 97, y + 53) - 0.5) * 18 + (phash(x >> 3, y >> 3) - 0.5) * 10;
+          let r = (sd[o] * 1.06 + 4 + jn) * (paper[i * 3] / 255);
+          let g = (sd[o + 1] * 1.06 + 4 + jn) * (paper[i * 3 + 1] / 255);
+          let b = (sd[o + 2] * 1.06 + 4 + jn) * (paper[i * 3 + 2] / 255);
+          const la = ink * 0.88 * Math.min(1, a * 1.4);
+          r = r * (1 - la) + 58 * la; g = g * (1 - la) + 42 * la; b = b * (1 - la) + 34 * la;
+          const w = a * 0.93;
+          R = R * (1 - w) + r * w; G = G * (1 - w) + g * w; B = B * (1 - w) + b * w;
+        }
+        out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = 255;
+      }
+    }
+    paintCtx.putImageData(od, 0, 0);
+  }
+
   api.setActive = function (on) { active = !!on; redraw = true; if (on) resize(); };
   api.setAutoRotate = function (on) { autoRot = !!on; };
   api.autoRotate = function () { return autoRot; };
@@ -2222,6 +2382,7 @@ function boot() {
     });
 
     renderer.render(scene, camera);
+    if (modelStyle === 'paint') paintFrame();
     // Split projected anchors into two banks and separate callouts vertically.
     const banks = [[], []];
     for (const pin of pins) {
@@ -2253,6 +2414,7 @@ function boot() {
 
   if (stageWrap && window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(stageWrap);
   else window.addEventListener('resize', resize);
+  syncStyle();
   resize(); ready = true;
   // 由模型面板接入时选择首个模型，保留加载期间的搜索选择。
   frame();

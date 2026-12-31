@@ -1187,7 +1187,7 @@
   var MOD3D = {
     0: { file: 'scene3d.js?v=43', name: '3D 书桌' },
     1: { file: 'lab3d.js?v=13', name: '3D 实验室' },
-    2: { file: 'models3d.js?v=22', name: '3D 模型库' }
+    2: { file: 'models3d.js?v=24', name: '3D 模型库' }
   };
   var load3dState = {};
   function load3dEl(k) {
@@ -1474,7 +1474,14 @@
     var side = $('.model-side'), list = $('#modelList'), partBox = $('#modelPartInfo'), load = $('#modelLoad'),
         nowEl = $('#modelNow'), subEl = $('#modelNowSub'), pick = $('#modelPick'),
         prevBtn = $('#modelPrev'), nextBtn = $('#modelNext');
-    var infoBox = null, cur = 0, mod = null, active = false, defs = [];
+    var infoBox = null, cur = 0, mod = null, active = false, defs = [], styleBtn = null;
+    function applyStyleBtn() {
+      if (!styleBtn) return;
+      var p = !!(mod && mod.style && mod.style() === 'paint');
+      styleBtn.classList.toggle('on', p);
+      styleBtn.setAttribute('aria-pressed', p ? 'true' : 'false');
+      styleBtn.title = p ? '切回精细 3D 风格' : '切换手绘风格';
+    }
     var view = { tab: 'cat', vol: '', cat: '', query: '' };
 
     function buildDefs() {
@@ -1561,6 +1568,7 @@
       }).join('');
       infoBox.innerHTML = '<h3>' + esc(meta.name) + '</h3>' +
         (meta.book ? '<div class="md-book">' + esc(meta.book) + '</div>' : '') +
+        (function () { var sc = (mod && mod.score) ? mod.score(meta.id) : null; if (!sc || !sc.d) return ''; var d = sc.d; return '<div class="md-score" title="多智能体评审：准确性 ' + d.accuracy + ' · 美术 ' + d.aesthetic + ' · 清晰 ' + d.clarity + ' · 教学 ' + d.teaching + '"><b>' + sc.s.toFixed(1) + '</b><span> / 10 · 评审团综合</span></div>'; })() +
         '<p>' + esc(meta.desc || '') + '</p>' +
         (btns ? '<div class="model-parts">' + btns + '</div>' : '');
       $$('.model-parts button', infoBox).forEach(function (b) {
@@ -1599,6 +1607,8 @@
       mod.select(cur);
       active = document.body.dataset.panel === '2'; mod.setActive(active); if (active) mod.resize();
       var ab = $('#modelAuto'); if (ab) ab.classList.toggle('on', mod.autoRotate());
+      if (mod.setStyle) mod.setStyle(mod.style ? mod.style() : 'refined');
+      applyStyleBtn();
     }
     function init() {
       if (!list) return;
@@ -1613,6 +1623,16 @@
         '<button type="button" data-standard="std-yiwu-2022">义务教育 · 2022</button>' +
         '<button type="button" data-standard="std-gz-2025">普通高中 · 2025 修订</button></div>';
       $('#modelStage .stage-tools').prepend(standards);
+      styleBtn = document.createElement('button');
+      styleBtn.id = 'modelStyleBtn'; styleBtn.type = 'button'; styleBtn.className = 'st-btn';
+      styleBtn.textContent = '手绘'; styleBtn.title = '切换手绘风格'; styleBtn.setAttribute('aria-pressed', 'false');
+      var lb0 = $('#modelLabelBtn'); if (lb0) lb0.after(styleBtn);
+      styleBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (!mod || !mod.setStyle) return;
+        mod.setStyle(mod.style && mod.style() === 'paint' ? 'refined' : 'paint');
+        applyStyleBtn();
+      });
       standards.addEventListener('click',function(e){
         var b=e.target.closest('[data-standard]');
         if (!b) return;
