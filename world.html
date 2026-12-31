@@ -10,13 +10,13 @@
 <link rel="stylesheet" href="style.css?v=68">
 
 <link rel="preload" as="script" href="data.js?v=13">
-<link rel="preload" as="script" href="app.js?v=75">
-<link rel="preload" as="script" href="exam-data.js?v=15">
+<link rel="preload" as="script" href="app.js?v=76">
+<link rel="preload" as="script" href="exam-data.js?v=16">
 <link rel="preload" as="script" href="shelf.js?v=27">
 <link rel="icon" href="bud.svg?v=3">
 <link rel="stylesheet" href="motion.css?v=12">
 <link rel="stylesheet" href="reader-polish.css?v=13">
-<link rel="stylesheet" href="models-polish.css?v=12">
+<link rel="stylesheet" href="models-polish.css?v=13">
 <link rel="stylesheet" href="palette.css?v=4">
 </head>
 <body class="room">
@@ -99,6 +99,7 @@
       <div class="model-labels" id="modelLabels"></div>
       <div class="stage-tools">
         <button id="modelLabelBtn" type="button" class="st-btn on" aria-pressed="true" title="隐藏模型标签">标注</button>
+        <button id="modelStyleBtn" type="button" class="st-btn" aria-pressed="false" title="切换手绘风格">手绘</button>
         <button id="modelInfoBtn" type="button" class="st-btn" aria-expanded="false" aria-controls="modelDrawer">模型说明</button>
         <button id="modelAuto" type="button" class="st-btn st-ico" title="自动旋转" aria-label="自动旋转">⟳</button>
         <button id="modelReset" type="button" class="st-btn st-ico" title="重置视角" aria-label="重置视角">⟲</button>
@@ -470,8 +471,8 @@
 <div class="shelf-toast" id="shelfToast" role="status"></div>
 
 <script src="data.js?v=13"></script>
-<script src="app.js?v=75"></script>
-<script src="exam-data.js?v=15"></script>
+<script src="app.js?v=76"></script>
+<script src="exam-data.js?v=16"></script>
 <script src="shelf.js?v=27"></script>
 <!-- 3D 场景按需加载：由 app.js 在进入对应面板时动态 import，避免首屏被 1.2MB three.js 阻塞 -->
 

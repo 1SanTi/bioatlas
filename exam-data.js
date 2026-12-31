@@ -193,10 +193,10 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物模拟卷（病毒免疫专题）.pdf",
       "type": "pdf",
-      "size": 5808451,
-      "pages": 10,
+      "size": 3109401,
+      "pages": 9,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-试卷.pdf",
-      "note": "湖南中考生物命题样卷 · 病毒免疫专题 · 10 页 · 6 幅黑白线稿"
+      "note": "湖南中考生物命题样卷 · 病毒免疫专题 · 9 页 · 6 幅黑白线稿 · 已审校"
     },
     {
       "id": "exam-2026-hn-0102-12",
@@ -205,7 +205,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物模拟卷（病毒免疫专题）.docx",
       "type": "docx",
-      "size": 906693,
+      "size": 1733216,
       "pages": 0,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-试卷.docx",
       "note": "病毒免疫专题 · Word 可编辑版 · 含 6 图"
@@ -217,7 +217,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物模拟卷答题卡（病毒免疫专题）.pdf",
       "type": "pdf",
-      "size": 232254,
+      "size": 232185,
       "pages": 2,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-答题卡.pdf",
       "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · 2 页"
@@ -229,7 +229,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物模拟卷答题卡（病毒免疫专题）.docx",
       "type": "docx",
-      "size": 5305,
+      "size": 5318,
       "pages": 0,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-答题卡.docx",
       "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · Word 版"
@@ -241,7 +241,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物模拟卷合集版（病毒免疫专题）.docx",
       "type": "docx",
-      "size": 925061,
+      "size": 1751849,
       "pages": 0,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-合集版.docx",
       "note": "试题＋答案＋细目表＋规范一站式合集 · 病毒免疫专题"
@@ -253,8 +253,8 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物命题设计与排版规范（病毒免疫专题）.pdf",
       "type": "pdf",
-      "size": 762134,
-      "pages": 1,
+      "size": 901240,
+      "pages": 2,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-规范.pdf",
       "note": "命题设计与排版规范 · 病毒免疫专题 · 含 8 条权威溯源"
     },
@@ -265,7 +265,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物命题设计与排版规范（病毒免疫专题）.docx",
       "type": "docx",
-      "size": 6671,
+      "size": 6822,
       "pages": 0,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-规范.docx",
       "note": "命题设计与排版规范 · 病毒免疫专题 · Word 版"
@@ -277,7 +277,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物参考答案及评分标准（病毒免疫专题）.pdf",
       "type": "pdf",
-      "size": 2221617,
+      "size": 2465298,
       "pages": 3,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-参考答案.pdf",
       "note": "病毒免疫专题参考答案 · 评分细则 · 解析 · 3 页"
@@ -289,7 +289,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物参考答案及评分标准（病毒免疫专题）.docx",
       "type": "docx",
-      "size": 10431,
+      "size": 10733,
       "pages": 0,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-参考答案.docx",
       "note": "病毒免疫专题参考答案 · Word 版"
@@ -301,7 +301,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物命题多维度细目表（病毒免疫专题）.pdf",
       "type": "pdf",
-      "size": 1488976,
+      "size": 1537778,
       "pages": 2,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-细目表.pdf",
       "note": "31 题多维度细目表 · 病毒免疫专题 · 2 页"
@@ -313,7 +313,7 @@ window.BIO_EXAM = {
       "builtin": true,
       "name": "2026-12-29 湖南中考生物命题多维度细目表（病毒免疫专题）.docx",
       "type": "docx",
-      "size": 7968,
+      "size": 7858,
       "pages": 0,
       "url": "assets/papers/exam/2026-12-29-病毒免疫专题-细目表.docx",
       "note": "31 题多维度细目表 · 病毒免疫专题 · Word 版"
