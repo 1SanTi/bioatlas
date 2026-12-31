@@ -7,10 +7,10 @@ window.BIO_EXAM = {
   "updated": "2026-12-31",
   "plan": {
     "target": 140,
-    "done": 141,
+    "done": 152,
     "batch": 10,
     "batches": 10,
-    "schedule": "试卷、命题配套材料、绘图技能与每日素材已上架；新增 2026-12-31 每日命题素材（作物健康与营养品质的双螺旋：从植物病原真菌耐药机制到高蛋白高蛋氨酸大豆）"
+    "schedule": "试卷、命题配套材料、绘图技能与每日素材已上架；新增 2026-12-31 每日命题素材（作物健康与营养品质的双螺旋）与 2026-12-31 湖南中考生物模拟卷（作物健康与营养品质专题，0102-16～20 / 0104-24～29）"
   },
   "folders": [
     {
@@ -150,6 +150,138 @@ window.BIO_EXAM = {
     }
   ],
   "files": [
+    {
+      "id": "exam-2026-hn-0102-16",
+      "folder": "mn",
+      "code": "0102-16",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物模拟卷（作物健康与营养品质专题）.pdf",
+      "type": "pdf",
+      "pages": 9,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-试卷.pdf",
+      "note": "湖南中考生物命题样卷 · 作物健康与营养品质专题 · 9 页 · 6 幅黑白线稿 · 已审校",
+      "size": 3024345
+    },
+    {
+      "id": "exam-2026-hn-0102-17",
+      "folder": "mn",
+      "code": "0102-17",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物模拟卷（作物健康与营养品质专题）.docx",
+      "type": "docx",
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-试卷.docx",
+      "note": "作物健康与营养品质专题 · Word 可编辑版 · 含 6 图",
+      "size": 1400688
+    },
+    {
+      "id": "exam-2026-hn-0102-18",
+      "folder": "mn",
+      "code": "0102-18",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物模拟卷答题卡（作物健康与营养品质专题）.pdf",
+      "type": "pdf",
+      "pages": 3,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-答题卡.pdf",
+      "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · 3 页",
+      "size": 222433
+    },
+    {
+      "id": "exam-2026-hn-0102-19",
+      "folder": "mn",
+      "code": "0102-19",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物模拟卷答题卡（作物健康与营养品质专题）.docx",
+      "type": "docx",
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-答题卡.docx",
+      "note": "红黑比赛版涂卡答题卡 · 选项字母入框 · Word 版",
+      "size": 5125
+    },
+    {
+      "id": "exam-2026-hn-0102-20",
+      "folder": "mn",
+      "code": "0102-20",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物模拟卷合集版（作物健康与营养品质专题）.docx",
+      "type": "docx",
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-合集版.docx",
+      "note": "试题＋答案＋细目表＋规范一站式合集 · 作物健康与营养品质专题",
+      "size": 1420198
+    },
+    {
+      "id": "exam-2026-hn-0104-24",
+      "folder": "mt",
+      "code": "0104-24",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物命题设计与排版规范（作物健康与营养品质专题）.pdf",
+      "type": "pdf",
+      "pages": 2,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-规范.pdf",
+      "note": "命题设计与排版规范 · 作物健康与营养品质专题 · 含 8 条权威溯源",
+      "size": 890753
+    },
+    {
+      "id": "exam-2026-hn-0104-25",
+      "folder": "mt",
+      "code": "0104-25",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物命题设计与排版规范（作物健康与营养品质专题）.docx",
+      "type": "docx",
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-规范.docx",
+      "note": "命题设计与排版规范 · 作物健康与营养品质专题 · Word 版",
+      "size": 6649
+    },
+    {
+      "id": "exam-2026-hn-0104-26",
+      "folder": "mt",
+      "code": "0104-26",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物参考答案及评分标准（作物健康与营养品质专题）.pdf",
+      "type": "pdf",
+      "pages": 4,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-参考答案.pdf",
+      "note": "作物健康与营养品质专题参考答案 · 评分细则 · 解析 · 4 页",
+      "size": 2901458
+    },
+    {
+      "id": "exam-2026-hn-0104-27",
+      "folder": "mt",
+      "code": "0104-27",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物参考答案及评分标准（作物健康与营养品质专题）.docx",
+      "type": "docx",
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-参考答案.docx",
+      "note": "作物健康与营养品质专题参考答案 · Word 版",
+      "size": 11663
+    },
+    {
+      "id": "exam-2026-hn-0104-28",
+      "folder": "mt",
+      "code": "0104-28",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物命题多维度细目表（作物健康与营养品质专题）.pdf",
+      "type": "pdf",
+      "pages": 4,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-细目表.pdf",
+      "note": "31 题多维度细目表 · 作物健康与营养品质专题 · 4 页",
+      "size": 2982363
+    },
+    {
+      "id": "exam-2026-hn-0104-29",
+      "folder": "mt",
+      "code": "0104-29",
+      "builtin": true,
+      "name": "2026-12-31 湖南中考生物命题多维度细目表（作物健康与营养品质专题）.docx",
+      "type": "docx",
+      "pages": 0,
+      "url": "assets/papers/exam/2026-12-31-作物健康与营养品质专题-细目表.docx",
+      "note": "31 题多维度细目表 · 作物健康与营养品质专题 · Word 版",
+      "size": 7948
+    },
     {
       "id": "daily-2026-12-31",
       "folder": "dailyfiles",
